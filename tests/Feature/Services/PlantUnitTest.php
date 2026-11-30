@@ -63,7 +63,7 @@ class PlantUnitTest extends TestCase
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null,
             [3 => ['quantity_received' => 4, 'unit_cost' => 50000]]);
-        $purchases->completeReceipt($receipt, $staff->id);
+        $purchases->completeReceipt($receipt, $this->admin()->id);
 
         $item = $receipt->items()->sole();
         $new = PlantUnit::where('goods_receipt_item_id', $item->id)->get();

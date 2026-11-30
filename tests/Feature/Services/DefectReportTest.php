@@ -156,7 +156,7 @@ class DefectReportTest extends TestCase
         $staff = User::factory()->staff()->create();
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null, [5 => ['quantity_received' => 3, 'unit_cost' => 40000]]);
-        $purchases->completeReceipt($receipt, $staff->id);
+        $purchases->completeReceipt($receipt, $this->admin()->id);
         $fromReceipt = PlantUnit::where('goods_receipt_item_id', $receipt->items()->sole()->id)->orderBy('id')->take(2)->pluck('code')->all();
 
         $r = $this->defects()->create($staff, [$fromReceipt[0] => ['type' => 'supplier'], $fromReceipt[1] => ['type' => 'supplier'],

@@ -54,7 +54,7 @@ class StockCountTest extends TestCase
         $staff = User::factory()->staff()->create();
         $receipt = app(PurchaseService::class)->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null, [1 => ['quantity_received' => 4, 'unit_cost' => 150000]]);
         $newCodes = PlantUnit::where('plant_id', 1)->pluck('code')->all();
-        app(PurchaseService::class)->completeReceipt($receipt, $staff->id);
+        app(PurchaseService::class)->completeReceipt($receipt, $this->admin()->id);
         $fresh = PlantUnit::where('plant_id', 1)->whereNotIn('code', $newCodes)->pluck('code')->all();
         $this->scanShelf($count, [...$lost, ...$fresh]);
 
@@ -66,7 +66,8 @@ class StockCountTest extends TestCase
         $this->assertSame(2, PlantUnit::whereIn('code', $lost)->where('status', PlantUnitStatus::Lost->value)->count());
         $this->assertSame(4, PlantUnit::whereIn('code', $fresh)->where('status', 'in_stock')->count());
         $item = $count->items()->where('plant_id', 1)->sole();
-        $this->assertSame([28, -2], [$item->counted_qty, $item->variance()]);
+        // Tồn trên sổ ghi lại lúc chốt (30 − 3 bán + 4 nhập = 31) nên "sau kiểm kê" = tồn thật sau khi chốt
+        $this->assertSame([31, 29, -2], [$item->system_qty, $item->counted_qty, $item->variance()]);
         $adj = StockMovement::where('type', StockMovementType::Adjustment->value)->sole();
         $this->assertSame([-2, $item->id], [$adj->quantity, $adj->stock_count_item_id]);
         $this->assertLedgerConsistent();

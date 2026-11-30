@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\FlashSaleStatus;
 use App\Enums\GoodsReceiptStatus;
+use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\FlashSaleItem;
@@ -70,8 +71,12 @@ class PlantController extends Controller
             'opening_stock' => ['required', 'integer', 'min:0'],
             'cost_price' => ['required', 'integer', 'min:0'],
         ], [], ['opening_stock' => 'tồn đầu kỳ', 'cost_price' => 'giá vốn']);
-        $plants->create(Arr::except($data, ['opening_stock', 'cost_price', 'is_active']), (int) $data['opening_stock'], (int) $data['cost_price'],
-            $request->boolean('is_active', true), $request->user()->id);
+        try {
+            $plants->create(Arr::except($data, ['opening_stock', 'cost_price', 'is_active']), (int) $data['opening_stock'], (int) $data['cost_price'],
+                $request->boolean('is_active', true), $request->user()->id);
+        } catch (BusinessException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        }
 
         return redirect()->route('admin.plants.index')->with('success', 'Đã thêm cây mới!');
     }

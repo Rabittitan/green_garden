@@ -24,11 +24,17 @@
 
 @if($receipt->status === \App\Enums\GoodsReceiptStatus::Draft)
     <div class="d-flex gap-2">
+        @if($canComplete)
         <form action="{{ route('admin.goods-receipts.complete', $receipt) }}" method="POST" onsubmit="return confirm('Nhập kho phiếu {{ $receipt->code }}? Tồn kho và giá vốn sẽ được cập nhật, không thể hoàn tác.')">@csrf
             <button class="btn btn-green"><i class="fa fa-box-archive"></i> Nhập kho</button></form>
+        @endif
         <form action="{{ route('admin.goods-receipts.cancel', $receipt) }}" method="POST" onsubmit="return confirm('Hủy phiếu nháp?')">@csrf
             <button class="btn btn-outline-danger">Hủy phiếu</button></form>
     </div>
+    @if(! $receipt->purchaseRequest)
+        <p class="small text-warning-emphasis mt-2 mb-0" data-testid="receipt-needs-admin"><i class="fa fa-user-shield"></i> Phiếu không theo yêu cầu nhập nào:
+            một quản trị viên <strong>khác người lập phiếu</strong> kiểm hàng rồi bấm Nhập kho.</p>
+    @endif
     <p class="small text-muted mt-2 mb-0">Khi nhập kho, mỗi chậu được phát một mã riêng; sau đó in tem QR ở đây và dán lên từng chậu.</p>
 @elseif($receipt->status === \App\Enums\GoodsReceiptStatus::Completed)
     <div class="gg-panel gg-panel-body d-flex flex-wrap align-items-center gap-3" data-testid="receipt-labels">

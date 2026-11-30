@@ -235,6 +235,9 @@ class PurchaseService
                 if ((int) $l['quantity_received'] < 0 || (int) ($l['quantity_rejected'] ?? 0) < 0 || (int) $l['unit_cost'] < 0) {
                     throw new BusinessException('Số lượng và đơn giá không được âm.');
                 }
+                if ((int) $l['quantity_received'] > 0 && (int) $l['unit_cost'] < 1) {   // giá 0 kéo giá vốn bình quân xuống, lãi gộp ảo
+                    throw new BusinessException("Cây \"{$plants[$plantId]->name}\": nhập giá nhập mỗi cây (lớn hơn 0đ).");
+                }
                 if ($pr) {
                     $item = $prItems->get($plantId) ?? throw new BusinessException("Cây \"{$plants[$plantId]->name}\" không có trong yêu cầu {$pr->code}.");
                     if ((int) $l['quantity_received'] > $item->remaining) {
@@ -270,6 +273,7 @@ class PurchaseService
             if ($receipt->status !== GoodsReceiptStatus::Draft) {
                 throw new BusinessException('Phiếu nhập đã được xử lý.');
             }
+            $this->assertCanComplete($receipt, $by);
 
             // Khóa yêu cầu TRƯỚC cây / dòng yêu cầu (cùng thứ tự với duyệt / hủy yêu cầu)
             $pr = $receipt->purchase_request_id ? PurchaseRequest::lockForUpdate()->findOrFail($receipt->purchase_request_id) : null;
@@ -303,6 +307,34 @@ class PurchaseService
                 $pr->update(['status' => $done ? PurchaseRequestStatus::Received : PurchaseRequestStatus::PartiallyReceived]);
             }
         }, 3);
+    }
+
+    /**
+     * Phiếu nhập KHÔNG kèm yêu cầu nhập chưa qua ai duyệt: phải do một quản trị viên KHÁC người lập bấm nhập kho
+     * (nguyên tắc 4 mắt, góp ý 30/11). Phiếu theo yêu cầu đã duyệt thì người lập nhập kho được như cũ.
+     * Dòng nhập có giá 0 (phiếu nháp lập trước khi có luật giá > 0) cũng bị chặn ở đây.
+     */
+    private function assertCanComplete(GoodsReceipt $receipt, ?int $by): void
+    {
+        if ($receipt->items()->where('quantity_received', '>', 0)->where('unit_cost', '<', 1)->exists()) {
+            throw new BusinessException("Phiếu {$receipt->code} có dòng giá nhập 0đ: hủy phiếu và lập lại với giá nhập đúng.");
+        }
+        if ($receipt->purchase_request_id !== null) {
+            return;
+        }
+        $user = $by !== null ? User::find($by) : null;
+        if ($user === null || ! $user->isAdmin()) {
+            throw new BusinessException("Phiếu {$receipt->code} không theo yêu cầu nhập nào: cần quản trị viên kiểm rồi bấm nhập kho.");
+        }
+        if ($user->id === $receipt->received_by) {
+            throw new BusinessException('Người lập phiếu nhập không theo yêu cầu không được tự nhập kho (nguyên tắc 4 mắt): nhờ quản trị viên khác.');
+        }
+    }
+
+    /** Ai được bấm "Nhập kho" cho phiếu nháp này (để trang phiếu ẩn / hiện nút). */
+    public function canComplete(GoodsReceipt $receipt, User $user): bool
+    {
+        return $receipt->purchase_request_id !== null || ($user->isAdmin() && $user->id !== $receipt->received_by);
     }
 
     public function cancelReceipt(GoodsReceipt $receipt): void

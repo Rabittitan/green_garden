@@ -89,6 +89,11 @@
                 @endif
             </div>
         </div>
+    @elseif(! auth()->user()->isAdmin())
+        <input type="hidden" name="opening_stock" value="0"><input type="hidden" name="cost_price" value="0">
+        <div class="col-md-6 mb-3 small text-muted d-flex align-items-end" data-testid="opening-admin-only">
+            <span><i class="fa fa-circle-info"></i> Cây mới bắt đầu với tồn 0. Chỉ quản trị viên ghi tồn đầu kỳ; hàng về thì lập yêu cầu nhập / phiếu nhập.</span>
+        </div>
     @else
         <div class="col-md-3 mb-3">
             <label class="form-label">Tồn đầu kỳ *</label>
@@ -96,7 +101,7 @@
             @error('opening_stock') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
         <div class="col-md-3 mb-3">
-            <label class="form-label" title="Giá nhập của số cây tồn đầu kỳ; các lần nhập kho sau sẽ tự tính giá vốn bình quân">Giá nhập tồn đầu kỳ / cây *</label>
+            <label class="form-label" title="Giá nhập của số cây tồn đầu kỳ (lớn hơn 0đ khi có tồn đầu kỳ); các lần nhập kho sau sẽ tự tính giá vốn bình quân">Giá nhập tồn đầu kỳ / cây *</label>
             <input type="number" name="cost_price" min="0" value="{{ old('cost_price', 0) }}" class="form-control @error('cost_price') is-invalid @enderror">
             @error('cost_price') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>

@@ -196,7 +196,7 @@ class PurchasingTest extends TestCase
     public function test_ad_hoc_receipt_without_request_and_low_stock_draft(): void
     {
         $r = $this->purchases->createReceipt($this->staff, $this->supplier(), null, [16 => ['quantity_received' => 4, 'unit_cost' => 5000000]]);
-        $this->purchases->completeReceipt($r);
+        $this->purchases->completeReceipt($r, $this->admin()->id);            // không theo yêu cầu nhập: quản trị viên nhập kho
         $this->assertSame(5, $this->stock(16));
 
         $this->place(cart: [3 => $this->stock(3) - 2]);         // bán gần hết: cây #3 xuống dưới ngưỡng

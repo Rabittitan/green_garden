@@ -68,9 +68,12 @@ class GoodsReceiptController extends Controller
         return redirect()->route('admin.goods-receipts.show', $receipt)->with('success', "Đã lập phiếu {$receipt->code}. Kiểm hàng xong bấm \"Nhập kho\".");
     }
 
-    public function show(GoodsReceipt $goodsReceipt): View
+    public function show(Request $request, GoodsReceipt $goodsReceipt): View
     {
-        return view('admin.goods-receipts.show', ['receipt' => $goodsReceipt->load(['items.plant', 'supplier', 'purchaseRequest', 'receiver'])]);
+        return view('admin.goods-receipts.show', [
+            'receipt' => $goodsReceipt->load(['items.plant', 'supplier', 'purchaseRequest', 'receiver']),
+            'canComplete' => $this->purchases->canComplete($goodsReceipt, $request->user()),
+        ]);
     }
 
     public function complete(Request $request, GoodsReceipt $goodsReceipt): RedirectResponse
