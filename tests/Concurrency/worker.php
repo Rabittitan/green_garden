@@ -14,6 +14,7 @@ use App\Models\FlashSale;
 use App\Models\GoodsReceipt;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\ReceiptAdjustment;
 use App\Models\StockCount;
 use App\Models\User;
 use App\Services\CouponGiftService;
@@ -25,6 +26,7 @@ use App\Services\OrderService;
 use App\Services\Payments\PaymentGateway;
 use App\Services\PaymentService;
 use App\Services\PurchaseService;
+use App\Services\ReceiptAdjustmentService;
 use App\Services\ReviewService;
 use App\Services\StockCountService;
 use Illuminate\Contracts\Console\Kernel;
@@ -69,6 +71,10 @@ try {
         // 30/11: 2 quản trị viên cùng lúc duyệt / từ chối phiếu lỗi tự lập khi nhận hàng hoàn
         'defect-approve-by' => app(DefectReportService::class)->approve(DefectReport::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status,
         'defect-reject-by' => app(DefectReportService::class)->reject(DefectReport::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]), 'Từ chối song song')->status,
+        // 30/11: phiếu điều chỉnh nhập / trả NCC: lập phiếu trả 1 chậu đúng lúc chậu đó được quét giao; duyệt đúng lúc nhập kho phiếu khác cùng yêu cầu
+        'adjust-create' => app(ReceiptAdjustmentService::class)->create(User::findOrFail((int) $args[0]), GoodsReceipt::findOrFail((int) $args[1]),
+            [$args[2] => ['kind' => $args[3] ?? 'return']], [], null, 'Lập song song')->code,
+        'adjust-approve-by' => app(ReceiptAdjustmentService::class)->approve(ReceiptAdjustment::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status,
         // Mã từng chậu: 2 nhân viên quét CÙNG chậu cho 2 đơn khác nhau
         'ship-codes' => app(OrderService::class)->ship(Order::findOrFail((int) $args[0]), 'GHN', 'RACE', User::where('role', 'admin')->firstOrFail(),
             json_decode($args[1], true))->status->value,

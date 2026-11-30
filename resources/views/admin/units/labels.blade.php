@@ -16,6 +16,9 @@
         .bar h1 { font-size: 16px; margin: 0; flex: 1 1 260px; }
         .bar button { font: inherit; font-weight: 700; padding: 8px 18px; border: 0; border-radius: 8px; background: #fff; color: #1b5e20; cursor: pointer; }
         .bar a { color: #c8e6c9; }
+        .bar form { margin: 0; }
+        .bar .done { background: #c8e6c9; }
+        .flash { padding: 10px 16px; background: #e8f5e9; color: #1b5e20; font-weight: 700; }
         .tip { padding: 10px 16px; font-size: 13px; color: #333; }
         .sheet { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 24px; }
         .label { width: 50mm; height: 30mm; padding: 1.5mm; background: #fff; display: flex; gap: 1.5mm; align-items: center; overflow: hidden; outline: 1px dashed #9e9e9e; }
@@ -29,7 +32,7 @@
         .empty { padding: 40px 16px; text-align: center; }
         @media print {
             body { background: #fff; }
-            .bar, .tip { display: none; }
+            .bar, .tip, .flash { display: none; }
             .sheet { display: block; padding: 0; }
             .label { outline: 0; page-break-after: always; break-after: page; }
             .label:last-child { page-break-after: auto; break-after: auto; }
@@ -40,8 +43,18 @@
 <div class="bar">
     <h1>{{ $title }} · {{ $units->count() }} tem</h1>
     @if($units->isNotEmpty())<button type="button" onclick="window.print()">In tem</button>@endif
+    @if($unprintedIds !== [])
+        {{-- In xong, dán xong thì bấm: chậu được đánh dấu đã có tem (Kho / phiếu nhập báo số chậu còn chưa in) --}}
+        <form method="POST" action="{{ route('admin.units.labels-printed') }}" data-testid="labels-mark-printed"
+              onsubmit="return confirm('Đánh dấu {{ count($unprintedIds) }} chậu đã in và dán tem?')">@csrf
+            <input type="hidden" name="ids" value="{{ implode(',', $unprintedIds) }}">
+            <button type="submit" class="done">Đã in xong ({{ count($unprintedIds) }} chậu chưa đánh dấu)</button>
+        </form>
+    @endif
+    @unless($unprinted)<a href="{{ request()->fullUrlWithQuery(['unprinted' => 1]) }}">Chỉ chậu chưa in tem</a>@endunless
     <a href="{{ url()->previous() }}">Quay lại</a>
 </div>
+@if(session('success'))<p class="flash" role="status">{{ session('success') }}</p>@endif
 <p class="tip">Trong hộp thoại in: chọn máy in tem, khổ giấy <strong>50 × 30 mm</strong>, lề <strong>Không (None)</strong>, tỉ lệ <strong>100%</strong>, bỏ "Đầu trang và chân trang".
     Máy in tem thường cần cài đúng khổ giấy trong driver trước.</p>
 @if($units->isEmpty())

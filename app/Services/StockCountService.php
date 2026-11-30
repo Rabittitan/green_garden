@@ -96,9 +96,9 @@ class StockCountService
             $unit = PlantUnit::with('plant')->firstWhere('code', $code) ?? throw new BusinessException('Không có chậu nào mang mã '.UnitCode::format($code).'.');
             $item = $count->items()->where('plant_id', $unit->plant_id)->first()
                 ?? throw new BusinessException("Cây \"{$unit->plant->name}\" không thuộc phạm vi phiếu này.");
-            $held = PlantUnitService::heldByDefectReports([$unit->id])[$unit->id] ?? null;
+            $held = PlantUnitService::heldBy([$unit->id])[$unit->id] ?? null;
             if ($held !== null) {
-                throw new BusinessException('Chậu '.$unit->displayCode()." đang chờ xử lý trong phiếu báo lỗi {$held}: để riêng, không tính vào kiểm kê.");
+                throw new BusinessException('Chậu '.$unit->displayCode()." đang chờ xử lý trong phiếu {$held}: để riêng, không tính vào kiểm kê.");
             }
             if (! in_array($unit->status, [PlantUnitStatus::InStock, PlantUnitStatus::Lost], true)) {
                 throw new BusinessException('Chậu '.$unit->displayCode().' đang "'.$unit->status->label().'": không thể nằm trên kệ. Kiểm tra lại chậu này.');
@@ -219,7 +219,7 @@ class StockCountService
     private function steadyOnShelf(StockCount $count, array $plantIds): Collection
     {
         return PlantUnit::whereIn('plant_id', $plantIds)->where('status', PlantUnitStatus::InStock->value)
-            ->whereNotExists(PlantUnitService::notHeld())                     // chậu đang chờ duyệt phiếu lỗi: để riêng, không tính mất
+            ->where(PlantUnitService::notHeld())                              // chậu đang bị phiếu chờ duyệt giữ: để riêng, không tính mất
             ->when($count->unit_event_mark !== null,
                 fn ($q) => $q->whereNotExists(fn ($e) => $e->from('plant_unit_events')->whereColumn('plant_unit_events.plant_unit_id', 'plant_units.id')
                     ->where('plant_unit_events.id', '>', $count->unit_event_mark)),

@@ -11,6 +11,7 @@ use App\Services\PlantUnitService;
 use App\Support\UnitCode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /** Từng chậu có mã riêng: tra cứu lịch sử, in tem QR, kiểm tra mã khi quét. Chỉ đọc. */
@@ -30,7 +31,7 @@ class PlantUnitController extends Controller
 
         return view('admin.units.index', [
             'query' => (string) $request->query('ma', ''), 'unit' => $unit,
-            'heldBy' => $unit ? (PlantUnitService::heldByDefectReports([$unit->id])[$unit->id] ?? null) : null,
+            'heldBy' => $unit ? (PlantUnitService::heldBy([$unit->id])[$unit->id] ?? null) : null,
             'plant' => $plant, 'status' => $status, 'units' => $units, 'counts' => $counts,
         ]);
     }
@@ -38,13 +39,14 @@ class PlantUnitController extends Controller
     /**
      * Trang in tem (máy in tem nhiệt, mỗi tem 1 trang 50×30 mm). Chọn chậu theo:
      * ?receipt=<phiếu nhập> (chậu của phiếu) | ?plant=<cây> (chậu đang trong kho) | ?codes=MA1,MA2 (in lại vài tem).
+     * &unprinted=1: chỉ chậu chưa đánh dấu đã in tem. Trang chỉ đọc; nút "Đã in xong" gửi POST markPrinted.
      */
     public function labels(Request $request): View
     {
         $query = PlantUnit::with('plant')->orderBy('plant_id')->orderBy('id');
         $title = 'Chưa chọn chậu nào để in';
         if ($request->filled('receipt') && ($receipt = GoodsReceipt::find((int) $request->query('receipt')))) {
-            $query->whereIn('goods_receipt_item_id', $receipt->items()->select('id'));
+            $query->whereIn('goods_receipt_item_id', $receipt->items()->select('id'))->where('status', '<>', PlantUnitStatus::Void->value);   // mã đã hủy (nhập thừa) không in
             $title = "Tem chậu của phiếu nhập {$receipt->code}";
         } elseif ($request->filled('plant') && ($plant = Plant::withTrashed()->find((int) $request->query('plant')))) {
             $query->where('plant_id', $plant->id)->where('status', PlantUnitStatus::InStock->value);
@@ -56,8 +58,24 @@ class PlantUnitController extends Controller
         } else {
             $query->whereRaw('1 = 0');
         }
+        $unprinted = $request->boolean('unprinted');
+        if ($unprinted) {
+            $query->whereNull('label_printed_at');
+            $title .= ' (chưa in tem)';
+        }
+        $units = $query->limit(2000)->get();
 
-        return view('admin.units.labels', ['units' => $query->limit(2000)->get(), 'title' => $title]);
+        return view('admin.units.labels', ['units' => $units, 'title' => $title, 'unprinted' => $unprinted,
+            'unprintedIds' => $units->whereNull('label_printed_at')->modelKeys()]);
+    }
+
+    /** "Đã in xong": đánh dấu các chậu vừa in tem (danh sách id do trang in tem gửi lên). */
+    public function markPrinted(Request $request, PlantUnitService $units): RedirectResponse
+    {
+        $data = $request->validate(['ids' => ['required', 'string', 'max:30000', 'regex:/^\d+(,\d+)*$/']], [], ['ids' => 'danh sách chậu']);
+        $count = $units->markLabelsPrinted(array_map('intval', explode(',', $data['ids'])));
+
+        return back()->with('success', "Đã đánh dấu {$count} chậu đã in tem.");
     }
 
     /** Máy quét gọi sau mỗi lần quét: chậu nào, cây gì, đang ở đâu. Không đổi dữ liệu. */
@@ -76,7 +94,8 @@ class PlantUnitController extends Controller
             'code' => $unit->code, 'display' => $unit->displayCode(),
             'plant_id' => $unit->plant_id, 'plant_name' => $unit->plant->name,
             'status' => $unit->status->value, 'status_label' => $unit->status->label(),
-            'held_by' => PlantUnitService::heldByDefectReports([$unit->id])[$unit->id] ?? null,    // phiếu báo lỗi chờ duyệt (nếu có)
+            'goods_receipt_item_id' => $unit->goods_receipt_item_id,                              // phiếu điều chỉnh nhập: chậu của đúng phiếu nhập
+            'held_by' => PlantUnitService::heldBy([$unit->id])[$unit->id] ?? null,    // phiếu báo lỗi / điều chỉnh nhập chờ duyệt (nếu có)
         ]);
     }
 }

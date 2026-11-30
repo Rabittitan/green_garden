@@ -98,6 +98,29 @@ class PurchaseService
         $pr->update(['estimated_total' => $total]);
     }
 
+    /**
+     * Cây đang bán có tồn <= ngưỡng đặt hàng lại (email nhắc mỗi sáng), ít tồn trước, kèm mã các yêu cầu nhập
+     * đang mở còn phải nhận cây đó (để không lập trùng).
+     *
+     * @return list<array{name: string, sku: string, stock: int, reorder_point: int, requests: list<string>}>
+     */
+    public function lowStockReport(): array
+    {
+        $plants = Plant::active()->needsReorder()->orderBy('stock')->orderBy('name')->get(['id', 'name', 'sku', 'stock', 'reorder_point']);
+        if ($plants->isEmpty()) {
+            return [];
+        }
+        $open = DB::table('purchase_request_items as i')->join('purchase_requests as r', 'r.id', '=', 'i.purchase_request_id')
+            ->whereIn('r.status', array_map(fn (PurchaseRequestStatus $s) => $s->value, [PurchaseRequestStatus::Draft, PurchaseRequestStatus::Submitted,
+                PurchaseRequestStatus::Approved, PurchaseRequestStatus::Ordered, PurchaseRequestStatus::PartiallyReceived]))
+            ->whereIn('i.plant_id', $plants->modelKeys())
+            ->whereRaw('i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested)')
+            ->orderBy('r.id')->get(['i.plant_id', 'r.code']);
+
+        return $plants->map(fn (Plant $p) => ['name' => $p->name, 'sku' => $p->sku, 'stock' => $p->stock, 'reorder_point' => $p->reorder_point,
+            'requests' => $open->where('plant_id', $p->id)->pluck('code')->map(fn ($c) => (string) $c)->values()->all()])->values()->all();
+    }
+
     /** Gợi ý tạo yêu cầu nhập từ các cây đang dưới ngưỡng reorder_point. */
     public function draftFromLowStock(User $user, int $targetMultiplier = 3): ?PurchaseRequest
     {
@@ -223,7 +246,7 @@ class PurchaseService
                 $pr = PurchaseRequest::lockForUpdate()->findOrFail($pr->id);
                 if (! $pr->status->isReceivable()) {
                     throw new BusinessException("Yêu cầu {$pr->code} đang \"{$pr->status->label()}\", không lập phiếu nhập được"
-                        .($pr->status === PurchaseRequestStatus::Approved ? ': bấm "Đặt hàng nhà cung cấp" trước.' : '.'));
+                        .($pr->status === PurchaseRequestStatus::Approved ? ': chọn nhà cung cấp và bấm "Đã đặt hàng với NCC" trên trang yêu cầu trước.' : '.'));
                 }
                 if ($pr->supplier_id !== $supplier->id) {                       // NCC chọn 1 lần ở bước đặt hàng (30/11)
                     throw new BusinessException("Phiếu nhập theo yêu cầu {$pr->code} phải đúng nhà cung cấp đã đặt hàng.");

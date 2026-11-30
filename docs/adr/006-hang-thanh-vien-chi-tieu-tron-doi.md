@@ -10,7 +10,7 @@ Yêu cầu của chủ dự án: các hạng là cố định và **dựa trên 
 
 ## Decision
 - 4 hạng: Thành viên 0 → Bạc 3 triệu → Vàng 10 triệu → Kim cương 30 triệu. Mỗi hạng có % giảm, trần giảm mỗi đơn và ngưỡng miễn ship riêng.
-- `lifetime_spend` = tiền thực trả (đã trừ hoàn tiền, không tính phí ship). Chỉ cộng **sau 7 ngày kể từ khi giao** (`membership:record-spend` chạy mỗi giờ), lúc đơn đã hết hạn đổi trả.
+- `lifetime_spend` = tiền thực trả (đã trừ hoàn tiền, không tính phí ship). Chỉ cộng **sau 7 ngày kể từ khi giao** (việc `orders:after-return-window` chạy mỗi giờ; trước 30/11 là `membership:record-spend`, nay gộp chung với tặng mã theo luật, cùng một giá trị đơn `Order::NET_GOODS_PAID_SQL`), lúc đơn đã hết hạn đổi trả.
 - **Chỉ tự nâng hạng, không tự hạ.** Admin hạ hạng thủ công thì hệ thống tôn trọng: chỉ tự nâng lại khi khách vượt sang một ngưỡng **cao hơn** ngưỡng ứng với mốc chi tiêu lúc bị hạ (sửa lỗi B1).
 - Đổi ngưỡng hạng thì chạy ngay `membership:recalculate-all` (sửa lỗi B3).
 

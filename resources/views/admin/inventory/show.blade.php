@@ -12,6 +12,11 @@
             <h6 class="fw-bold"><i class="fa fa-qrcode"></i> Từng chậu (mã riêng)</h6>
             <p class="small text-muted mb-2">Trên kệ <strong>{{ $unitsOnShelf }}</strong> chậu
                 ({{ $plant->stock }} còn bán được{{ $unitsOnShelf > $plant->stock ? ' + '.($unitsOnShelf - $plant->stock).' đã có đơn đặt, chờ quét giao' : '' }}).</p>
+            @if($unlabeled > 0)
+                <p class="small text-warning-emphasis mb-2" data-testid="units-unlabeled"><i class="fa fa-tag"></i> <strong>{{ $unlabeled }}</strong> chậu trên kệ chưa đánh dấu đã in tem:
+                    chậu không có tem thì không quét giao / kiểm kê được.
+                    <a href="{{ route('admin.units.labels', ['plant' => $plant->id, 'unprinted' => 1]) }}">In tem các chậu này</a></p>
+            @endif
             <div class="d-flex flex-wrap gap-2">
                 <a href="{{ route('admin.units.index', ['plant' => $plant->id]) }}" class="btn btn-sm btn-outline-green"><i class="fa fa-list"></i> Xem các chậu</a>
                 <a href="{{ route('admin.units.labels', ['plant' => $plant->id]) }}" class="btn btn-sm btn-green"><i class="fa fa-print"></i> In tem chậu trong kho</a>
@@ -49,7 +54,8 @@
                 <td>
                     @if($m->orderItem) <a href="{{ route('admin.orders.show', $m->orderItem->order) }}">{{ $m->orderItem->order->code }}</a>
                     @elseif($m->goodsReceiptItem) <a href="{{ route('admin.goods-receipts.show', $m->goodsReceiptItem->receipt) }}">{{ $m->goodsReceiptItem->receipt->code }}</a>
-                    @elseif($m->defectItem) <a href="{{ route('admin.defect-reports.show', $m->defectItem->defect_report_id) }}">Phiếu báo lỗi</a> @endif
+                    @elseif($m->defectItem) <a href="{{ route('admin.defect-reports.show', $m->defectItem->defect_report_id) }}">Phiếu báo lỗi</a>
+                    @elseif($m->adjustmentItem) <a href="{{ route('admin.receipt-adjustments.show', $m->adjustmentItem->receipt_adjustment_id) }}">Phiếu điều chỉnh nhập</a> @endif
                 </td>
                 <td>{{ $m->creator?->name }} {{ $m->note ? '· '.$m->note : '' }}</td>
             </tr>

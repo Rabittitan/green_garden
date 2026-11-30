@@ -119,7 +119,7 @@ class DefectReportService
                 throw new BusinessException('Chậu '.$u->displayCode().' đang "'.$u->status->label().'", chỉ báo lỗi chậu đang trong kho.');
             }
         }
-        $held = PlantUnitService::heldByDefectReports(array_map('intval', $units->modelKeys()));
+        $held = PlantUnitService::heldBy(array_map('intval', $units->modelKeys()));
         foreach ($units as $u) {
             if (isset($held[$u->id])) {
                 throw new BusinessException('Chậu '.$u->displayCode()." đã nằm trong phiếu {$held[$u->id]} đang chờ duyệt.");
@@ -212,6 +212,7 @@ class DefectReportService
             $plants = $this->inventory->lockPlants($items->pluck('plant_id')->all());
             $units = PlantUnit::whereIn('id', $items->pluck('plant_unit_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             foreach ($items->sortBy('plant_id') as $item) {
+                /** @var PlantUnit $unit */
                 $unit = $units[$item->plant_unit_id];
                 $returned = $this->returnedLine($unit);
                 if ($returned !== null) {

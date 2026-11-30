@@ -23,8 +23,9 @@ use LogicException;
  *
  *  - Tạo chậu: InventoryService::move (tồn đầu kỳ, nhập kho, hàng hoàn chưa có tem).
  *  - Giao hàng: shipOrder() gán đúng chậu đã quét cho từng dòng đơn (không đổi sổ kho: tồn đã trừ lúc đặt).
- *    Chậu đang nằm trong phiếu báo lỗi CHỜ DUYỆT thì không giao được (góp ý 30/11: cây báo chết vẫn bị giao cho khách).
- *  - Hoàn hàng / xuất hủy / kiểm kê: InventoryService::move gọi returnItem() / change().
+ *    Chậu đang bị GIỮ (nằm trong phiếu báo lỗi / phiếu điều chỉnh nhập CHỜ DUYỆT) thì không giao được
+ *    (góp ý 30/11: cây báo chết vẫn bị giao cho khách).
+ *  - Hoàn hàng / xuất hủy / kiểm kê / trả NCC: InventoryService::move gọi returnItem() / change().
  *
  * Thứ tự khóa: plant_units luôn khóa SAU orders và plants (docs/adr/003), theo id tăng dần.
  */
@@ -67,30 +68,54 @@ class PlantUnitService
     }
 
     /**
-     * Chậu đang nằm trong phiếu báo lỗi CHỜ DUYỆT: chưa xử lý xong thì không giao cho khách, không tính thất lạc khi kiểm kê.
+     * Chậu đang bị GIỮ: nằm trong phiếu báo lỗi (BL-…) hoặc phiếu điều chỉnh nhập / trả NCC (DC-…) CHỜ DUYỆT.
+     * Chưa xử lý xong thì không giao cho khách, không đưa vào phiếu khác, không tính thất lạc khi kiểm kê.
      *
      * @param  list<int>  $unitIds
-     * @return array<int, string> plant_unit_id => mã phiếu báo lỗi
+     * @return array<int, string> plant_unit_id => mã phiếu đang giữ
      */
-    public static function heldByDefectReports(array $unitIds): array
+    public static function heldBy(array $unitIds): array
     {
         if ($unitIds === []) {
             return [];
         }
+        $adjustments = DB::table('receipt_adjustment_items as i')->join('receipt_adjustments as r', 'r.id', '=', 'i.receipt_adjustment_id')
+            ->where('r.status', 'submitted')->whereIn('i.plant_unit_id', $unitIds)->select(['i.plant_unit_id', 'r.code']);
         $out = [];
         foreach (DB::table('defect_report_items as i')->join('defect_reports as r', 'r.id', '=', 'i.defect_report_id')
-            ->where('r.status', 'submitted')->whereIn('i.plant_unit_id', $unitIds)->get(['i.plant_unit_id', 'r.code']) as $row) {
-            $out[(int) $row->plant_unit_id] = (string) $row->code;
+            ->where('r.status', 'submitted')->whereIn('i.plant_unit_id', $unitIds)->select(['i.plant_unit_id', 'r.code'])
+            ->unionAll($adjustments)->get() as $row) {
+            $out[(int) $row->plant_unit_id] ??= (string) $row->code;
         }
 
         return $out;
     }
 
-    /** Điều kiện cho whereNotExists: chậu (bảng plant_units) KHÔNG nằm trong phiếu báo lỗi chờ duyệt nào. */
+    /** Điều kiện cho where(): chậu (bảng plant_units) KHÔNG bị phiếu chờ duyệt nào giữ (xem heldBy). */
     public static function notHeld(): Closure
     {
-        return fn (QueryBuilder $q) => $q->from('defect_report_items as hi')->join('defect_reports as hr', 'hr.id', '=', 'hi.defect_report_id')
-            ->whereColumn('hi.plant_unit_id', 'plant_units.id')->where('hr.status', 'submitted');
+        return fn ($q) => $q
+            ->whereNotExists(fn (QueryBuilder $s) => $s->from('defect_report_items as hi')->join('defect_reports as hr', 'hr.id', '=', 'hi.defect_report_id')
+                ->whereColumn('hi.plant_unit_id', 'plant_units.id')->where('hr.status', 'submitted'))
+            ->whereNotExists(fn (QueryBuilder $s) => $s->from('receipt_adjustment_items as ai')->join('receipt_adjustments as ar', 'ar.id', '=', 'ai.receipt_adjustment_id')
+                ->whereColumn('ai.plant_unit_id', 'plant_units.id')->where('ar.status', 'submitted'));
+    }
+
+    /**
+     * Đánh dấu chậu đã in tem (nút "Đã in xong" trên trang in tem). Chỉ ghi lần in đầu tiên; in lại không đổi mốc.
+     *
+     * @param  list<int>  $unitIds
+     * @return int số chậu vừa được đánh dấu
+     */
+    public function markLabelsPrinted(array $unitIds): int
+    {
+        if ($unitIds === []) {
+            return 0;
+        }
+        sort($unitIds);
+
+        return DB::transaction(fn () => PlantUnit::whereIn('id', array_slice(array_values(array_unique($unitIds)), 0, 2000))
+            ->whereNull('label_printed_at')->update(['label_printed_at' => now()]), 3);
     }
 
     /**
@@ -130,7 +155,7 @@ class PlantUnitService
         if ($codes === null) {
             foreach ($items->sortBy('plant_id') as $item) {                 // chậu vừa gán đã thành "đã giao": lần lặp sau không lấy lại
                 $found = PlantUnit::where('plant_id', $item->plant_id)->where('status', PlantUnitStatus::InStock->value)
-                    ->whereNotExists(self::notHeld())->orderBy('id')->limit($item->quantity)->lockForUpdate()->get();
+                    ->where(self::notHeld())->orderBy('id')->limit($item->quantity)->lockForUpdate()->get();
                 if ($found->count() < $item->quantity) {
                     throw new BusinessException("Không đủ chậu \"{$item->plant_name}\" trong kho để giao.");
                 }
@@ -146,10 +171,10 @@ class PlantUnitService
                 throw new BusinessException('Chậu '.$u->displayCode().' đang ở trạng thái "'.$u->status->label().'", không giao được.');
             }
         }
-        $held = self::heldByDefectReports(array_map('intval', $units->modelKeys()));   // đọc SAU khi khóa chậu: phiếu lập song song phải chờ
+        $held = self::heldBy(array_map('intval', $units->modelKeys()));     // đọc SAU khi khóa chậu: phiếu lập song song phải chờ
         foreach ($units as $u) {
             if (isset($held[$u->id])) {
-                throw new BusinessException('Chậu '.$u->displayCode()." đang chờ xử lý trong phiếu báo lỗi {$held[$u->id]}: để riêng, quét chậu khác.");
+                throw new BusinessException('Chậu '.$u->displayCode()." đang chờ xử lý trong phiếu {$held[$u->id]}: để riêng, quét chậu khác.");
             }
         }
         $pool = $units->groupBy('plant_id');

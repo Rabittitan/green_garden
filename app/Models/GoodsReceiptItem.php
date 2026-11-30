@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int $plant_id
  * @property int $quantity_received
  * @property int $quantity_rejected
+ * @property int $quantity_corrected số chậu ghi nhập thừa đã bớt theo phiếu điều chỉnh (số nhập gốc giữ nguyên)
  * @property int $unit_cost
  * @property string|null $note
  * @property Carbon|null $created_at
@@ -48,5 +49,11 @@ class GoodsReceiptItem extends Model
     public function stockMovements(): HasMany
     {
         return $this->hasMany(StockMovement::class);
+    }
+
+    /** Số chậu thực nhập sau khi bớt phần ghi thừa. */
+    public function netReceived(): int
+    {
+        return $this->quantity_received - $this->quantity_corrected;
     }
 }

@@ -22,10 +22,11 @@ class InventoryController extends Controller
 
     public function show(Plant $plant): View
     {
-        $movements = $plant->stockMovements()->with(['orderItem.order', 'goodsReceiptItem.receipt', 'defectItem', 'creator'])
+        $movements = $plant->stockMovements()->with(['orderItem.order', 'goodsReceiptItem.receipt', 'defectItem', 'adjustmentItem', 'creator'])
             ->latest('id')->paginate(30);
         $unitsOnShelf = $plant->units()->where('status', PlantUnitStatus::InStock->value)->count();
+        $unlabeled = $plant->units()->where('status', PlantUnitStatus::InStock->value)->whereNull('label_printed_at')->count();
 
-        return view('admin.inventory.show', compact('plant', 'movements', 'unitsOnShelf'));
+        return view('admin.inventory.show', compact('plant', 'movements', 'unitsOnShelf', 'unlabeled'));
     }
 }

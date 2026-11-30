@@ -146,7 +146,7 @@ class FlowOverlap30Test extends TestCase
             $purchases->createReceipt($staff, $ordered, $pr->refresh(), [1 => ['quantity_received' => 5, 'unit_cost' => 90000]]);
             $this->fail('Phải "Đặt hàng nhà cung cấp" trước khi lập phiếu nhập.');
         } catch (BusinessException $e) {
-            $this->assertStringContainsString('Đặt hàng nhà cung cấp', $e->getMessage());
+            $this->assertStringContainsString('Đã đặt hàng với NCC', $e->getMessage());
         }
         $this->actingAs($staff)->get(route('admin.goods-receipts.create', ['purchase_request' => $pr->id]))->assertRedirect()->assertSessionHas('error');
         $this->get(route('admin.purchase-requests.show', $pr))->assertSee('data-testid="pr-order-first"', false);

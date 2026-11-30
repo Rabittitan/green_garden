@@ -59,6 +59,12 @@ class GoodsReceipt extends Model
         return $this->hasMany(GoodsReceiptItem::class);
     }
 
+    /** @return HasMany<ReceiptAdjustment, $this> phiếu điều chỉnh nhập / trả NCC của phiếu này */
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(ReceiptAdjustment::class)->orderBy('id');
+    }
+
     /** @return HasManyThrough<StockMovement, GoodsReceiptItem, $this> */
     public function stockMovements(): HasManyThrough
     {

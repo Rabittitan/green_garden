@@ -9,6 +9,8 @@ enum PlantUnitStatus: string
     case Sold = 'sold';             // đã quét giao cho một dòng đơn
     case Damaged = 'damaged';       // xuất hủy: chết, dập, sâu bệnh... (phiếu báo lỗi / hàng hoàn bị hỏng)
     case Lost = 'lost';             // kiểm kê không thấy
+    case ToSupplier = 'to_supplier'; // đã trả lại nhà cung cấp (phiếu điều chỉnh nhập)
+    case Void = 'void';             // hủy mã: phiếu nhập ghi thừa, chậu không có thật (phiếu điều chỉnh nhập)
 
     public function label(): string
     {
@@ -17,6 +19,8 @@ enum PlantUnitStatus: string
             self::Sold => 'Đã giao',
             self::Damaged => 'Đã hủy (lỗi)',
             self::Lost => 'Thất lạc',
+            self::ToSupplier => 'Đã trả NCC',
+            self::Void => 'Hủy mã (nhập thừa)',
         };
     }
 
@@ -27,6 +31,8 @@ enum PlantUnitStatus: string
             self::Sold => 'bg-primary',
             self::Damaged => 'bg-danger',
             self::Lost => 'bg-warning text-dark',
+            self::ToSupplier => 'bg-info text-dark',
+            self::Void => 'bg-secondary',
         };
     }
 }

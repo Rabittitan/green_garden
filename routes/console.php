@@ -1,12 +1,15 @@
 <?php
 
+use App\Enums\StaffPermission;
 use App\Enums\UserRole;
 use App\Models\PaymentWebhookLog;
 use App\Models\User;
+use App\Notifications\Admin\LowStockDigest;
 use App\Notifications\Admin\ReconcileFailed;
 use App\Services\CouponGiftService;
 use App\Services\MembershipService;
 use App\Services\OrderService;
+use App\Services\PurchaseService;
 use App\Services\ReviewService;
 use App\Support\Notifier;
 use Illuminate\Foundation\Inspiring;
@@ -37,6 +40,24 @@ Artisan::command('orders:expire-unpaid', function (OrderService $orders) {
 Artisan::command('orders:after-return-window', function (MembershipService $membership, CouponGiftService $gifts) {
     $this->info('Đã chốt chi tiêu cho '.$membership->recordDueSpend(1000).' đơn, tặng '.$gifts->issueDueGifts(500).' mã giảm giá theo luật tặng.');
 })->purpose('Đơn đã qua hạn đổi trả: cộng tổng chi tiêu (tự lên hạng) rồi tặng mã theo luật');
+
+// Nhắc hàng sắp hết (30/11): trước chỉ tô màu trong danh sách Kho, không ai được báo. Không có cây dưới ngưỡng thì không gửi.
+Artisan::command('inventory:low-stock-digest', function (PurchaseService $purchases) {
+    $rows = $purchases->lowStockReport();
+    if ($rows === []) {
+        $this->info('Không có cây nào dưới ngưỡng đặt hàng lại.');
+
+        return 0;
+    }
+    $to = User::whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->where('is_active', true)->orderBy('id')->get()
+        ->filter(fn (User $u) => $u->hasPermission(StaffPermission::Purchasing));
+    foreach ($to as $user) {
+        Notifier::send($user, new LowStockDigest($rows, now()));
+    }
+    $this->info('Đã nhắc '.count($rows).' cây dưới ngưỡng cho '.$to->count().' người (quản trị viên + nhân viên nhóm Nhập hàng).');
+
+    return 0;
+})->purpose('Email nhắc cây đang bán có tồn <= ngưỡng đặt hàng lại, kèm yêu cầu nhập đang mở');
 
 Artisan::command('membership:recalculate-all', function (MembershipService $membership) {
     $this->info('Đã nâng hạng '.$membership->recalculateAll().' khách.');
@@ -126,6 +147,7 @@ Artisan::command('shop:reconcile', function () {
 
 Schedule::command('orders:expire-unpaid')->everyMinute()->withoutOverlapping();
 Schedule::command('orders:after-return-window')->hourly()->withoutOverlapping();
+Schedule::command('inventory:low-stock-digest')->dailyAt('07:47')->timezone('Asia/Ho_Chi_Minh');
 Schedule::command('payments:prune-webhook-logs')->dailyAt('03:23')->timezone('Asia/Ho_Chi_Minh');
 Schedule::command('shop:reconcile')->dailyAt('02:17')->timezone('Asia/Ho_Chi_Minh');
 // Job lỗi (mail gửi hỏng 3 lần) giữ 30 ngày để còn queue:retry, sau đó dọn

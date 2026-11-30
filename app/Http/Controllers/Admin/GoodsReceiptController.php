@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\PlantUnitStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\GoodsReceipt;
 use App\Models\Plant;
+use App\Models\PlantUnit;
 use App\Models\PurchaseRequest;
 use App\Models\Supplier;
 use App\Services\PurchaseService;
@@ -62,7 +64,7 @@ class GoodsReceiptController extends Controller
         $supplierId = $pr ? $pr->supplier_id : (int) $data['supplier_id'];
         try {
             $receipt = $this->purchases->createReceipt($request->user(),
-                Supplier::find($supplierId) ?? throw new BusinessException('Yêu cầu nhập chưa có nhà cung cấp: bấm "Đặt hàng nhà cung cấp" trước.'),
+                Supplier::find($supplierId) ?? throw new BusinessException('Yêu cầu nhập chưa có nhà cung cấp: bấm "Đã đặt hàng với NCC" trên trang yêu cầu trước.'),
                 $pr, $lines, $data['supplier_invoice_no'] ?? null, $data['note'] ?? null);
         } catch (BusinessException $e) {
             return back()->with('error', $e->getMessage())->withInput();
@@ -74,7 +76,9 @@ class GoodsReceiptController extends Controller
     public function show(Request $request, GoodsReceipt $goodsReceipt): View
     {
         return view('admin.goods-receipts.show', [
-            'receipt' => $goodsReceipt->load(['items.plant', 'supplier', 'purchaseRequest', 'receiver']),
+            'receipt' => $goodsReceipt->load(['items.plant', 'supplier', 'purchaseRequest', 'receiver', 'adjustments.creator']),
+            'unlabeled' => PlantUnit::whereIn('goods_receipt_item_id', $goodsReceipt->items->modelKeys())
+                ->where('status', PlantUnitStatus::InStock->value)->whereNull('label_printed_at')->count(),
             'canComplete' => $this->purchases->canComplete($goodsReceipt, $request->user()),
         ]);
     }

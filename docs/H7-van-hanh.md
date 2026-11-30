@@ -87,7 +87,8 @@ Kiểm tra nhanh sau khi sửa `.env`: `php artisan optimize && php artisan abou
 | Lệnh | Khi nào | Việc | Không chạy thì |
 |---|---|---|---|
 | `orders:expire-unpaid` | mỗi phút | hủy đơn VNPay quá 15 phút / chuyển khoản quá 24h chưa trả, **trả hàng về kho** | hàng bị giữ mãi, khách khác không mua được |
-| `membership:record-spend` | mỗi giờ | đơn đã qua 7 ngày đổi trả → cộng chi tiêu, tự lên hạng | khách không được lên hạng |
+| `orders:after-return-window` | mỗi giờ | đơn đã qua 7 ngày đổi trả → cộng chi tiêu (tự lên hạng) rồi tặng mã theo luật quà tặng; cả hai dùng chung giá trị "tiền hàng khách thực trả sau hoàn, không tính ship" (gộp 30/11, thay `membership:record-spend` + `coupons:issue-gifts`) | khách không được lên hạng, không nhận mã quà |
+| `inventory:low-stock-digest` | 07:47 hằng ngày | email quản trị viên + nhân viên nhóm Nhập hàng danh sách cây đang bán có tồn ≤ ngưỡng đặt hàng lại, kèm yêu cầu nhập đang mở; không có cây nào thì không gửi | không ai được nhắc hàng sắp hết |
 | `shop:reconcile` | 02:17 hằng ngày | đối soát 10 bất biến kho / tiền / mã / hạng / đánh giá / suất flash sale / số chậu trên kệ | không phát hiện lệch dữ liệu |
 | `payments:prune-webhook-logs` | 03:23 | xóa log callback > 180 ngày | bảng log phình |
 | `queue:prune-failed --hours=720` | 03:41 | xóa job lỗi > 30 ngày | |

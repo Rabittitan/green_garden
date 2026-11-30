@@ -146,7 +146,7 @@ class DefectReportTest extends TestCase
             app(OrderService::class)->ship($o, 'GHN', 'T', $this->admin(), [$code]);
             $this->fail('Chậu đang chờ duyệt phiếu lỗi: không được giao');
         } catch (BusinessException $e) {
-            $this->assertStringContainsString('đang chờ xử lý trong phiếu báo lỗi', $e->getMessage());
+            $this->assertStringContainsString('đang chờ xử lý trong phiếu BL-', $e->getMessage());
         }
         $this->assertSame('submitted', $report->refresh()->status);
         $this->defects()->reject($report, $this->admin(), 'Kiểm lại: cây còn tốt');            // từ chối -> chậu hết bị giữ, giao được
