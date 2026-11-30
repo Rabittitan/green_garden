@@ -32,8 +32,8 @@ class LowStockAndLabelsTest extends TestCase
 
         $plant = Plant::findOrFail(1);
         Plant::whereKey(1)->update(['reorder_point' => $plant->stock + 5]);
-        $buyer = User::factory()->staff()->create(['permissions' => ['purchasing']]);
-        $allGroups = User::factory()->staff()->create(['permissions' => null]);     // tài khoản cũ: mọi nhóm
+        $buyer = User::factory()->warehouse()->create(['permissions' => ['purchasing']]);
+        $allGroups = User::factory()->warehouse()->create(['permissions' => null]);     // NV kho đủ mọi nhóm của vai trò (có Nhập hàng)
         $cashier = User::factory()->staff()->create(['permissions' => ['orders']]);
         $offAdmin = User::factory()->admin()->create(['is_active' => false]);
         $this->artisan('inventory:low-stock-digest')->assertSuccessful();
@@ -59,7 +59,7 @@ class LowStockAndLabelsTest extends TestCase
     public function test_label_page_marks_pots_printed_and_pages_show_what_is_left(): void
     {
         $purchases = app(PurchaseService::class);
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         $receipt = $purchases->createReceipt($staff, Supplier::firstOrFail(), null, [1 => ['quantity_received' => 3, 'unit_cost' => 70000]]);
         $purchases->completeReceipt($receipt, $this->admin()->id);
         $ids = PlantUnit::whereIn('goods_receipt_item_id', $receipt->items()->pluck('id'))->orderBy('id')->pluck('id')->all();

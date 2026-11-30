@@ -61,7 +61,7 @@ class PlantUnitTest extends TestCase
 
     public function test_goods_receipt_issues_one_code_per_pot_and_prints_labels(): void
     {
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null,
             [3 => ['quantity_received' => 4, 'unit_cost' => 50000]]);
@@ -186,14 +186,14 @@ class PlantUnitTest extends TestCase
         $code = $this->shelf(1, 1)[0];
         $this->orders()->ship($o, 'GHN', 'T', $this->admin(), [$code]);
 
-        $staff = User::factory()->staff()->create(['permissions' => ['orders']]);        // người đóng gói: chỉ có quyền đơn hàng
+        $staff = User::factory()->warehouse()->create(['permissions' => ['fulfillment']]);   // người đóng gói (NV kho): chỉ có quyền đóng gói & giao
         $this->actingAs($staff)->getJson(route('admin.units.check', ['code' => strtolower($code)]))->assertOk()
             ->assertJson(['code' => $code, 'plant_id' => 1, 'status' => 'sold', 'status_label' => 'Đã giao']);
         $this->getJson(route('admin.units.check', ['code' => 'ZZZZZZZZ']))->assertNotFound();
         $this->getJson(route('admin.units.check', ['code' => 'x']))->assertStatus(422);
         $this->get(route('admin.units.index', ['ma' => $code]))->assertNoAccess();        // tra cứu: nhóm Kho
 
-        $this->actingAs(User::factory()->staff()->create(['permissions' => ['inventory']]));
+        $this->actingAs(User::factory()->warehouse()->create(['permissions' => ['inventory']]));
         $this->get(route('admin.units.index', ['ma' => UnitCode::format($code)]))->assertOk()
             ->assertSee('data-testid="unit-detail"', false)->assertSee($o->code)->assertSee('Giao cho đơn')->assertSee('Nhập kho / phát mã');
         $this->get(route('admin.units.index', ['plant' => 1]))->assertOk()->assertSee('Trong kho ('.Plant::find(1)->stock.')');

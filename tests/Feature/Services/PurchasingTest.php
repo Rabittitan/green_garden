@@ -31,7 +31,7 @@ class PurchasingTest extends TestCase
     {
         parent::setUp();
         $this->purchases = app(PurchaseService::class);
-        $this->staff = User::factory()->staff()->create();
+        $this->staff = User::factory()->warehouse()->create();
     }
 
     private function supplier(): Supplier

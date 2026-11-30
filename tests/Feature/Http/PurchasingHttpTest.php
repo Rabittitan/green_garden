@@ -17,7 +17,7 @@ class PurchasingHttpTest extends TestCase
 
     public function test_purchasing_flow_over_http_with_roles(): void
     {
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         $this->actingAs($staff);
         foreach (['admin.suppliers.index', 'admin.purchase-requests.index', 'admin.purchase-requests.create', 'admin.goods-receipts.index', 'admin.goods-receipts.create'] as $r) {
             $this->get(route($r))->assertOk();
@@ -54,7 +54,7 @@ class PurchasingHttpTest extends TestCase
         $this->actingAs($this->admin());                                                // quản trị viên chỉ duyệt, không lập
         $this->post(route('admin.purchase-requests.from-low-stock'))->assertSessionHas('error');
         $this->assertSame(0, PurchaseRequest::count());
-        $this->actingAs(User::factory()->staff()->create());
+        $this->actingAs(User::factory()->warehouse()->create());
         $this->post(route('admin.purchase-requests.from-low-stock'))->assertRedirect();     // cây #16 tồn 1 <= ngưỡng 5
         $this->assertSame(1, PurchaseRequest::count());
         $this->post(route('admin.purchase-requests.store'), ['priority' => 'normal', 'items' => [1 => ['quantity' => 0]]])->assertSessionHas('error');

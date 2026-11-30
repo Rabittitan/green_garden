@@ -118,7 +118,7 @@ class AdminFlowTest extends TestCase
     public function test_defect_report_flow_and_stock_count_link(): void
     {
         // Nhân viên: lập phiếu báo lỗi được, không thấy / không vào được phiếu kiểm kê (việc của quản trị viên)
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         $this->actingAs($staff)->get(route('admin.inventory.show', 1))->assertOk()
             ->assertSee('Lập phiếu báo lỗi')->assertDontSee(route('admin.stock-counts.index'), false);
         $this->get(route('admin.stock-counts.index'))->assertNoAccess();
