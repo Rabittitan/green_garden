@@ -19,6 +19,7 @@ use App\Models\PlantUnit;
 use App\Models\ReceiptAdjustment;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\CouponGiftService;
 use App\Services\DefectReportService;
 use App\Services\OrderService;
 use App\Services\PurchaseService;
@@ -420,6 +421,21 @@ class ConcurrencyTest extends TestCase
         $this->assertSame([8, PurchaseRequestStatus::PartiallyReceived], [$pr->refresh()->items()->sole()->quantity_received, $pr->status]);
         $this->assertSame($stock - 2 + 5, $this->stock(1));
         $this->assertLedgerConsistent();
+    }
+
+    /** 30/11: NV bán hàng tặng mã 2 lần cùng lúc khi chỉ còn 1 lượt trong hạn mức tháng: khóa người tặng rồi mới đếm, chỉ 1 lần thành công. */
+    public function test_staff_gifts_racing_at_the_monthly_limit(): void
+    {
+        $limit = (int) config('shop.gifts.staff_monthly_limit');                 // tiến trình con đọc cùng config/shop.php
+        $staff = User::factory()->staff()->create();
+        $gifts = app(CouponGiftService::class);
+        for ($i = 1; $i < $limit; $i++) {
+            $gifts->giftManually($this->customer(), ['name' => "Quà {$i}", 'type' => 'fixed', 'value' => 10000, 'valid_days' => 7], $staff, 'Giao chậm');
+        }
+        $results = $this->race([['gift-by', (string) $staff->id, (string) $this->customer()->id], ['gift-by', (string) $staff->id, (string) $this->customer()->id]]);
+
+        $this->assertSame(1, collect($results)->where('ok', true)->count(), json_encode($results));
+        $this->assertSame($limit, Coupon::where('created_by', $staff->id)->whereNotNull('owner_user_id')->count());
     }
 
     /** 2 quản trị viên cùng lúc duyệt 2 đợt sale trùng giờ có chung cây: chỉ 1 đợt được duyệt (lỗi duyệt trùng 26/11). */

@@ -67,10 +67,17 @@
 
 <div class="row">
     <div class="col-md-3 mb-3">
-        <label class="form-label" for="reorder_point">Ngưỡng nhập thêm *</label>
-        {{-- Không điền sẵn: mỗi cây một ngưỡng, người nhập tự quyết (tồn ≤ ngưỡng thì báo "sắp hết", gợi ý nhập thêm) --}}
-        <input type="number" id="reorder_point" name="reorder_point" min="0" required placeholder="VD: 10" value="{{ old('reorder_point', $plant->reorder_point ?? '') }}" class="form-control @error('reorder_point') is-invalid @enderror">
-        @error('reorder_point') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        {{-- Tồn ≤ ngưỡng thì báo "sắp hết" + email nhắc mỗi sáng. Chỉ quản trị viên đặt (30/11); cây nhân viên thêm nhận ngưỡng mặc định --}}
+        @if(auth()->user()->isAdmin())
+            <label class="form-label" for="reorder_point">Ngưỡng nhập thêm *</label>
+            {{-- Không điền sẵn (chủ shop 24/11): mỗi cây một ngưỡng, quản trị viên tự quyết --}}
+            <input type="number" id="reorder_point" name="reorder_point" min="0" required placeholder="VD: 10" value="{{ old('reorder_point', $plant->reorder_point ?? '') }}" class="form-control @error('reorder_point') is-invalid @enderror">
+            @error('reorder_point') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        @else
+            <label class="form-label">Ngưỡng nhập thêm</label>
+            <div class="form-control-plaintext" data-testid="threshold-readonly">{{ $plant->reorder_point ?? config('shop.inventory.default_reorder_point') }}
+                <span class="small text-muted">(quản trị viên đặt)</span></div>
+        @endif
     </div>
     @if($plant)
         <div class="col-md-5 mb-3">

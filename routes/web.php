@@ -146,17 +146,25 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::resource('plants', AdminPlantController::class)->except(['show']);
     });
 
-    Route::middleware('admin:orders')->group(function () {
+    // Đơn hàng (tách vai trò 30/11): NV bán hàng xác nhận / hủy / ghi nhận khách trả hàng; NV kho đóng gói, giao, nhận hàng hoàn.
+    // Cả hai xem được danh sách, chi tiết, hóa đơn (kho in hóa đơn kèm hàng).
+    Route::middleware('admin:orders,fulfillment')->group(function () {
         Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
         Route::get('/orders/{order}/invoice', [AdminOrderController::class, 'invoice'])->name('orders.invoice');
+    });
+    Route::middleware('admin:orders')->group(function () {
         Route::post('/orders/{order}/confirm', [AdminOrderController::class, 'confirm'])->name('orders.confirm');
-        Route::post('/orders/{order}/ship', [AdminOrderController::class, 'ship'])->name('orders.ship');
-        Route::post('/orders/{order}/complete', [AdminOrderController::class, 'complete'])->name('orders.complete');
         Route::post('/orders/{order}/cancel', [AdminOrderController::class, 'cancel'])->name('orders.cancel');
         Route::post('/orders/{order}/returning', [AdminOrderController::class, 'returning'])->name('orders.returning');
-        Route::post('/orders/{order}/receive-return', [AdminOrderController::class, 'receiveReturn'])->name('orders.receive-return');
         Route::post('/orders/{order}/cancel-return', [AdminOrderController::class, 'cancelReturn'])->name('orders.cancel-return');
+        // NV bán hàng tặng mã cho khách của đơn (có hạn mức, 30/11)
+        Route::post('/orders/{order}/gift', [AdminCouponGiftRuleController::class, 'giftFromOrder'])->name('orders.gift');
+    });
+    Route::middleware('admin:fulfillment')->group(function () {
+        Route::post('/orders/{order}/ship', [AdminOrderController::class, 'ship'])->name('orders.ship');
+        Route::post('/orders/{order}/complete', [AdminOrderController::class, 'complete'])->name('orders.complete');
+        Route::post('/orders/{order}/receive-return', [AdminOrderController::class, 'receiveReturn'])->name('orders.receive-return');
     });
 
     Route::middleware('admin:inventory')->group(function () {
@@ -212,10 +220,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::get('/receipt-adjustments/{receiptAdjustment}', [AdminReceiptAdjustmentController::class, 'show'])->name('receipt-adjustments.show');
     });
 
-    // Báo cáo hàng lỗi (số lượng + giá trị thiệt hại): nhóm Thống kê
-    Route::get('/defects/report', [AdminDefectReportController::class, 'report'])->middleware('admin:reports')->name('defects.report');
+    // Báo cáo hàng lỗi (số lượng + giá trị thiệt hại): nhóm Thống kê hoặc Kho
+    Route::get('/defects/report', [AdminDefectReportController::class, 'report'])->middleware('admin:reports,inventory')->name('defects.report');
 
     Route::middleware('admin:admin')->group(function () {
+        Route::post('/inventory/thresholds', [AdminInventoryController::class, 'thresholds'])->name('inventory.thresholds');   // ngưỡng nhập thêm
         Route::post('/defect-reports/{defectReport}/approve', [AdminDefectReportController::class, 'approve'])->name('defect-reports.approve');
         Route::post('/defect-reports/{defectReport}/reject', [AdminDefectReportController::class, 'reject'])->name('defect-reports.reject');
         Route::post('/receipt-adjustments/{receiptAdjustment}/approve', [AdminReceiptAdjustmentController::class, 'approve'])->name('receipt-adjustments.approve');
@@ -230,7 +239,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::post('/orders/{order}/refunds', [AdminOrderController::class, 'requestRefund'])->name('orders.refunds.store');
         Route::post('/payments/{payment}/confirm-refund', [AdminOrderController::class, 'confirmRefund'])->name('payments.confirm-refund');
 
-        Route::resource('coupons', AdminCouponController::class)->except(['show']);
+        Route::resource('coupons', AdminCouponController::class)->withTrashed(['show']);
+        Route::post('/coupons/{coupon}/toggle', [AdminCouponController::class, 'toggle'])->name('coupons.toggle');
         // Quà tặng khi mua: luật tặng mã tự động + tặng tay cho 1 khách
         Route::resource('coupon-gifts', AdminCouponGiftRuleController::class)->only(['index', 'create', 'store', 'edit', 'update'])->parameters(['coupon-gifts' => 'rule']);
         Route::post('/customers/{user}/gift', [AdminCouponGiftRuleController::class, 'giftToCustomer'])->name('customers.gift');

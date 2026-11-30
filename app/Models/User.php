@@ -93,18 +93,30 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * Quyền trong khu quản trị: quản trị viên có tất cả; nhân viên theo cột permissions
-     * (NULL = đủ mọi quyền nhân viên, giữ hành vi cũ); khách không có quyền nào.
+     * Quyền trong khu quản trị: quản trị viên có tất cả; nhân viên chỉ trong phạm vi vai trò (NV bán hàng / NV kho),
+     * rồi theo cột permissions (NULL = đủ mọi nhóm của vai trò); khách không có quyền nào.
      */
     public function hasPermission(StaffPermission|string $permission): bool
     {
         $key = $permission instanceof StaffPermission ? $permission->value : $permission;
+        if ($this->role === UserRole::Admin) {
+            return true;
+        }
 
-        return match ($this->role) {
-            UserRole::Admin => true,
-            UserRole::Staff => $this->permissions === null || in_array($key, $this->permissions, true),
-            default => false,
-        };
+        return in_array($key, $this->role->allowedPermissionValues(), true)
+            && ($this->permissions === null || in_array($key, $this->permissions, true));
+    }
+
+    /** Có ít nhất một trong các nhóm quyền. */
+    public function hasAnyPermission(StaffPermission|string ...$permissions): bool
+    {
+        foreach ($permissions as $p) {
+            if ($this->hasPermission($p)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return BelongsTo<MembershipTier, $this> */

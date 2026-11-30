@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http;
 
+use App\Enums\OrderStatus;
 use App\Enums\StaffPermission;
 use App\Enums\UserRole;
 use App\Models\User;
@@ -53,10 +54,10 @@ class StaffPermissionsTest extends TestCase
 
     public function test_existing_staff_keep_full_staff_access_but_never_admin_only(): void
     {
-        $old = User::factory()->staff()->create();                                          // permissions = NULL
+        $old = User::factory()->staff()->create();                                          // permissions = NULL: đủ quyền NV bán hàng
         $this->assertNull($old->permissions);
         foreach (StaffPermission::cases() as $p) {
-            $this->assertTrue($old->hasPermission($p));
+            $this->assertSame(in_array($p, UserRole::Staff->allowedPermissions(), true), $old->hasPermission($p), $p->value);
         }
         $this->actingAs($old)->get(route('admin.dashboard'))->assertOk()->assertSee('Thống kê kinh doanh');
         $this->get(route('admin.coupons.index'))->assertNoAccess();
@@ -67,10 +68,13 @@ class StaffPermissionsTest extends TestCase
     {
         $s = User::factory()->staff()->create(['permissions' => ['orders']]);
         $this->actingAs($this->admin())->get(route('admin.staff.edit', $s))->assertOk()->assertSee('Được dùng các mục');
-        $this->put(route('admin.staff.update', $s), ['name' => 'Đổi tên', 'permissions' => ['inventory'], 'is_active' => 1,
+        $this->put(route('admin.staff.update', $s), ['name' => 'Đổi tên', 'permissions' => ['inventory', 'orders'], 'is_active' => 1])
+            ->assertRedirect(route('admin.staff.index'));
+        $this->assertSame(['orders'], $s->refresh()->permissions);                         // NV bán hàng: không cấp chéo quyền Kho
+        $this->put(route('admin.staff.update', $s), ['name' => 'Đổi tên', 'role' => 'warehouse', 'permissions' => ['inventory', 'orders'], 'is_active' => 1,
             'password' => 'MoiMoi20261', 'password_confirmation' => 'MoiMoi20261'])->assertRedirect(route('admin.staff.index'));
         $s->refresh();
-        $this->assertSame(['Đổi tên', ['inventory']], [$s->name, $s->permissions]);
+        $this->assertSame(['Đổi tên', UserRole::Warehouse, ['inventory']], [$s->name, $s->role, $s->permissions]);
         $this->assertTrue(Hash::check('MoiMoi20261', $s->password));
 
         $this->put(route('admin.staff.update', $s), ['name' => 'Đổi tên', 'is_active' => 0]);    // khóa + bỏ hết quyền
@@ -82,5 +86,40 @@ class StaffPermissionsTest extends TestCase
         $this->actingAs($this->admin())->get(route('admin.staff.edit', $this->admin()))->assertRedirect(route('admin.staff.index'));
         $this->put(route('admin.staff.update', $this->admin()), ['name' => 'x', 'is_active' => 0])->assertSessionHas('error');
         $this->assertTrue($this->admin()->refresh()->is_active);
+    }
+
+    /** 30/11: NV kho: vào thẳng danh sách đơn, đóng gói / giao được nhưng không xác nhận / hủy đơn; menu chỉ có việc kho. */
+    public function test_warehouse_staff_pack_and_ship_but_do_not_sell(): void
+    {
+        $this->actingAs($this->admin())->post(route('admin.staff.store'), ['name' => 'Kho A', 'email' => 'kho@shop.vn', 'password' => 'MatKhau2026',
+            'password_confirmation' => 'MatKhau2026', 'role' => 'warehouse', 'permissions' => ['fulfillment', 'inventory', 'content']])
+            ->assertRedirect(route('admin.staff.index'));
+        $kho = User::where('email', 'kho@shop.vn')->sole();
+        $this->assertSame([UserRole::Warehouse, ['fulfillment', 'inventory']], [$kho->role, $kho->permissions]);
+        $this->get(route('admin.staff.index'))->assertSeeText('NV kho');
+
+        $order = $this->place();
+        $this->actingAs($kho)->get(route('admin.dashboard'))->assertRedirect(route('admin.orders.index'));
+        $menu = $this->get(route('admin.orders.index'))->assertOk()->getContent();
+        foreach (['Đơn hàng</a>', 'Kho</a>', 'Phiếu báo lỗi</a>', 'Báo cáo hàng lỗi</a>'] as $seen) {
+            $this->assertStringContainsString($seen, $menu);
+        }
+        foreach (['Tin tức</a>', 'Đánh giá</a>', 'Yêu cầu nhập</a>', 'Thống kê</a>'] as $hidden) {
+            $this->assertStringNotContainsString($hidden, $menu);
+        }
+        $this->get(route('admin.orders.show', $order))->assertOk()->assertDontSee(route('admin.orders.confirm', $order))
+            ->assertSee('data-testid="wait-sales"', false);
+        $this->post(route('admin.orders.confirm', $order))->assertNoAccess('admin.orders.index');
+
+        $sales = User::factory()->staff()->create();
+        $this->actingAs($sales)->post(route('admin.orders.confirm', $order))->assertSessionHas('success');
+        $this->get(route('admin.orders.show', $order))->assertSee('data-testid="wait-warehouse"', false)->assertDontSee('id="dong-goi"', false);
+        $this->post(route('admin.orders.ship', $order), ['shipping_carrier' => 'GHN', 'tracking_code' => 'X', 'unit_codes' => $this->packCodes($order)])
+            ->assertNoAccess('admin.dashboard');
+
+        $this->actingAs($kho)->get(route('admin.orders.show', $order))->assertSee('id="dong-goi"', false);
+        $this->post(route('admin.orders.ship', $order), ['shipping_carrier' => 'GHN', 'tracking_code' => 'X', 'unit_codes' => $this->packCodes($order)])
+            ->assertSessionHas('success');
+        $this->assertSame(OrderStatus::Shipping, $order->refresh()->status);
     }
 }

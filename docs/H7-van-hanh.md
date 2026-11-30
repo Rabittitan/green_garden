@@ -38,7 +38,9 @@ php artisan optimize
 sudo chown -R www-data:www-data storage bootstrap/cache
 ```
 
-Nhân viên (xử lý đơn, kho, gỡ đánh giá không phù hợp; **không** hoàn tiền / sửa mã / sửa hạng): `php artisan shop:create-admin nv@shop.vn --staff`. Lệnh này cũng dùng để **đặt lại mật khẩu admin** khi quên.
+Nhân viên (**không** hoàn tiền / sửa mã / sửa hạng): NV bán hàng (xác nhận / hủy đơn, đánh giá, tin tức, flash sale) `php artisan shop:create-admin nv@shop.vn --staff`;
+NV kho (đóng gói / giao, nhận hàng hoàn, kho, nhập hàng) `php artisan shop:create-admin kho@shop.vn --warehouse`. Từ 30/11 NV bán hàng **không** đóng gói / giao được:
+khi triển khai bản này phải có ít nhất 1 NV kho (tạo mới hoặc đổi vai trò ở Admin → Nhân viên), nếu không chỉ quản trị viên giao được hàng. Lệnh này cũng dùng để **đặt lại mật khẩu admin** khi quên.
 
 Cài cron, supervisor, nginx theo 3 file mẫu trong `deploy/` (đổi `shop.example.vn` và đường dẫn), rồi `certbot --nginx -d <tên miền>`.
 

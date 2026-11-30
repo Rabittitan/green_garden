@@ -4,7 +4,12 @@
 @section('content')
 @use('App\Enums\OrderStatus', 'S')
 @use('App\Enums\PaymentMethod', 'PM')
-@php $isAdmin = auth()->user()->isAdmin(); @endphp
+@php
+    $me = auth()->user();
+    $isAdmin = $me->isAdmin();
+    $canSell = $me->hasPermission('orders');            // NV bán hàng: xác nhận, hủy, khách trả hàng
+    $canShip = $me->hasPermission('fulfillment');       // NV kho: đóng gói, giao, nhận hàng hoàn
+@endphp
 <a href="{{ route('admin.orders.index') }}" class="text-green text-decoration-none"><i class="fa fa-arrow-left"></i> Danh sách đơn</a>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
     <h4 class="fw-bold mb-0">Đơn {{ $order->code }}
@@ -47,42 +52,63 @@
             <h6 class="fw-bold">Xử lý đơn</h6>
             @if($order->status->isFinal())
                 <div class="text-muted">Đơn đã {{ mb_strtolower($order->status->label()) }}, không còn thao tác.</div>
+            @elseif(! $canShip && in_array($order->status, [S::Confirmed, S::Shipping, S::Returning], true))
+                <div class="small text-muted mb-2" data-testid="wait-warehouse"><i class="fa fa-warehouse"></i> Bước tiếp theo do NV kho làm (đóng gói / giao / nhận hàng hoàn).</div>
+            @elseif(! $canSell && $order->status->canTransitionTo(S::Confirmed))
+                <div class="small text-muted mb-2" data-testid="wait-sales"><i class="fa fa-headset"></i> Đơn chờ NV bán hàng xác nhận.</div>
             @endif
 
-            @if($order->status->canTransitionTo(S::Confirmed))
+            @if($canSell && $order->status->canTransitionTo(S::Confirmed))
                 <form action="{{ route('admin.orders.confirm', $order) }}" method="POST" class="mb-2">@csrf
                     <button class="btn btn-primary w-100"><i class="fa fa-check"></i> Xác nhận đơn</button></form>
             @endif
 
-            @if($order->status->canTransitionTo(S::Shipping))
+            @if($canShip && $order->status->canTransitionTo(S::Shipping))
                 <a href="#dong-goi" class="btn btn-info w-100 mb-2"><i class="fa fa-box"></i> Đóng gói & giao (quét mã chậu)</a>
             @endif
 
-            @if($order->status === S::Shipping)
+            @if($canShip && $order->status === S::Shipping)
                 <form action="{{ route('admin.orders.complete', $order) }}" method="POST" class="mb-2"
                       onsubmit="return confirm('Xác nhận khách đã nhận hàng{{ $order->payment_method === PM::Cod ? ' và shipper đã thu '.\App\Support\Format::money($order->total) : '' }}?')">@csrf
                     <button class="btn btn-success w-100"><i class="fa fa-flag-checkered"></i> Giao thành công
                         {{ $order->payment_method === PM::Cod ? '(đã thu COD)' : '' }}</button></form>
             @endif
 
-            @if($order->status === S::Shipping || ($order->status === S::Completed && $order->isWithinReturnWindow()))
+            @if($canSell && ($order->status === S::Shipping || ($order->status === S::Completed && $order->isWithinReturnWindow())))
                 <form action="{{ route('admin.orders.returning', $order) }}" method="POST" class="mb-2">@csrf
                     <input name="reason" class="form-control mb-1" placeholder="Lý do hoàn (giao thất bại, khách trả...)" required>
                     <button class="btn btn-outline-secondary w-100"><i class="fa fa-rotate-left"></i> Chuyển sang hoàn hàng</button></form>
             @endif
 
-            @if($order->status === S::Returning && $order->completed_at)
+            @if($canSell && $order->status === S::Returning && $order->completed_at)
                 <form action="{{ route('admin.orders.cancel-return', $order) }}" method="POST" class="mb-2">@csrf
                     <input name="note" class="form-control mb-1" placeholder="Ghi chú (khách đổi ý không trả)" required>
                     <button class="btn btn-outline-success w-100"><i class="fa fa-arrow-rotate-left"></i> Hủy yêu cầu trả hàng</button></form>
             @endif
 
-            @if($order->status->canTransitionTo(S::Cancelled))
+            @if($canSell && $order->status->canTransitionTo(S::Cancelled))
                 <form action="{{ route('admin.orders.cancel', $order) }}" method="POST" onsubmit="return confirm('Hủy đơn {{ $order->code }}? Hàng sẽ trả về kho{{ $order->paid_amount > 0 ? ' và tạo yêu cầu hoàn tiền' : '' }}.')">@csrf
                     <input name="reason" class="form-control mb-1" placeholder="Lý do hủy" required>
                     <button class="btn btn-outline-danger w-100"><i class="fa fa-ban"></i> Hủy đơn</button></form>
             @endif
         </div>
+
+        {{-- Tặng mã cho khách của đơn (30/11): NV bán hàng có hạn mức (config/shop.php), quản trị viên không giới hạn --}}
+        @if(($canSell || $isAdmin) && $order->user?->role === \App\Enums\UserRole::Customer)
+            <details class="card card-body shadow-sm mb-3" id="tang-ma" @if($errors->any() && old('valid_days')) open @endif>
+                <summary class="fw-bold"><i class="fa fa-gift text-green"></i> Tặng mã cho khách</summary>
+                <form action="{{ route('admin.orders.gift', $order) }}" method="POST" class="mt-2" data-testid="order-gift">@csrf
+                    @include('admin.coupon-gifts._fields', ['g' => null, 'noFreeShip' => ! $isAdmin])
+                    <input name="reason" maxlength="255" @unless($isAdmin) required @endunless value="{{ old('reason') }}" class="form-control form-control-sm mt-2"
+                           placeholder="Lý do tặng (vd: giao chậm 2 ngày)" aria-label="Lý do tặng mã">
+                    @unless($isAdmin)
+                        <div class="small text-muted mt-1">Hạn mức nhân viên: tối đa @money((int) config('shop.gifts.staff_max_value')) / mã, hạn dùng ≤ {{ config('shop.gifts.staff_max_valid_days') }} ngày,
+                            {{ config('shop.gifts.staff_monthly_limit') }} mã / tháng.</div>
+                    @endunless
+                    <button class="btn btn-sm btn-green w-100 mt-2"><i class="fa fa-paper-plane"></i> Tặng mã (gửi email cho khách)</button>
+                </form>
+            </details>
+        @endif
 
         @if($isAdmin && $order->payment_method === PM::BankTransfer && $order->paid_amount === 0 && in_array($order->status, [S::PendingPayment, S::Cancelled], true))
             <form action="{{ route('admin.orders.confirm-transfer', $order) }}" method="POST" class="card card-body shadow-sm mb-3 border-warning">@csrf
@@ -98,7 +124,7 @@
     {{-- ===== CỘT PHẢI: hàng + tiền + lịch sử ===== --}}
     <div class="col-lg-8">
         {{-- Đóng gói: quét mã từng chậu bỏ vào thùng, đủ và đúng cây mới giao được (OrderService::ship kiểm lại) --}}
-        @if($order->status->canTransitionTo(S::Shipping))
+        @if($canShip && $order->status->canTransitionTo(S::Shipping))
             @php $packLines = $order->items->map(fn ($i) => ['item' => $i->id, 'plant' => $i->plant_id, 'name' => $i->plant_name, 'qty' => $i->quantity])->values(); @endphp
             <form action="{{ route('admin.orders.ship', $order) }}" method="POST" class="gg-panel gg-panel-body mb-3" id="dong-goi"
                   data-pack data-pack-mode="ship">@csrf
@@ -164,7 +190,7 @@
         </div>
 
         {{-- Nhận hàng hoàn --}}
-        @if($order->status === S::Returning)
+        @if($canShip && $order->status === S::Returning)
             @php $packLines = $order->items->map(fn ($i) => ['item' => $i->id, 'plant' => $i->plant_id, 'name' => $i->plant_name, 'qty' => $i->quantity,
                 'codes' => $i->units->where('status', \App\Enums\PlantUnitStatus::Sold)->pluck('code')->values()])->values(); @endphp
             <form action="{{ route('admin.orders.receive-return', $order) }}" method="POST" class="card card-body shadow-sm mb-3 border-secondary"

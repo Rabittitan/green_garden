@@ -1,5 +1,8 @@
 {{-- Biến: $member (User). Tạo mới: có email + mật khẩu bắt buộc; sửa: mật khẩu để trống = giữ nguyên --}}
-@php $granted = old('permissions', $member->permissions ?? \App\Enums\StaffPermission::values()); @endphp
+@php
+    $granted = old('permissions', $member->permissions ?? \App\Enums\StaffPermission::values());
+    $role = old('role', ($member->role ?? \App\Enums\UserRole::Staff)->value);
+@endphp
 <div class="row g-4">
     <div class="col-lg-6">
         <div class="gg-panel gg-panel-body">
@@ -38,12 +41,22 @@
     </div>
     <div class="col-lg-6">
         <div class="gg-panel gg-panel-body">
-            <div class="fw-semibold mb-2">Được dùng các mục</div>
-            @foreach(\App\Enums\StaffPermission::cases() as $perm)
-                <div class="form-check mb-1">
-                    <input class="form-check-input" type="checkbox" name="permissions[]" value="{{ $perm->value }}" id="perm-{{ $perm->value }}" @checked(in_array($perm->value, $granted, true))>
-                    <label class="form-check-label" for="perm-{{ $perm->value }}">{{ $perm->label() }}</label>
-                </div>
+            <label class="form-label fw-semibold" for="role">Vai trò *</label>
+            <select id="role" name="role" class="form-select mb-3" data-staff-role>
+                @foreach(\App\Enums\UserRole::employees() as $r)
+                    <option value="{{ $r->value }}" @selected($role === $r->value)>{{ $r->label() }}</option>
+                @endforeach
+            </select>
+            <div class="fw-semibold mb-2">Được dùng các mục (trong phạm vi vai trò)</div>
+            @foreach(\App\Enums\UserRole::employees() as $r)
+                <fieldset class="mb-2" data-role-perms="{{ $r->value }}" @disabled($role !== $r->value) @if($role !== $r->value) hidden @endif>
+                    @foreach($r->allowedPermissions() as $perm)
+                        <div class="form-check mb-1">
+                            <input class="form-check-input" type="checkbox" name="permissions[]" value="{{ $perm->value }}" id="perm-{{ $r->value }}-{{ $perm->value }}" @checked(in_array($perm->value, $granted, true))>
+                            <label class="form-check-label" for="perm-{{ $r->value }}-{{ $perm->value }}">{{ $perm->label() }}</label>
+                        </div>
+                    @endforeach
+                </fieldset>
             @endforeach
             @error('permissions.*') <div class="text-danger small">{{ $message }}</div> @enderror
             <button class="btn btn-green mt-3"><i class="fa fa-floppy-disk"></i> Lưu</button>
@@ -51,3 +64,17 @@
         </div>
     </div>
 </div>
+@push('scripts')
+<script>
+    // Đổi vai trò -> chỉ hiện (và chỉ gửi) các nhóm quyền của vai trò đó; server cũng lọc lại
+    (function () {
+        var sel = document.querySelector('[data-staff-role]');
+        if (!sel) return;
+        sel.addEventListener('change', function () {
+            document.querySelectorAll('[data-role-perms]').forEach(function (fs) {
+                var on = fs.dataset.rolePerms === sel.value; fs.hidden = !on; fs.disabled = !on;
+            });
+        });
+    })();
+</script>
+@endpush

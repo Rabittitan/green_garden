@@ -35,7 +35,8 @@ class PlantController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'sku' => ['nullable', 'string', 'max:50', 'alpha_dash', Rule::unique('plants', 'sku')->ignore($plant?->id)],
             'price' => ['required', 'integer', 'min:1'],
-            'reorder_point' => ['required', 'integer', 'min:0'],
+            // Ngưỡng nhập thêm: chỉ quản trị viên đặt (30/11); nhân viên gửi lên cũng bị bỏ qua ở PlantService
+            'reorder_point' => [auth()->user()?->isAdmin() ? 'required' : 'nullable', 'integer', 'min:0', 'max:100000'],
             'light' => ['required', Rule::in(array_keys(Plant::LIGHTS))],
             'element' => ['required', Rule::in(array_keys(Plant::ELEMENTS))],
             'image' => ['nullable', 'url', 'max:500'],
@@ -97,7 +98,7 @@ class PlantController extends Controller
         $data = $request->validate($this->rules($plant));
         $data['sku'] = ($data['sku'] ?? null) ?: $plant->sku;
         $data['is_active'] = $request->boolean('is_active');
-        $plants->update($plant, $data);                                 // stock / cost_price không có trong $data
+        $plants->update($plant, $data, $request->user());               // stock / cost_price không có trong $data
 
         // Cây đang / sắp có flash sale đã duyệt mà giá mới không còn cao hơn giá sale: đợt sale đó thôi tác dụng với cây này
         $outpriced = FlashSaleItem::with('sale')->where('plant_id', $plant->id)->where('sale_price', '>=', $plant->price)

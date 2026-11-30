@@ -11,6 +11,7 @@ enum StaffPermission: string
 {
     case Reports = 'reports';
     case Orders = 'orders';
+    case Fulfillment = 'fulfillment';
     case Catalog = 'catalog';
     case Inventory = 'inventory';
     case Purchasing = 'purchasing';
@@ -22,7 +23,8 @@ enum StaffPermission: string
     {
         return match ($this) {
             self::Reports => 'Thống kê',
-            self::Orders => 'Đơn hàng',
+            self::Orders => 'Đơn hàng (xác nhận, hủy, khách trả hàng, tặng mã cho khách)',
+            self::Fulfillment => 'Đóng gói & giao hàng (quét chậu, đã giao, nhận hàng hoàn)',
             self::Catalog => 'Cây cảnh',
             self::Inventory => 'Kho (xem tồn, ghi cây chết)',
             self::Purchasing => 'Nhập hàng (yêu cầu nhập, phiếu nhập, nhà cung cấp)',

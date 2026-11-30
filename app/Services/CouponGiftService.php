@@ -12,6 +12,7 @@ use App\Models\CouponGiftRule;
 use App\Models\Order;
 use App\Models\User;
 use App\Notifications\Account\CouponGifted;
+use App\Support\Format;
 use App\Support\Notifier;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -71,28 +72,84 @@ class CouponGiftService
     }
 
     /**
-     * Quản trị viên tặng tay 1 mã cho 1 khách (vd xin lỗi giao chậm, chăm sóc khách thân thiết).
+     * Tặng tay 1 mã cho 1 khách (vd xin lỗi giao chậm, chăm sóc khách thân thiết).
+     *  - Quản trị viên: không giới hạn (trang khách hàng).
+     *  - NV bán hàng (quyền Đơn hàng, từ trang đơn, 30/11): phải ghi lý do; mã giảm tiền / giảm % có mức tối đa
+     *    <= shop.gifts.staff_max_value, hạn dùng <= staff_max_valid_days, tối đa staff_monthly_limit mã / tháng (giờ VN).
+     *    Khóa dòng users của người tặng trước khi đếm, nên 2 lần tặng cùng lúc không vượt hạn mức.
      *
      * @param  array{name: string, type: string, value: int, max_discount_amount?: int|null, min_order_amount?: int, valid_days: int}  $data
      */
-    public function giftManually(User $customer, array $data, User $admin): Coupon
+    public function giftManually(User $customer, array $data, User $by, ?string $reason = null, ?Order $order = null): Coupon
     {
         if ($customer->role !== UserRole::Customer) {
             throw new BusinessException('Chỉ tặng mã cho tài khoản khách hàng.');
         }
         $type = CouponType::from($data['type']);
-        $coupon = DB::transaction(fn () => $this->make($customer->id, $data['name'], $type, $type === CouponType::FreeShipping ? 0 : (int) $data['value'],
-            $data['max_discount_amount'] ?? null, (int) ($data['min_order_amount'] ?? 0), (int) $data['valid_days'], $admin->id), 3);
+        $value = $type === CouponType::FreeShipping ? 0 : (int) $data['value'];
+        $reason = trim((string) $reason);
+        if (! $by->isAdmin()) {
+            $this->assertStaffMayGift($by, $type, $value, $data, $reason);
+        }
+        $note = trim(($by->isAdmin() ? 'Quản trị viên' : 'Nhân viên').' '.$by->name.' tặng'.($order ? " (đơn {$order->code})" : '').($reason !== '' ? ': '.$reason : ''));
+        $coupon = DB::transaction(function () use ($customer, $data, $by, $type, $value, $note) {
+            if (! $by->isAdmin()) {
+                User::whereKey($by->id)->lockForUpdate()->firstOrFail();          // khóa người tặng rồi mới đếm hạn mức tháng
+                $limit = (int) config('shop.gifts.staff_monthly_limit', 20);
+                if ($this->giftedThisMonth($by) >= $limit) {
+                    throw new BusinessException("Bạn đã tặng đủ {$limit} mã trong tháng này. Nhờ quản trị viên tặng thêm.");
+                }
+            }
+
+            return $this->make($customer->id, $data['name'], $type, $value, $data['max_discount_amount'] ?? null,
+                (int) ($data['min_order_amount'] ?? 0), (int) $data['valid_days'], $by->id, [], mb_substr($note, 0, 1000));
+        }, 3);
         Notifier::send($customer, new CouponGifted($coupon, 'GreenGarden gửi tặng bạn một mã giảm giá.'));
 
         return $coupon;
     }
 
+    /** Số mã nhân viên đã tặng tay trong tháng hiện tại (giờ Việt Nam). */
+    public function giftedThisMonth(User $by): int
+    {
+        $from = now((string) config('shop.display_timezone'))->startOfMonth()->utc();
+
+        return Coupon::withTrashed()->where('created_by', $by->id)->whereNotNull('owner_user_id')->whereNull('gift_rule_id')
+            ->where('created_at', '>=', $from)->count();
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertStaffMayGift(User $by, CouponType $type, int $value, array $data, string $reason): void
+    {
+        if (! $by->hasPermission('orders')) {
+            throw new BusinessException('Chỉ NV bán hàng (quyền Đơn hàng) hoặc quản trị viên được tặng mã.');
+        }
+        if ($reason === '') {
+            throw new BusinessException('Ghi lý do tặng mã (vd: giao chậm, cây dập nhẹ).');
+        }
+        $max = (int) config('shop.gifts.staff_max_value', 50000);
+        $worth = match ($type) {
+            CouponType::Fixed => $value,
+            CouponType::Percent => (int) ($data['max_discount_amount'] ?? 0),
+            CouponType::FreeShipping => throw new BusinessException('Nhân viên chỉ tặng mã giảm tiền hoặc giảm % (có mức giảm tối đa).'),
+        };
+        if ($type === CouponType::Percent && $worth < 1) {
+            throw new BusinessException('Mã giảm % do nhân viên tặng phải có mức giảm tối đa.');
+        }
+        if ($worth > $max) {
+            throw new BusinessException('Nhân viên tặng tối đa '.Format::money($max).' mỗi mã.');
+        }
+        $days = (int) config('shop.gifts.staff_max_valid_days', 30);
+        if ((int) $data['valid_days'] > $days) {
+            throw new BusinessException("Hạn dùng tối đa {$days} ngày cho mã nhân viên tặng.");
+        }
+    }
+
     /** @param array<string, int> $source */
-    private function make(int $ownerId, string $name, CouponType $type, int $value, ?int $maxDiscount, int $minOrder, int $validDays, ?int $by, array $source = []): Coupon
+    private function make(int $ownerId, string $name, CouponType $type, int $value, ?int $maxDiscount, int $minOrder, int $validDays, ?int $by, array $source = [], ?string $description = null): Coupon
     {
         $coupon = new Coupon([
-            'code' => $this->uniqueCode(), 'name' => $name, 'type' => $type, 'value' => $type === CouponType::FreeShipping ? 0 : $value,
+            'code' => $this->uniqueCode(), 'name' => $name, 'description' => $description, 'type' => $type, 'value' => $type === CouponType::FreeShipping ? 0 : $value,
             'max_discount_amount' => $type === CouponType::Percent ? $maxDiscount : null, 'min_order_amount' => $minOrder,
             'scope' => CouponScope::Order, 'combinable_with_tier' => true, 'usage_limit' => 1, 'usage_limit_per_user' => 1,
             'starts_at' => now(), 'ends_at' => now()->addDays($validDays)->endOfDay(), 'is_active' => true, 'created_by' => $by,

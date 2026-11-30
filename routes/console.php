@@ -49,7 +49,7 @@ Artisan::command('inventory:low-stock-digest', function (PurchaseService $purcha
 
         return 0;
     }
-    $to = User::whereIn('role', [UserRole::Admin->value, UserRole::Staff->value])->where('is_active', true)->orderBy('id')->get()
+    $to = User::whereIn('role', [UserRole::Admin->value, UserRole::Staff->value, UserRole::Warehouse->value])->where('is_active', true)->orderBy('id')->get()
         ->filter(fn (User $u) => $u->hasPermission(StaffPermission::Purchasing));
     foreach ($to as $user) {
         Notifier::send($user, new LowStockDigest($rows, now()));
@@ -68,9 +68,9 @@ Artisan::command('payments:prune-webhook-logs {--days=180}', function () {
     $this->info("Đã xóa {$n} log callback thanh toán cũ.");
 })->purpose('Dọn log callback thanh toán cũ');
 
-Artisan::command('shop:create-admin {email} {--name=Quản trị viên} {--staff : Tạo nhân viên thay vì admin}', function () {
+Artisan::command('shop:create-admin {email} {--name=Quản trị viên} {--staff : Tạo NV bán hàng thay vì admin} {--warehouse : Tạo NV kho thay vì admin}', function () {
     $email = mb_strtolower(trim((string) $this->argument('email')));
-    $role = $this->option('staff') ? UserRole::Staff : UserRole::Admin;
+    $role = $this->option('warehouse') ? UserRole::Warehouse : ($this->option('staff') ? UserRole::Staff : UserRole::Admin);
     $password = (string) $this->secret('Mật khẩu (ít nhất 10 ký tự, có chữ và số)');
     $v = Validator::make(
         ['email' => $email, 'password' => $password, 'password_confirmation' => (string) $this->secret('Nhập lại mật khẩu')],

@@ -21,15 +21,18 @@ class StaffController extends Controller
 
     public function index(): View
     {
-        $people = User::whereIn('role', [UserRole::Staff->value, UserRole::Admin->value])
-            ->orderByRaw("role = 'admin' DESC")->orderBy('name')->get();
+        $people = User::whereIn('role', [UserRole::Staff->value, UserRole::Warehouse->value, UserRole::Admin->value])
+            ->orderByRaw("role = 'admin' DESC")->orderBy('role')->orderBy('name')->get();
 
         return view('admin.staff.index', compact('people'));
     }
 
     public function create(): View
     {
-        return view('admin.staff.create', ['member' => new User(['permissions' => StaffPermission::values()])]);
+        $member = new User(['permissions' => StaffPermission::values()]);
+        $member->role = UserRole::Staff;
+
+        return view('admin.staff.create', ['member' => $member]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -38,16 +41,18 @@ class StaffController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:191', Rule::unique('users', 'email')],
             'password' => ['required', 'confirmed', Password::min(10)->letters()->numbers()],
+            'role' => ['nullable', Rule::in([UserRole::Staff->value, UserRole::Warehouse->value])],
             'permissions' => ['nullable', 'array'], 'permissions.*' => [Rule::in(StaffPermission::values())],
-        ], [], ['name' => 'họ tên', 'permissions' => 'quyền']);
-        $member = $this->staff->create($data['name'], $data['email'], $data['password'], $data['permissions'] ?? []);
+        ], [], ['name' => 'họ tên', 'role' => 'vai trò', 'permissions' => 'quyền']);
+        $member = $this->staff->create($data['name'], $data['email'], $data['password'], $data['permissions'] ?? [],
+            UserRole::from($data['role'] ?? UserRole::Staff->value));
 
         return redirect()->route('admin.staff.index')->with('success', "Đã tạo tài khoản nhân viên {$member->email}.");
     }
 
     public function edit(User $staff): View|RedirectResponse
     {
-        if ($staff->role !== UserRole::Staff) {
+        if (! $staff->role->isEmployee()) {
             return redirect()->route('admin.staff.index')->with('error', 'Chỉ sửa được tài khoản nhân viên ở đây.');
         }
 
@@ -59,10 +64,12 @@ class StaffController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'password' => ['nullable', 'confirmed', Password::min(10)->letters()->numbers()],
+            'role' => ['nullable', Rule::in([UserRole::Staff->value, UserRole::Warehouse->value])],
             'permissions' => ['nullable', 'array'], 'permissions.*' => [Rule::in(StaffPermission::values())],
-        ], [], ['name' => 'họ tên', 'permissions' => 'quyền']);
+        ], [], ['name' => 'họ tên', 'role' => 'vai trò', 'permissions' => 'quyền']);
         try {
-            $this->staff->update($staff, $data['name'], $data['permissions'] ?? [], $request->boolean('is_active'), $data['password'] ?? null);
+            $this->staff->update($staff, $data['name'], $data['permissions'] ?? [], $request->boolean('is_active'), $data['password'] ?? null,
+                isset($data['role']) ? UserRole::from($data['role']) : null);
         } catch (BusinessException $e) {
             return back()->with('error', $e->getMessage());
         }

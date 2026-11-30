@@ -51,6 +51,19 @@ return [
         'account_name' => env('SHOP_BANK_ACCOUNT_NAME', 'GREENGARDEN SHOP'),
     ],
 
+    // NV bán hàng tặng mã thủ công cho khách (trang đơn hàng, 30/11): có hạn mức; quản trị viên không giới hạn.
+    'gifts' => [
+        'staff_max_value' => 50000,       // giảm tối đa mỗi mã (mã giảm tiền: giá trị; mã giảm %: mức giảm tối đa bắt buộc)
+        'staff_monthly_limit' => 20,      // số mã mỗi nhân viên được tặng trong 1 tháng (giờ Việt Nam)
+        'staff_max_valid_days' => 30,     // hạn dùng dài nhất
+    ],
+
+    // Ngưỡng nhập thêm (tồn <= ngưỡng: báo "sắp hết", email nhắc mỗi sáng). Chỉ quản trị viên đặt ngưỡng (30/11);
+    // cây do nhân viên thêm nhận ngưỡng mặc định này (form của quản trị viên không điền sẵn, phải tự nhập).
+    'inventory' => [
+        'default_reorder_point' => 5,
+    ],
+
     // Trang chủ: mục "Sản phẩm hot" = cây bán chạy nhất trong N ngày (đơn đã đặt, chưa hủy / hoàn)
     'home' => [
         'hot_days' => 30,

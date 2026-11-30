@@ -21,20 +21,72 @@ use Illuminate\Validation\Validator;
 /** Mã giảm giá. Mã đã có người dùng thì KHÓA code / loại / giá trị / phạm vi (chỉ đổi thời hạn, lượt, bật tắt). */
 class CouponController extends Controller
 {
+    /** Trạng thái lọc trên danh sách (30/11): đang chạy / sắp chạy / hết hạn hoặc hết lượt / đang tắt / đã xóa. */
+    public const FILTERS = ['dang-chay' => 'Đang chạy', 'sap-chay' => 'Sắp chạy', 'het-han' => 'Hết hạn / hết lượt', 'tat' => 'Đang tắt', 'da-xoa' => 'Đã xóa'];
+
     public function index(Request $request): View
     {
         // Mã tặng riêng (ví khách) để ở tab riêng cho danh sách mã chung không bị lấp
         $gifted = $request->query('loai') === 'tang';
-        $coupons = Coupon::withTrashed()->with(['minTier', 'owner'])
-            ->when($gifted, fn ($q) => $q->whereNotNull('owner_user_id'), fn ($q) => $q->whereNull('owner_user_id'))
+        $filter = array_key_exists((string) $request->query('trang-thai'), self::FILTERS) ? (string) $request->query('trang-thai') : null;
+        $q = trim((string) $request->query('q', ''));
+        $now = now();
+        $coupons = Coupon::withTrashed()->with(['minTier', 'owner', 'creator'])
+            ->when($gifted, fn ($w) => $w->whereNotNull('owner_user_id'), fn ($w) => $w->whereNull('owner_user_id'))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', '%'.$q.'%')->orWhere('name', 'like', '%'.$q.'%')))
+            ->when($filter === 'da-xoa', fn ($w) => $w->onlyTrashed(), fn ($w) => $filter === null ? $w : $w->whereNull('deleted_at'))
+            ->when($filter === 'tat', fn ($w) => $w->where('is_active', false))
+            ->when($filter === 'dang-chay', fn ($w) => $w->where('is_active', true)
+                ->where(fn ($x) => $x->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+                ->where(fn ($x) => $x->whereNull('ends_at')->orWhere('ends_at', '>', $now))
+                ->where(fn ($x) => $x->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit')))
+            ->when($filter === 'sap-chay', fn ($w) => $w->where('is_active', true)->where('starts_at', '>', $now))
+            ->when($filter === 'het-han', fn ($w) => $w->where('is_active', true)
+                ->where(fn ($x) => $x->where('ends_at', '<=', $now)->orWhereColumn('used_count', '>=', 'usage_limit')))
             ->latest('id')->paginate(20)->withQueryString();
 
-        return view('admin.coupons.index', compact('coupons', 'gifted'));
+        return view('admin.coupons.index', compact('coupons', 'gifted', 'filter', 'q'));
     }
 
-    public function create(): View
+    /** Chi tiết mã: số lượt đã dùng, tổng tiền đã giảm, các đơn đã dùng (mới nhất trước). */
+    public function show(Coupon $coupon): View
     {
+        $coupon->load(['minTier', 'owner', 'creator', 'plants', 'categories']);
+        $redemptions = $coupon->redemptions()->with(['order', 'user'])->latest('id')->paginate(20);
+        $totals = $coupon->redemptions()->toBase()->selectRaw('status, COUNT(*) c, COALESCE(SUM(discount_amount), 0) s')->groupBy('status')->get()->keyBy('status');
+
+        return view('admin.coupons.show', compact('coupon', 'redemptions', 'totals'));
+    }
+
+    /** Tạo mã mới; ?tu=<id mã> = nhân bản mã đó (mã mới để trống, tên "… (bản sao)", tắt sẵn để kiểm lại rồi bật). */
+    public function create(Request $request): View
+    {
+        $from = $request->filled('tu') ? Coupon::withTrashed()->with(['plants', 'categories'])->find($request->integer('tu')) : null;
+        if ($from !== null && $from->owner_user_id === null) {
+            $copy = $from->replicate(['code', 'used_count', 'created_by', 'owner_user_id', 'gift_rule_id', 'source_order_id', 'deleted_at']);
+            $copy->code = '';
+            $copy->name = mb_substr($from->name.' (bản sao)', 0, 150);
+            $copy->is_active = false;
+            $copy->setRelation('plants', $from->plants);
+            $copy->setRelation('categories', $from->categories);
+
+            return view('admin.coupons.create', $this->formData($copy) + ['copiedFrom' => $from]);
+        }
+
         return view('admin.coupons.create', $this->formData(new Coupon(['type' => 'percent', 'scope' => 'order', 'usage_limit_per_user' => 1, 'combinable_with_tier' => true, 'is_active' => true])));
+    }
+
+    /** Bật / tắt nhanh từ danh sách. */
+    public function toggle(Coupon $coupon, CouponService $coupons): RedirectResponse
+    {
+        $c = $coupons->toggle($coupon);
+
+        return back()->with('success', "Đã {$this->onOff($c->is_active)} mã {$c->code}.");
+    }
+
+    private function onOff(bool $on): string
+    {
+        return $on ? 'bật' : 'tắt';
     }
 
     public function store(Request $request, CouponService $coupons): RedirectResponse
@@ -135,6 +187,7 @@ class CouponController extends Controller
         $attrs['combinable_with_tier'] = $request->boolean('combinable_with_tier');
         $attrs['first_order_only'] = $request->boolean('first_order_only');
         $attrs['is_active'] = $request->boolean('is_active');
+        $attrs['is_public'] = $request->boolean('is_public');
 
         return [
             'attrs' => $attrs,
