@@ -16,7 +16,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 
 /**
- * role, membership_tier_id, lifetime_spend, tier_achieved_at, is_active KHÔNG cho gán hàng loạt:
+ * role, membership_tier_id, lifetime_spend, is_active KHÔNG cho gán hàng loạt:
  * chỉ Service (MembershipService, quản trị) đổi bằng forceFill để chống leo quyền / tự nâng hạng.
  *
  * @property int $id
@@ -29,7 +29,6 @@ use Illuminate\Support\Carbon;
  * @property string|null $phone
  * @property int $membership_tier_id
  * @property int $lifetime_spend
- * @property Carbon|null $tier_achieved_at
  * @property bool $is_active
  * @property string|null $remember_token
  * @property Carbon|null $created_at
@@ -61,7 +60,6 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'role' => UserRole::class,
             'lifetime_spend' => 'integer',
-            'tier_achieved_at' => 'datetime',
             'is_active' => 'boolean',
             'permissions' => 'array',
         ];
@@ -73,7 +71,6 @@ class User extends Authenticatable implements MustVerifyEmail
         static::creating(function (User $user) {
             if (! $user->membership_tier_id) {
                 $user->membership_tier_id = MembershipTier::base()->id;
-                $user->tier_achieved_at ??= now();
             }
         });
 

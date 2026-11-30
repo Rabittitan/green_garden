@@ -33,7 +33,8 @@ use LogicException;
  * @property string|null $description
  * @property string|null $height
  * @property string|null $pot_size
- * @property int|null $weight_grams
+ * @property int $ship_base_fee
+ * @property int $ship_extra_fee
  * @property string|null $growth_rate
  * @property string|null $watering
  * @property string|null $growth_info
@@ -53,7 +54,7 @@ class Plant extends Model
     protected $fillable = [
         'category_id', 'sku', 'name', 'slug', 'price', 'reorder_point',
         'light', 'element', 'image', 'description', 'is_active',
-        'height', 'pot_size', 'weight_grams', 'growth_rate', 'watering', 'growth_info', 'care_guide',
+        'height', 'pot_size', 'ship_base_fee', 'ship_extra_fee', 'growth_rate', 'watering', 'growth_info', 'care_guide',
     ];
 
     private static int $ledgerDepth = 0;
@@ -87,7 +88,7 @@ class Plant extends Model
     protected function casts(): array
     {
         return [
-            'is_active' => 'boolean', 'weight_grams' => 'integer', 'price' => 'integer', 'cost_price' => 'integer', 'stock' => 'integer',
+            'is_active' => 'boolean', 'ship_base_fee' => 'integer', 'ship_extra_fee' => 'integer', 'price' => 'integer', 'cost_price' => 'integer', 'stock' => 'integer',
             'reorder_point' => 'integer', 'rating_sum' => 'integer', 'rating_count' => 'integer',
         ];
     }

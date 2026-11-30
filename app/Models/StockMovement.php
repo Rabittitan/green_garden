@@ -22,6 +22,7 @@ use LogicException;
  * @property int|null $goods_receipt_item_id
  * @property int|null $stock_count_item_id
  * @property int|null $defect_report_item_id
+ * @property int|null $receipt_adjustment_item_id
  * @property int|null $created_by
  * @property string|null $note
  * @property Carbon|null $created_at
@@ -32,7 +33,7 @@ class StockMovement extends Model
 
     protected $fillable = [
         'plant_id', 'type', 'quantity', 'stock_after', 'unit_cost',
-        'order_item_id', 'goods_receipt_item_id', 'stock_count_item_id', 'defect_report_item_id', 'created_by', 'note',
+        'order_item_id', 'goods_receipt_item_id', 'stock_count_item_id', 'defect_report_item_id', 'receipt_adjustment_item_id', 'created_by', 'note',
     ];
 
     protected function casts(): array
@@ -80,5 +81,11 @@ class StockMovement extends Model
     public function defectItem(): BelongsTo
     {
         return $this->belongsTo(DefectReportItem::class, 'defect_report_item_id');
+    }
+
+    /** @return BelongsTo<ReceiptAdjustmentItem, $this> dòng phiếu điều chỉnh nhập (trả NCC / bớt nhập thừa) */
+    public function adjustmentItem(): BelongsTo
+    {
+        return $this->belongsTo(ReceiptAdjustmentItem::class, 'receipt_adjustment_item_id');
     }
 }

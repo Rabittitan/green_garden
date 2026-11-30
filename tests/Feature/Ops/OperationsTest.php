@@ -65,7 +65,7 @@ class OperationsTest extends TestCase
     public function test_background_jobs_are_scheduled(): void
     {
         $commands = collect(app(Schedule::class)->events())->map(fn ($e) => $e->command)->implode("\n");
-        foreach (['orders:expire-unpaid', 'membership:record-spend', 'shop:reconcile', 'payments:prune-webhook-logs', 'queue:prune-failed'] as $cmd) {
+        foreach (['orders:expire-unpaid', 'orders:after-return-window', 'inventory:low-stock-digest', 'shop:reconcile', 'payments:prune-webhook-logs', 'queue:prune-failed'] as $cmd) {
             $this->assertStringContainsString($cmd, $commands, "Thiếu lịch chạy {$cmd}");
         }
     }

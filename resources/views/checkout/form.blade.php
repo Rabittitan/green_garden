@@ -112,7 +112,7 @@
                 @if($quote->couponDiscount() > 0)
                     <tr class="text-danger"><td>Mã {{ $quote->coupon->code }}</td><td class="text-end">−@money($quote->couponDiscount())</td></tr>
                 @endif
-                <tr><td>Phí vận chuyển <span class="small text-muted d-block">theo tỉnh nhận hàng + khối lượng</span></td><td class="text-end" data-quote-shipping>{{ $quote->shippingFee > 0 ? \App\Support\Format::money($quote->shippingFee) : 'Miễn phí' }}</td></tr>
+                <tr><td>Phí vận chuyển <span class="small text-muted d-block">theo cây, số lượng và tỉnh nhận hàng</span></td><td class="text-end" data-quote-shipping>{{ $quote->shippingFee > 0 ? \App\Support\Format::money($quote->shippingFee) : 'Miễn phí' }}</td></tr>
                 @if($quote->shippingDiscount > 0)
                     <tr class="text-danger"><td>Mã {{ $quote->coupon->code }} (giảm ship)</td><td class="text-end">−@money($quote->shippingDiscount)</td></tr>
                 @endif

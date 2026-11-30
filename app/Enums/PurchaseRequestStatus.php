@@ -42,7 +42,8 @@ enum PurchaseRequestStatus: string
     /** Đang chờ hàng về: được lập / hoàn tất phiếu nhập cho yêu cầu này. */
     public function isReceivable(): bool
     {
-        return in_array($this, [self::Approved, self::Ordered, self::PartiallyReceived], true);
+        // 30/11: phải qua bước "Đặt nhà cung cấp" (chọn NCC 1 lần) rồi mới lập phiếu nhập / nhập kho
+        return in_array($this, [self::Ordered, self::PartiallyReceived], true);
     }
 
     /** Chuyển trạng thái THỦ CÔNG (các trạng thái "đã nhận" do phiếu nhập tự đặt, không qua đây). */

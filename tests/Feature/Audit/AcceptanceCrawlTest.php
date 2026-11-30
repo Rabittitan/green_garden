@@ -11,6 +11,7 @@ use App\Models\FlashSale;
 use App\Models\HomeSlide;
 use App\Models\Plant;
 use App\Models\PlantReview;
+use App\Models\ReceiptAdjustment;
 use App\Models\ShippingZone;
 use App\Models\StockCount;
 use App\Models\Supplier;
@@ -62,7 +63,9 @@ class AcceptanceCrawlTest extends TestCase
         return [
             'order' => $order, 'plant' => 1, 'id' => 1, 'coupon' => Coupon::first()->id, 'user' => $this->customer()->id,
             'purchase_request' => $pr->id, 'supplier' => Supplier::first()->id, 'goods_receipt' => $receipt->id,
-            'address' => UserAddress::first()->id, 'article' => Article::first()->id, 'slide' => HomeSlide::first()->id, 'shippingZone' => ShippingZone::create(['name' => 'Vùng thử', 'base_fee' => 30000, 'base_weight_grams' => 100000, 'extra_fee_per_kg' => 0, 'is_default' => true])->id, 'stockCount' => tap(new StockCount(['code' => 'KK-TEST-0001']), fn ($c) => $c->forceFill(['created_by' => User::where('role', 'admin')->first()->id, 'status' => 'draft'])->save())->id, 'flashSale' => tap(new FlashSale(['name' => 'FS', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2)]), fn ($f) => $f->forceFill(['created_by' => User::factory()->staff()->create()->id, 'status' => 'submitted'])->save())->id, 'rule' => CouponGiftRule::create(['name' => 'Quà', 'min_order_total' => 1, 'type' => 'fixed', 'value' => 1000, 'valid_days' => 7])->id, 'staff' => User::factory()->staff()->create()->id, 'defectReport' => tap(new DefectReport(['code' => 'BL-TEST-0001']), fn ($r) => $r->forceFill(['created_by' => User::factory()->staff()->create()->id, 'status' => 'submitted'])->save())->id,
+            'address' => UserAddress::first()->id, 'article' => Article::first()->id, 'slide' => HomeSlide::first()->id, 'shippingZone' => ShippingZone::create(['name' => 'Vùng thử', 'fee_percent' => 100, 'is_default' => true])->id, 'stockCount' => tap(new StockCount(['code' => 'KK-TEST-0001']), fn ($c) => $c->forceFill(['created_by' => User::where('role', 'admin')->first()->id, 'status' => 'draft'])->save())->id, 'flashSale' => tap(new FlashSale(['name' => 'FS', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2)]), fn ($f) => $f->forceFill(['created_by' => User::factory()->staff()->create()->id, 'status' => 'submitted'])->save())->id, 'rule' => CouponGiftRule::create(['name' => 'Quà', 'min_order_total' => 1, 'type' => 'fixed', 'value' => 1000, 'valid_days' => 7])->id, 'staff' => User::factory()->staff()->create()->id, 'defectReport' => tap(new DefectReport(['code' => 'BL-TEST-0001']), fn ($r) => $r->forceFill(['created_by' => User::factory()->staff()->create()->id, 'status' => 'submitted'])->save())->id,
+            'receiptAdjustment' => tap(new ReceiptAdjustment(['code' => 'DC-TEST-0001', 'goods_receipt_id' => $receipt->id, 'reason' => 'Thử']),
+                fn ($a) => $a->forceFill(['created_by' => User::factory()->staff()->create()->id, 'status' => 'submitted'])->save())->id,
             'token' => 'token-dat-lai-mat-khau-khong-hop-le',               // trang đặt lại mật khẩu: chỉ hiện form, không ghi DB
         ];
     }

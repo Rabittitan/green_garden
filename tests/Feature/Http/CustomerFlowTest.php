@@ -121,9 +121,9 @@ class CustomerFlowTest extends TestCase
         $this->openCheckout($this->customer(), [1 => 2]);
         $this->post(route('checkout.coupon.apply'), ['coupon_code' => 'khongco'])->assertSessionHas('error');
         $this->post(route('checkout.coupon.apply'), ['coupon_code' => 'chaoban'])->assertSessionHas('success');
-        $this->get(route('checkout.form'))->assertSee('Mã CHAOBAN')->assertSee('480.000đ');
+        $this->get(route('checkout.form'))->assertSee('Mã CHAOBAN')->assertSee('485.000đ');        // 500k − 50k + ship 2 cây (30k + 5k)
 
-        $this->post(route('checkout.store'), $this->checkoutPayload(['expected_total' => 480000]))->assertRedirect();
+        $this->post(route('checkout.store'), $this->checkoutPayload(['expected_total' => 485000]))->assertRedirect();
         $this->assertSame('CHAOBAN', Order::sole()->coupon_code);
         $this->assertNull(session('checkout.coupon'));
     }

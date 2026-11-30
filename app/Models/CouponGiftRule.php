@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * Luật tặng mã khi mua: đơn HOÀN THÀNH có tổng tiền >= min_order_total, đã qua hạn đổi trả, hoàn thành SAU khi
+ * Luật tặng mã khi mua: đơn HOÀN THÀNH có tiền hàng thực trả (sau hoàn, không tính ship; Order::NET_GOODS_PAID_SQL)
+ * >= min_order_total, đã qua hạn đổi trả, hoàn thành SAU khi
  * luật được tạo -> tặng 1 mã riêng (coupons.owner_user_id) theo mẫu dưới đây, hạn valid_days ngày.
  *
  * @property int $id

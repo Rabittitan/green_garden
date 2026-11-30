@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\PlantController as AdminPlantController;
 use App\Http\Controllers\Admin\PlantUnitController as AdminPlantUnitController;
 use App\Http\Controllers\Admin\PurchaseRequestController as AdminPurchaseRequestController;
+use App\Http\Controllers\Admin\ReceiptAdjustmentController as AdminReceiptAdjustmentController;
 use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\ShippingZoneController as AdminShippingZoneController;
 use App\Http\Controllers\Admin\StaffController as AdminStaffController;
@@ -139,6 +140,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     // Từng chậu: kiểm tra mã khi quét (giao hàng, báo lỗi, kiểm kê) + in tem (phiếu nhập, kho). Chỉ đọc.
     Route::get('/units/check', [AdminPlantUnitController::class, 'check'])->name('units.check');
     Route::get('/units/labels', [AdminPlantUnitController::class, 'labels'])->name('units.labels');
+    Route::post('/units/labels/printed', [AdminPlantUnitController::class, 'markPrinted'])->name('units.labels-printed');
 
     Route::middleware('admin:catalog')->group(function () {
         Route::resource('plants', AdminPlantController::class)->except(['show']);
@@ -203,6 +205,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::resource('goods-receipts', AdminGoodsReceiptController::class)->only(['index', 'create', 'store', 'show']);
         Route::post('/goods-receipts/{goods_receipt}/complete', [AdminGoodsReceiptController::class, 'complete'])->name('goods-receipts.complete');
         Route::post('/goods-receipts/{goods_receipt}/cancel', [AdminGoodsReceiptController::class, 'cancel'])->name('goods-receipts.cancel');
+        // Phiếu điều chỉnh nhập / trả NCC: nhân viên lập từ phiếu nhập đã nhập kho (duyệt / từ chối: nhóm admin:admin bên dưới)
+        Route::get('/receipt-adjustments', [AdminReceiptAdjustmentController::class, 'index'])->name('receipt-adjustments.index');
+        Route::get('/goods-receipts/{goods_receipt}/adjustments/create', [AdminReceiptAdjustmentController::class, 'create'])->name('receipt-adjustments.create');
+        Route::post('/goods-receipts/{goods_receipt}/adjustments', [AdminReceiptAdjustmentController::class, 'store'])->name('receipt-adjustments.store');
+        Route::get('/receipt-adjustments/{receiptAdjustment}', [AdminReceiptAdjustmentController::class, 'show'])->name('receipt-adjustments.show');
     });
 
     // Báo cáo hàng lỗi (số lượng + giá trị thiệt hại): nhóm Thống kê
@@ -211,6 +218,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::middleware('admin:admin')->group(function () {
         Route::post('/defect-reports/{defectReport}/approve', [AdminDefectReportController::class, 'approve'])->name('defect-reports.approve');
         Route::post('/defect-reports/{defectReport}/reject', [AdminDefectReportController::class, 'reject'])->name('defect-reports.reject');
+        Route::post('/receipt-adjustments/{receiptAdjustment}/approve', [AdminReceiptAdjustmentController::class, 'approve'])->name('receipt-adjustments.approve');
+        Route::post('/receipt-adjustments/{receiptAdjustment}/reject', [AdminReceiptAdjustmentController::class, 'reject'])->name('receipt-adjustments.reject');
         // Phiếu kiểm kê (nghiệp vụ riêng, dạng báo cáo) là việc của quản trị viên; nhân viên lập phiếu báo lỗi (duyệt ở trên)
         Route::resource('stock-counts', AdminStockCountController::class)->only(['index', 'store', 'show', 'update'])->parameters(['stock-counts' => 'stockCount']);
         Route::post('/stock-counts/{stockCount}/cancel', [AdminStockCountController::class, 'cancel'])->name('stock-counts.cancel');

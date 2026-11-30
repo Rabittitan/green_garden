@@ -93,10 +93,7 @@ class MembershipService
 
     public function spendOf(int $userId): int
     {
-        // CAST sang SIGNED: trên cột UNSIGNED, phép trừ ra số âm sẽ làm MySQL báo lỗi tràn số
-        return (int) Order::where('user_id', $userId)->whereNotNull('spend_recorded_at')
-            ->sum(DB::raw('GREATEST(0, CAST(paid_amount AS SIGNED) - CAST(refunded_amount AS SIGNED)'
-                .' - (CAST(shipping_fee AS SIGNED) - CAST(shipping_discount AS SIGNED)))'));
+        return (int) Order::where('user_id', $userId)->whereNotNull('spend_recorded_at')->sum(DB::raw(Order::NET_GOODS_PAID_SQL));
     }
 
     /** User phải đang bị khóa dòng. */
@@ -176,7 +173,7 @@ class MembershipService
     private function changeTier(User $user, MembershipTier $to, TierChangeReason $reason, ?int $orderId, ?int $by, ?string $note): void
     {
         $from = $user->membership_tier_id;
-        $user->forceFill(['membership_tier_id' => $to->id, 'tier_achieved_at' => now()])->save();
+        $user->forceFill(['membership_tier_id' => $to->id])->save();
         $user->unsetRelation('tier');
 
         if ($to->rank > MembershipTier::findOrFail($from)->rank) {

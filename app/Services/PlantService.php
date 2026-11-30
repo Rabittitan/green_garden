@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Exceptions\BusinessException;
 use App\Models\Plant;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Danh mục cây: thêm (kèm tồn đầu kỳ qua sổ kho), sửa thông tin, ngừng bán + xóa mềm.
+ * Danh mục cây: thêm (kèm tồn đầu kỳ qua sổ kho, chỉ quản trị viên), sửa thông tin, ngừng bán + xóa mềm.
  * Tồn kho / giá vốn KHÔNG sửa ở đây: chỉ đổi qua InventoryService (sổ kho).
  */
 class PlantService
@@ -17,6 +19,15 @@ class PlantService
     /** @param array<string, mixed> $fields */
     public function create(array $fields, int $openingStock, int $costPrice, bool $active, ?int $by): Plant
     {
+        if ($openingStock > 0) {                                            // tồn đầu kỳ không qua duyệt: chỉ quản trị viên (góp ý 30/11)
+            if ($by === null || ! User::find($by)?->isAdmin()) {
+                throw new BusinessException('Chỉ quản trị viên được ghi tồn đầu kỳ. Nhân viên để tồn đầu kỳ 0 rồi nhập hàng qua yêu cầu nhập / phiếu nhập.');
+            }
+            if ($costPrice < 1) {
+                throw new BusinessException('Giá nhập tồn đầu kỳ phải lớn hơn 0đ.');
+            }
+        }
+
         return DB::transaction(function () use ($fields, $openingStock, $costPrice, $active, $by) {
             $sku = ($fields['sku'] ?? null) ?: null;
             $plant = Plant::create(['sku' => $sku ?? 'TMP-'.Str::uuid(), 'slug' => $this->uniqueSlug((string) $fields['name']), 'is_active' => $active] + $fields);

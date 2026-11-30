@@ -24,6 +24,10 @@
                     </div>
                     <span class="badge {{ $unit->status->badge() }}">{{ $unit->status->label() }}</span>
                 </div>
+                @if($heldBy)
+                    <div class="alert alert-warning small py-2 mt-2 mb-0" data-testid="unit-held"><i class="fa fa-triangle-exclamation"></i>
+                        Đang chờ xử lý trong phiếu <strong>{{ $heldBy }}</strong>: không giao cho khách, để riêng tới khi phiếu được duyệt / từ chối.</div>
+                @endif
                 <dl class="row small mt-3 mb-0">
                     <dt class="col-5">Nhập từ</dt>
                     <dd class="col-7">@if($unit->receiptItem)
@@ -35,6 +39,8 @@
                         <dd class="col-7"><a href="{{ route('admin.orders.show', $unit->orderItem->order) }}">{{ $unit->orderItem->order->code }}</a></dd>
                     @endif
                     <dt class="col-5">Phát mã lúc</dt><dd class="col-7">@vndt($unit->created_at)</dd>
+                    <dt class="col-5">Tem</dt><dd class="col-7" data-testid="unit-label">@if($unit->label_printed_at) Đã in @vndt($unit->label_printed_at)
+                        @else <span class="text-warning-emphasis">Chưa đánh dấu đã in</span> @endif</dd>
                 </dl>
                 <a href="{{ route('admin.units.labels', ['codes' => $unit->code]) }}" class="btn btn-sm btn-outline-success mt-2"><i class="fa fa-print"></i> In lại tem</a>
             </div>

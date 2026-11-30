@@ -45,6 +45,7 @@ class OrderService
         private OrderStateWriter $state,
         private FlashSaleService $flashSales,
         private PlantUnitService $units,
+        private DefectReportService $defects,
     ) {}
 
     // ================================================================ ĐẶT HÀNG
@@ -179,8 +180,7 @@ class OrderService
 
     public function confirm(Order $order, User $by): Order
     {
-        return $this->locked($order, fn (Order $o) => $this->state->transition($o, OrderStatus::Confirmed, ActorType::Staff, $by->id, null,
-            ['confirmed_at' => now()]));
+        return $this->locked($order, fn (Order $o) => $this->state->transition($o, OrderStatus::Confirmed, ActorType::Staff, $by->id));
     }
 
     /**
@@ -197,7 +197,7 @@ class OrderService
 
         return $this->locked($order, function (Order $o) use ($carrier, $trackingCode, $by, $unitCodes) {
             $this->state->transition($o, OrderStatus::Shipping, ActorType::Staff, $by->id, null,
-                ['shipping_carrier' => trim($carrier), 'tracking_code' => trim($trackingCode), 'shipped_at' => now()]);
+                ['shipping_carrier' => trim($carrier), 'tracking_code' => trim($trackingCode)]);
             $this->units->shipOrder($o, $unitCodes, $by->id);
             Notifier::send($o->user, new OrderShipped($o));
 
@@ -267,7 +267,7 @@ class OrderService
         }
 
         $this->state->transition($o, OrderStatus::Cancelled, $actor, $by, $reason,
-            ['cancelled_at' => now(), 'cancel_reason' => mb_substr($reason, 0, 255)] + $this->payments->paymentAttributes($o, OrderStatus::Cancelled));
+            ['cancel_reason' => mb_substr($reason, 0, 255)] + $this->payments->paymentAttributes($o, OrderStatus::Cancelled));
         Notifier::send($o->user, new OrderCancelled($o));
 
         return $o;
@@ -348,10 +348,12 @@ class OrderService
 
     /**
      * Nhận hàng hoàn về kho. Toàn bộ số lượng mỗi dòng phải được khai báo: tốt + hỏng = số đã bán.
-     * Hàng tốt nhập lại kho; hàng hỏng ghi nhận rồi xuất hủy (sổ kho thấy đủ 2 bút toán).
-     * Đã thu tiền -> tạo hoàn tiền (mặc định toàn bộ phần còn hoàn được; admin có thể nhập ít hơn, vd trừ phí ship khi lỗi do khách).
+     * Hàng tốt nhập lại kho. Hàng HỎNG không xuất hủy ngay (góp ý 30/11, "một cửa xóa chậu"): hệ thống tự lập phiếu báo lỗi
+     * loại "Hỏng khi vận chuyển" chờ một quản trị viên khác duyệt; chậu hỏng bị giữ ngoài tồn bán được tới khi phiếu được xử lý.
+     * Đã thu tiền -> tạo khoản hoàn ĐỀ XUẤT (mặc định toàn bộ phần còn hoàn được); quản trị viên chốt số tiền khi xác nhận đã chuyển.
      *
      * Chậu hỏng: $damagedCodes = mã các chậu hỏng nhân viên quét (màn hình nhận hoàn luôn gửi); null = lấy các chậu đầu tiên.
+     * Đơn giao trước khi có mã từng chậu: phần chưa có mã được phát mã mới (chậu hỏng mới phát mã vẫn bị giữ chờ duyệt).
      *
      * @param  array<int, array{good:int, damaged:int}>  $quantities  order_item_id => số lượng
      * @param  list<string>|null  $damagedCodes
@@ -366,36 +368,45 @@ class OrderService
             $plants = $this->inventory->lockPlants($items->pluck('plant_id')->all());
 
             $wanted = $damagedCodes === null ? null : $this->normalizeCodes($damagedCodes);
-            foreach ($items as $item) {
+            /** @var list<PlantUnit> $held chậu hỏng: vào phiếu báo lỗi chờ duyệt */
+            $held = [];
+            foreach ($items->sortBy('id') as $item) {
                 $good = (int) ($quantities[$item->id]['good'] ?? -1);
                 $damaged = (int) ($quantities[$item->id]['damaged'] ?? -1);
                 if ($good < 0 || $damaged < 0 || $good + $damaged !== $item->quantity) {
                     throw new BusinessException("Dòng \"{$item->plant_name}\": số tốt + số hỏng phải bằng {$item->quantity}.");
                 }
                 $plant = $plants[$item->plant_id];
-                $back = $this->inventory->move($plant, StockMovementType::SaleReturn, $item->quantity,
-                    orderItem: $item, unitCost: $item->unit_cost, note: "Hoàn hàng đơn {$o->code}", by: $by->id);
-                $returned = PlantUnit::whereIn('id', PlantUnitEvent::where('stock_movement_id', $back->id)->select('plant_unit_id'))
-                    ->orderBy('id')->get();
-                $broken = $wanted === null ? $returned->take($damaged)
-                    : $returned->filter(fn (PlantUnit $u) => in_array($u->code, $wanted, true));
-                if ($broken->count() !== $damaged) {
+                $sold = PlantUnit::where('order_item_id', $item->id)->where('status', PlantUnitStatus::Sold->value)
+                    ->orderBy('id')->lockForUpdate()->get();
+                $broken = $wanted === null ? $sold->take($damaged) : $sold->filter(fn (PlantUnit $u) => in_array($u->code, $wanted, true));
+                $noCode = $item->quantity - $sold->count();                        // giao trước khi có mã từng chậu
+                $brokenNoCode = $damaged - $broken->count();
+                if ($brokenNoCode < 0 || $brokenNoCode > $noCode) {
                     throw new BusinessException("Dòng \"{$item->plant_name}\": khai {$damaged} chậu hỏng nhưng quét {$broken->count()} mã chậu hỏng của dòng này.");
                 }
-                if ($damaged > 0) {
-                    $this->inventory->move($plant, StockMovementType::Damage, -$damaged,
-                        orderItem: $item, unitCost: $item->unit_cost, note: "Hàng hoàn bị hỏng - đơn {$o->code}", by: $by->id,
-                        units: new Collection($broken->values()->all()));
+                if ($good > 0) {                                                  // chỉ chậu TỐT về kho; thiếu mã thì phát mã mới
+                    $this->inventory->move($plant, StockMovementType::SaleReturn, $good, orderItem: $item, unitCost: $item->unit_cost,
+                        note: "Hoàn hàng đơn {$o->code}", by: $by->id, units: new Collection($sold->diff($broken)->values()->all()));
                 }
+                if ($brokenNoCode > 0) {                                          // chậu hỏng chưa có mã: phát mã để giữ lại chờ duyệt
+                    $back = $this->inventory->move($plant, StockMovementType::SaleReturn, $brokenNoCode, orderItem: $item, unitCost: $item->unit_cost,
+                        note: "Hoàn hàng đơn {$o->code}: chậu hỏng (phát mã mới, chờ duyệt phiếu lỗi)", by: $by->id, units: new Collection);
+                    $broken = $broken->merge(PlantUnit::whereIn('id', PlantUnitEvent::where('stock_movement_id', $back->id)->select('plant_unit_id'))
+                        ->orderBy('id')->lockForUpdate()->get());
+                }
+                array_push($held, ...$broken->values()->all());
                 $item->update(['returned_good_qty' => $good, 'returned_damaged_qty' => $damaged]);
             }
 
             if ($wanted !== null) {
-                $used = PlantUnit::whereIn('order_item_id', $items->modelKeys())->where('status', PlantUnitStatus::Damaged->value)->pluck('code')->all();
-                $stray = array_diff($wanted, $used);
+                $stray = array_diff($wanted, array_map(fn (PlantUnit $u) => $u->code, $held));
                 if ($stray !== []) {
                     throw new BusinessException('Mã '.implode(', ', array_map([UnitCode::class, 'format'], $stray)).' không phải chậu của đơn này.');
                 }
+            }
+            if ($held !== []) {
+                $this->defects->holdFromReturn($o, new Collection($held), $by);
             }
 
             $this->payments->cancelPendingCharges($o);                       // COD chưa thu -> không phải thu nữa
@@ -405,7 +416,7 @@ class OrderService
             }
 
             return $this->state->transition($o, OrderStatus::Returned, ActorType::Staff, $by->id, $note,
-                ['returned_at' => now()] + $this->payments->paymentAttributes($o, OrderStatus::Returned));
+                $this->payments->paymentAttributes($o, OrderStatus::Returned));
         });
     }
 

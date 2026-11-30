@@ -11,7 +11,7 @@ use App\Models\OrderStatusHistory;
 /**
  * Đổi trạng thái đơn + ghi lịch sử. Đơn phải ĐÃ KHÓA DÒNG.
  * $attrs được ghi CÙNG câu UPDATE với status, để các CHECK liên cột (status ↔ payment_status,
- * cancelled_at, tracking_code...) không bao giờ thấy trạng thái nửa vời.
+ * cancel_reason, tracking_code...) không bao giờ thấy trạng thái nửa vời.
  */
 class OrderStateWriter
 {

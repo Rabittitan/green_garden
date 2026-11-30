@@ -125,7 +125,7 @@ class OrderPlacementTest extends TestCase
     public function test_coupon_is_redeemed_and_invalid_coupon_blocks_order(): void
     {
         $order = $this->place(cart: [1 => 2], coupon: 'chaoban');
-        $this->assertSame(['CHAOBAN', 50000, 480000], [$order->coupon_code, $order->coupon_discount, $order->total]);
+        $this->assertSame(['CHAOBAN', 50000, 485000], [$order->coupon_code, $order->coupon_discount, $order->total]);
         $this->assertSame(1, Coupon::where('code', 'CHAOBAN')->value('used_count'));
         $this->assertSame(50000, $order->redemption->discount_amount);
         $this->assertSame(50000, $order->items->sum('coupon_discount'));

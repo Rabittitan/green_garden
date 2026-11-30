@@ -68,6 +68,7 @@
             var u = e.detail.unit;
             if (rows.querySelector('tr[data-code="' + u.code + '"]')) return scanner.ggAccept(false, 'Chậu ' + u.display + ' đã có trong phiếu.');
             if (u.status !== 'in_stock') return scanner.ggAccept(false, 'Chậu ' + u.display + ' đang "' + u.status_label + '", chỉ báo lỗi chậu đang trong kho.');
+            if (u.held_by) return scanner.ggAccept(false, 'Chậu ' + u.display + ' đã nằm trong phiếu ' + u.held_by + ' đang chờ duyệt.');
             var tr = document.createElement('tr'); tr.dataset.code = u.code;
             tr.innerHTML = '<td class="text-nowrap"><code></code><div class="small text-muted"></div></td>'
                 + '<td><select class="form-select form-select-sm">' + options + '</select></td>'

@@ -48,6 +48,8 @@
                 <span>Phiếu nhập của yêu cầu này</span>
                 @if($pr->status->isReceivable())
                     <a href="{{ route('admin.goods-receipts.create', ['purchase_request' => $pr->id]) }}" class="btn btn-sm btn-green"><i class="fa fa-plus"></i> Lập phiếu nhập</a>
+                @elseif($pr->status === \App\Enums\PurchaseRequestStatus::Approved)
+                    <span class="small text-muted fw-normal" data-testid="pr-order-first">Chọn nhà cung cấp, bấm "Đã đặt hàng với NCC" rồi mới lập phiếu nhập.</span>
                 @endif
             </div>
             <ul class="list-group list-group-flush">

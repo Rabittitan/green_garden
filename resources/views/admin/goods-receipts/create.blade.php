@@ -10,9 +10,15 @@
     @if($pr)<input type="hidden" name="purchase_request_id" value="{{ $pr->id }}">@endif
     <div class="row">
         <div class="col-md-5 mb-3"><label class="form-label">Nhà cung cấp *</label>
-            <select name="supplier_id" class="form-select" required>
-                @foreach($suppliers as $s)<option value="{{ $s->id }}" @selected((int) old('supplier_id', $pr?->supplier_id) === $s->id)>{{ $s->name }}</option>@endforeach
-            </select></div>
+            @if($pr)
+                {{-- Theo yêu cầu: NCC đã chọn ở bước "Đặt hàng nhà cung cấp", không đổi ở đây (30/11) --}}
+                <div class="form-control bg-light" data-testid="receipt-supplier-fixed">{{ $pr->supplier?->name ?? '—' }}</div>
+                <div class="form-text">Theo bước đặt hàng của yêu cầu {{ $pr->code }}.</div>
+            @else
+                <select name="supplier_id" class="form-select" required>
+                    @foreach($suppliers as $s)<option value="{{ $s->id }}" @selected((int) old('supplier_id') === $s->id)>{{ $s->name }}</option>@endforeach
+                </select>
+            @endif</div>
         <div class="col-md-3 mb-3"><label class="form-label">Số hóa đơn NCC</label>
             <input name="supplier_invoice_no" value="{{ old('supplier_invoice_no') }}" class="form-control"></div>
         <div class="col-md-4 mb-3"><label class="form-label">Ghi chú</label>

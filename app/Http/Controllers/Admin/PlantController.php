@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\FlashSaleStatus;
 use App\Enums\GoodsReceiptStatus;
+use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\FlashSaleItem;
@@ -41,7 +42,8 @@ class PlantController extends Controller
             'description' => ['nullable', 'string'],
             'height' => ['nullable', 'string', 'max:60'],
             'pot_size' => ['nullable', 'string', 'max:80'],
-            'weight_grams' => ['nullable', 'integer', 'between:1,200000'],
+            'ship_base_fee' => ['required', 'integer', 'min:1', 'max:10000000'],
+            'ship_extra_fee' => ['required', 'integer', 'min:0', 'lte:ship_base_fee'],
             'growth_rate' => ['nullable', Rule::in(array_keys(Plant::GROWTH_RATES))],
             'watering' => ['nullable', 'string', 'max:100'],
             'growth_info' => ['nullable', 'string', 'max:5000'],
@@ -70,8 +72,12 @@ class PlantController extends Controller
             'opening_stock' => ['required', 'integer', 'min:0'],
             'cost_price' => ['required', 'integer', 'min:0'],
         ], [], ['opening_stock' => 'tồn đầu kỳ', 'cost_price' => 'giá vốn']);
-        $plants->create(Arr::except($data, ['opening_stock', 'cost_price', 'is_active']), (int) $data['opening_stock'], (int) $data['cost_price'],
-            $request->boolean('is_active', true), $request->user()->id);
+        try {
+            $plants->create(Arr::except($data, ['opening_stock', 'cost_price', 'is_active']), (int) $data['opening_stock'], (int) $data['cost_price'],
+                $request->boolean('is_active', true), $request->user()->id);
+        } catch (BusinessException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        }
 
         return redirect()->route('admin.plants.index')->with('success', 'Đã thêm cây mới!');
     }

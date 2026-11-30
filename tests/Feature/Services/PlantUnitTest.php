@@ -7,11 +7,13 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PlantUnitStatus;
 use App\Exceptions\BusinessException;
+use App\Models\DefectReport;
 use App\Models\Order;
 use App\Models\Plant;
 use App\Models\PlantUnit;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\DefectReportService;
 use App\Services\OrderService;
 use App\Services\PurchaseService;
 use App\Support\UnitCode;
@@ -63,7 +65,7 @@ class PlantUnitTest extends TestCase
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null,
             [3 => ['quantity_received' => 4, 'unit_cost' => 50000]]);
-        $purchases->completeReceipt($receipt, $staff->id);
+        $purchases->completeReceipt($receipt, $this->admin()->id);
 
         $item = $receipt->items()->sole();
         $new = PlantUnit::where('goods_receipt_item_id', $item->id)->get();
@@ -144,8 +146,13 @@ class PlantUnitTest extends TestCase
 
         $this->orders()->receiveReturn($o, [$item->id => ['good' => 2, 'damaged' => 1]], $this->admin(), damagedCodes: [UnitCode::format($codes[1])]);
         $units = PlantUnit::whereIn('code', $codes)->get()->keyBy('code');
-        $this->assertSame([PlantUnitStatus::InStock, PlantUnitStatus::Damaged, PlantUnitStatus::InStock],
+        // 30/11: chậu hỏng giữ lại (vẫn "đã giao", chưa cộng kho) trong phiếu báo lỗi chờ duyệt
+        $this->assertSame([PlantUnitStatus::InStock, PlantUnitStatus::Sold, PlantUnitStatus::InStock],
             [$units[$codes[0]]->status, $units[$codes[1]]->status, $units[$codes[2]]->status]);
+        $report = DefectReport::where('status', 'submitted')->sole();
+        $this->assertSame([$units[$codes[1]]->id], $report->items()->pluck('plant_unit_id')->all());
+        app(DefectReportService::class)->approve($report, User::factory()->admin()->create());
+        $this->assertSame(PlantUnitStatus::Damaged, $units[$codes[1]]->refresh()->status);
         $this->assertSame(['created', 'shipped', 'returned', 'damaged'], $units[$codes[1]]->events()->pluck('type')->all());
         $this->assertLedgerConsistent();
     }

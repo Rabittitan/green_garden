@@ -12,6 +12,8 @@ enum StockMovementType: string
     case PurchaseReceipt = 'purchase_receipt'; // nhập từ phiếu nhập: +
     case Adjustment = 'adjustment';            // kiểm kê: + hoặc -
     case Damage = 'damage';                    // cây chết / hỏng / mất: -
+    case SupplierReturn = 'supplier_return';   // trả hàng nhà cung cấp (phiếu điều chỉnh nhập): -
+    case ReceiptCorrection = 'receipt_correction'; // bớt chậu ghi nhập thừa, hàng không có thật (phiếu điều chỉnh nhập): -
 
     public function label(): string
     {
@@ -23,6 +25,8 @@ enum StockMovementType: string
             self::PurchaseReceipt => 'Nhập hàng',
             self::Adjustment => 'Kiểm kê',
             self::Damage => 'Hư hỏng',
+            self::SupplierReturn => 'Trả nhà cung cấp',
+            self::ReceiptCorrection => 'Bớt nhập thừa',
         };
     }
 
@@ -30,7 +34,7 @@ enum StockMovementType: string
     public function sign(): int
     {
         return match ($this) {
-            self::Sale, self::Damage => -1,
+            self::Sale, self::Damage, self::SupplierReturn, self::ReceiptCorrection => -1,
             self::Opening, self::SaleCancel, self::SaleReturn, self::PurchaseReceipt => 1,
             self::Adjustment => 0,
         };
@@ -49,5 +53,11 @@ enum StockMovementType: string
     public function requiresReceiptItem(): bool
     {
         return $this === self::PurchaseReceipt;
+    }
+
+    /** Bút toán của phiếu điều chỉnh nhập: bắt buộc gắn dòng phiếu điều chỉnh (chk_sm_ref / chk_sm_radj_ref). */
+    public function requiresAdjustmentItem(): bool
+    {
+        return in_array($this, [self::SupplierReturn, self::ReceiptCorrection], true);
     }
 }

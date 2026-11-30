@@ -3,6 +3,7 @@
 namespace Tests\Feature\Services;
 
 use App\Enums\ActorType;
+use App\Enums\OrderStatus;
 use App\Enums\PlantUnitStatus;
 use App\Exceptions\BusinessException;
 use App\Models\DefectReport;
@@ -140,14 +141,17 @@ class DefectReportTest extends TestCase
         } catch (BusinessException $e) {
             $this->assertStringContainsString('đều đã có đơn đặt', $e->getMessage());
         }
-        app(OrderService::class)->ship($o, 'GHN', 'T', $this->admin(), [$code]);
+        // 30/11: chậu đang chờ duyệt phiếu lỗi không quét giao được (trước đây giao được, rồi phiếu kẹt không duyệt nổi)
         try {
-            $this->defects()->approve($report, $this->admin());
-            $this->fail('Chậu đã giao: phải chặn');
+            app(OrderService::class)->ship($o, 'GHN', 'T', $this->admin(), [$code]);
+            $this->fail('Chậu đang chờ duyệt phiếu lỗi: không được giao');
         } catch (BusinessException $e) {
-            $this->assertStringContainsString('đã "Đã giao" sau khi lập phiếu', $e->getMessage());
+            $this->assertStringContainsString('đang chờ xử lý trong phiếu BL-', $e->getMessage());
         }
         $this->assertSame('submitted', $report->refresh()->status);
+        $this->defects()->reject($report, $this->admin(), 'Kiểm lại: cây còn tốt');            // từ chối -> chậu hết bị giữ, giao được
+        app(OrderService::class)->ship($o->refresh(), 'GHN', 'T', $this->admin(), [$code]);
+        $this->assertSame(OrderStatus::Shipping, $o->refresh()->status);
         $this->assertLedgerConsistent();
     }
 
@@ -156,7 +160,7 @@ class DefectReportTest extends TestCase
         $staff = User::factory()->staff()->create();
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null, [5 => ['quantity_received' => 3, 'unit_cost' => 40000]]);
-        $purchases->completeReceipt($receipt, $staff->id);
+        $purchases->completeReceipt($receipt, $this->admin()->id);
         $fromReceipt = PlantUnit::where('goods_receipt_item_id', $receipt->items()->sole()->id)->orderBy('id')->take(2)->pluck('code')->all();
 
         $r = $this->defects()->create($staff, [$fromReceipt[0] => ['type' => 'supplier'], $fromReceipt[1] => ['type' => 'supplier'],
@@ -168,6 +172,8 @@ class DefectReportTest extends TestCase
         $orders->ship($o, 'GHN', 'T', $this->admin());
         $orders->markReturning($o, ActorType::Staff, $this->admin(), 'Khách trả');
         $orders->receiveReturn($o, [$o->items()->sole()->id => ['good' => 0, 'damaged' => 1]], $this->admin());
+        $fromReturn = DefectReport::where('status', 'submitted')->sole();      // 30/11: hàng hoàn hỏng tự thành phiếu chờ duyệt
+        $this->defects()->approve($fromReturn, User::factory()->admin()->create());
         $pending = $this->defects()->create($staff, [$this->shelf(1, 1)[0] => ['type' => 'dead']], null);   // chưa duyệt: không tính
 
         $page = $this->actingAs($this->admin())->get(route('admin.defects.report'))->assertOk()->assertSee('1 phiếu báo lỗi đang chờ duyệt');
@@ -175,7 +181,7 @@ class DefectReportTest extends TestCase
         $cost = fn (int $plant) => (int) StockMovement::where('plant_id', $plant)->where('type', 'damage')->value('unit_cost');
         $this->assertSame(4, $s['qty']);
         $this->assertSame(2 * $cost(5) + $cost(1) + $cost(3), $s['loss']);
-        $this->assertSame([2, 1, 1], [$s['byType']['supplier']['qty'], $s['byType']['dead']['qty'], $s['byType']['return']['qty']]);
+        $this->assertSame([2, 1, 1], [$s['byType']['supplier']['qty'], $s['byType']['dead']['qty'], $s['byType']['shipping']['qty']]);
         $bySupplier = collect($s['bySupplier'])->keyBy('name');
         $this->assertSame(2, $bySupplier[Supplier::where('code', 'NCC-001')->value('name')]['qty']);
         $this->assertSame(2, $bySupplier['Không rõ (tồn cũ / tồn đầu kỳ)']['qty']);

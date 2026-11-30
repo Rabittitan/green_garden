@@ -21,8 +21,8 @@ use App\Support\Allocator;
  *   3. coupon_discount   = theo mã, tính trên (dòng − giảm hạng của dòng) trong phạm vi mã → phân bổ
  *        mã KHÔNG cộng dồn với hạng: tính cả 2 phương án, chọn phương án lợi hơn cho khách
  *        (bằng nhau thì giữ ưu đãi hạng để khách không tốn lượt dùng mã)
- *   4. shipping_fee      = 0 nếu tiền hàng sau giảm đạt ngưỡng miễn ship của hạng; ngược lại theo VÙNG của tỉnh nhận hàng
- *                          + tổng khối lượng đóng gói (ShippingFeeCalculator; chưa cấu hình vùng -> đồng giá)
+ *   4. shipping_fee      = 0 nếu tiền hàng sau giảm đạt ngưỡng miễn ship của hạng; ngược lại phí gốc cao nhất + phí "mỗi cây thêm"
+ *                          của các cây còn lại, × hệ số % VÙNG của tỉnh nhận hàng, làm tròn lên (ShippingFeeCalculator)
  *   5. shipping_discount = mã free_shipping (≤ phí ship)
  *   6. total             = subtotal − member − coupon + shipping_fee − shipping_discount
  *
@@ -118,8 +118,8 @@ class PricingService
 
         $couponDiscount = $coupon ? $this->coupons->applyToLines($coupon, $lines) : 0;
         $merchandise = $subtotal - $memberDiscount - $couponDiscount;
-        $weight = array_sum(array_map(fn (QuoteLine $l) => ($l->plant->weight_grams ?? (int) config('shop.shipping.default_weight_grams')) * $l->quantity, $lines));
-        $fee = $this->shipping->fee($merchandise, $tier, $province, $weight);
+        $parcel = array_map(fn (QuoteLine $l) => ['base' => (int) $l->plant->ship_base_fee, 'extra' => (int) $l->plant->ship_extra_fee, 'qty' => $l->quantity], $lines);
+        $fee = $this->shipping->fee($merchandise, $tier, $province, $parcel);
         $shippingDiscount = $coupon ? $this->coupons->shippingDiscount($coupon, $fee) : 0;
 
         return new Quote(

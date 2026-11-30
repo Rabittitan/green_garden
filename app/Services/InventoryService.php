@@ -10,6 +10,7 @@ use App\Models\GoodsReceiptItem;
 use App\Models\OrderItem;
 use App\Models\Plant;
 use App\Models\PlantUnit;
+use App\Models\ReceiptAdjustmentItem;
 use App\Models\StockCountItem;
 use App\Models\StockMovement;
 use Illuminate\Database\Eloquent\Collection;
@@ -23,7 +24,8 @@ use LogicException;
  *  - Mỗi thay đổi plants.stock = đúng 1 dòng stock_movements, trong CÙNG transaction.
  *  - Cây phải được KHÓA DÒNG trước khi đổi (lockPlants), theo thứ tự id tăng dần
  *    để các giao dịch song song không deadlock.
- *  - Nhập hàng cập nhật giá vốn bình quân gia quyền.
+ *  - Nhập hàng cập nhật giá vốn bình quân gia quyền; trả NCC / bớt nhập thừa rút ra đúng giá nhập của lô đó (đảo lại phần đã cộng);
+ *    sửa giá nhập tính lại giá vốn cho số chậu của dòng nhập còn trong kho (revalue).
  */
 class InventoryService
 {
@@ -48,11 +50,12 @@ class InventoryService
      *
      * Đi kèm từng chậu (plant_units), để chậu "trong kho" luôn = tồn + số đã đặt chưa giao:
      *  - Tồn đầu kỳ / nhập kho (+n): phát n chậu mới, mỗi chậu một mã.
-     *  - Hoàn hàng (+n): n chậu đã giao của dòng đơn quay về kho.
+     *  - Hoàn hàng (+n): n chậu đã giao của dòng đơn quay về kho ($units = đúng các chậu đó nếu cần chọn; thiếu thì phát mã mới).
      *  - Xuất hủy (−n): $units = đúng n chậu trong kho bị hủy.  Kiểm kê: −n = n chậu thất lạc, +n = n chậu thất lạc tìm thấy lại.
+     *  - Trả NCC / bớt nhập thừa (−n, phiếu điều chỉnh nhập): $units = đúng n chậu, thành "đã trả NCC" / "hủy mã".
      *  - Bán / hủy đơn trước khi giao: không đụng chậu (chậu vẫn trên kệ; chỉ quét lúc giao).
      *
-     * @param  Collection<int, PlantUnit>|null  $units  chậu ĐÃ KHÓA (xuất hủy / kiểm kê)
+     * @param  Collection<int, PlantUnit>|null  $units  chậu ĐÃ KHÓA (xuất hủy / kiểm kê: bắt buộc đúng n chậu; hoàn hàng: tùy chọn, tối đa n chậu)
      */
     public function move(
         Plant $plant,
@@ -66,6 +69,7 @@ class InventoryService
         ?StockCountItem $countItem = null,
         ?Collection $units = null,
         ?DefectReportItem $defectItem = null,
+        ?ReceiptAdjustmentItem $adjustmentItem = null,
     ): StockMovement {
         if (DB::transactionLevel() === 0) {
             throw new LogicException('InventoryService::move phải chạy trong transaction có khóa dòng.');
@@ -85,6 +89,9 @@ class InventoryService
         if ($type->requiresReceiptItem() !== ($receiptItem !== null)) {
             throw new LogicException("Bút toán {$type->value} ".($type->requiresReceiptItem() ? 'bắt buộc' : 'không được').' gắn dòng phiếu nhập.');
         }
+        if ($type->requiresAdjustmentItem() !== ($adjustmentItem !== null)) {
+            throw new LogicException("Bút toán {$type->value} ".($type->requiresAdjustmentItem() ? 'bắt buộc' : 'không được').' gắn dòng phiếu điều chỉnh nhập.');
+        }
 
         $newStock = $plant->stock + $quantity;
         if ($newStock < 0) {
@@ -97,10 +104,22 @@ class InventoryService
                 ? intdiv($plant->stock * $plant->cost_price + $quantity * $unitCost, $newStock)
                 : $unitCost;
         }
+        // Trả NCC / bớt nhập thừa: rút ra theo giá nhập của lô (đảo phần đã cộng khi nhập); hết hàng thì giữ giá cũ
+        if ($type->requiresAdjustmentItem()) {
+            if ($unitCost === null) {
+                throw new LogicException("Bút toán {$type->value} phải kèm giá nhập của lô.");
+            }
+            if ($newStock > 0) {
+                $plant->cost_price = intdiv(max(0, $plant->stock * $plant->cost_price + $quantity * $unitCost), $newStock);
+            }
+        }
 
-        $needsUnits = in_array($type, [StockMovementType::Damage, StockMovementType::Adjustment], true);
-        if ($needsUnits !== ($units !== null) || ($units !== null && $units->count() !== abs($quantity))) {
-            throw new LogicException("Bút toán {$type->value} ".($needsUnits ? 'phải kèm đúng '.abs($quantity).' chậu' : 'không kèm chậu').'.');
+        $needsUnits = in_array($type, [StockMovementType::Damage, StockMovementType::Adjustment], true) || $type->requiresAdjustmentItem();
+        $mayPickUnits = $type === StockMovementType::SaleReturn;                       // hoàn hàng: chỉ định đúng chậu nào về kho
+        $badUnits = $needsUnits ? ($units === null || $units->count() !== abs($quantity))
+            : ($units !== null && (! $mayPickUnits || $units->count() > $quantity));
+        if ($badUnits) {
+            throw new LogicException("Bút toán {$type->value} ".($needsUnits ? 'phải kèm đúng '.abs($quantity).' chậu' : 'kèm chậu không hợp lệ').'.');
         }
 
         $plant->stock = $newStock;
@@ -116,6 +135,7 @@ class InventoryService
             'goods_receipt_item_id' => $receiptItem?->id,
             'stock_count_item_id' => $countItem?->id,
             'defect_report_item_id' => $defectItem?->id,
+            'receipt_adjustment_item_id' => $adjustmentItem?->id,
             'created_by' => $by,
             'note' => $note,
         ]);
@@ -126,7 +146,7 @@ class InventoryService
                 PlantUnitService::insert($plant->id, $quantity, $movement->id, $receiptItem?->id, $by, $note ?? $type->value);
                 break;
             case StockMovementType::SaleReturn:
-                $this->units->returnItem($orderItem ?? throw new LogicException('Thiếu dòng đơn.'), $quantity, $movement, $by);
+                $this->units->returnItem($orderItem ?? throw new LogicException('Thiếu dòng đơn.'), $quantity, $movement, $by, $units);
                 break;
             case StockMovementType::Damage:
                 $this->units->change($units ?? new Collection, PlantUnitStatus::InStock, PlantUnitStatus::Damaged, 'damaged', $movement, $by, $note);
@@ -135,10 +155,38 @@ class InventoryService
                 [$from, $to, $event] = $quantity < 0 ? [PlantUnitStatus::InStock, PlantUnitStatus::Lost, 'lost'] : [PlantUnitStatus::Lost, PlantUnitStatus::InStock, 'found'];
                 $this->units->change($units ?? new Collection, $from, $to, $event, $movement, $by, $note);
                 break;
+            case StockMovementType::SupplierReturn:
+                $this->units->change($units ?? new Collection, PlantUnitStatus::InStock, PlantUnitStatus::ToSupplier, 'to_supplier', $movement, $by, $note);
+                break;
+            case StockMovementType::ReceiptCorrection:
+                $this->units->change($units ?? new Collection, PlantUnitStatus::InStock, PlantUnitStatus::Void, 'voided', $movement, $by, $note);
+                break;
             default:                                                          // bán / hủy trước khi giao: chậu vẫn trên kệ
         }
 
         return $movement;
+    }
+
+    /**
+     * Sửa giá nhập của một lô (phiếu điều chỉnh nhập): tính lại giá vốn bình quân cho $quantity chậu của lô còn trong kho,
+     * mỗi chậu chênh $unitDelta. Không đổi tồn (không ghi sổ kho); phiếu điều chỉnh lưu giá vốn trước / sau làm bằng chứng.
+     * Cây ĐÃ KHÓA, gọi trong transaction. Đơn đã bán giữ giá vốn lúc bán (không tính lại quá khứ).
+     *
+     * @return array{0: int, 1: int} giá vốn trước, sau
+     */
+    public function revalue(Plant $plant, int $quantity, int $unitDelta): array
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('InventoryService::revalue phải chạy trong transaction có khóa dòng.');
+        }
+        $before = $plant->cost_price;
+        $quantity = min($quantity, $plant->stock);                          // chậu đã có đơn giữ: giá vốn đã chốt trên dòng đơn
+        if ($quantity > 0 && $unitDelta !== 0) {
+            $plant->cost_price = intdiv(max(0, $plant->stock * $plant->cost_price + $quantity * $unitDelta), $plant->stock);
+            Plant::writingLedger(fn () => $plant->save());
+        }
+
+        return [$before, $plant->cost_price];
     }
 
     /** Tồn đầu kỳ cho cây vừa tạo (admin nhập ở form thêm cây). */

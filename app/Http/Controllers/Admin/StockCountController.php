@@ -42,9 +42,13 @@ class StockCountController extends Controller
     {
         $stockCount->load(['items' => fn ($q) => $q->with('plant')->orderBy('id'), 'creator', 'completer', 'category']);
 
+        $preview = $stockCount->status === 'draft' ? $this->counts->preview($stockCount) : [];
+
         return view('admin.stock-counts.show', [
             'count' => $stockCount,
-            'preview' => $stockCount->status === 'draft' ? $this->counts->preview($stockCount) : [],
+            'preview' => $preview,
+            'shortfalls' => $preview === [] ? [] : $this->counts->previewShortfalls($stockCount, $preview),
+            'secondAdmin' => $preview === [] ? null : $this->counts->previewSecondAdmin($stockCount, $preview),
         ]);
     }
 

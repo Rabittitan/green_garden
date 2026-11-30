@@ -61,7 +61,7 @@ Cài cron, supervisor, nginx theo 3 file mẫu trong `deploy/` (đổi `shop.exa
 | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_URL` | lấy từ VNPay | thiếu → thanh toán online tự ẩn |
 | `SHOP_BANK_ACCOUNT_NO` (+ tên/ngân hàng) | số TK thật | trống → ẩn phương thức chuyển khoản |
 | `SHOP_RETURN_ADDRESS` | địa chỉ nhận hàng trả | in trong email trả hàng |
-| (không phải `.env`) Phí ship theo vùng | Admin → Phí vận chuyển: tạo vùng, gán tỉnh, đặt phí cơ bản + phí mỗi kg; nhập khối lượng đóng gói ở form cây | chưa tạo vùng nào = thu đồng giá `SHOP_SHIPPING_FEE` như cũ |
+| (không phải `.env`) Phí ship | Form từng cây: **phí ship gốc** + **phí mỗi cây thêm** (mặc định 30.000đ / 5.000đ trong `config/shop.php`). Admin → Phí vận chuyển: tạo vùng, gán tỉnh, đặt **hệ số %** | chưa tạo vùng nào = mọi tỉnh hệ số 100%. Phí đơn = gốc cao nhất + phí thêm của các cây còn lại, × hệ số vùng, làm tròn lên 1.000đ |
 | `SHOP_SELLER_NAME`, `SHOP_SELLER_ADDRESS`, `SHOP_SELLER_PHONE`, `SHOP_SELLER_EMAIL`, `SHOP_SELLER_TAX_CODE` | thông tin người bán thật | in trên **hóa đơn bán lẻ** của đơn hàng; dòng nào để trống thì không in. Đây không phải hóa đơn GTGT |
 
 Kiểm tra nhanh sau khi sửa `.env`: `php artisan optimize && php artisan about` (mục Environment phải là production, Debug OFF).
@@ -87,7 +87,8 @@ Kiểm tra nhanh sau khi sửa `.env`: `php artisan optimize && php artisan abou
 | Lệnh | Khi nào | Việc | Không chạy thì |
 |---|---|---|---|
 | `orders:expire-unpaid` | mỗi phút | hủy đơn VNPay quá 15 phút / chuyển khoản quá 24h chưa trả, **trả hàng về kho** | hàng bị giữ mãi, khách khác không mua được |
-| `membership:record-spend` | mỗi giờ | đơn đã qua 7 ngày đổi trả → cộng chi tiêu, tự lên hạng | khách không được lên hạng |
+| `orders:after-return-window` | mỗi giờ | đơn đã qua 7 ngày đổi trả → cộng chi tiêu (tự lên hạng) rồi tặng mã theo luật quà tặng; cả hai dùng chung giá trị "tiền hàng khách thực trả sau hoàn, không tính ship" (gộp 30/11, thay `membership:record-spend` + `coupons:issue-gifts`) | khách không được lên hạng, không nhận mã quà |
+| `inventory:low-stock-digest` | 07:47 hằng ngày | email quản trị viên + nhân viên nhóm Nhập hàng danh sách cây đang bán có tồn ≤ ngưỡng đặt hàng lại, kèm yêu cầu nhập đang mở; không có cây nào thì không gửi | không ai được nhắc hàng sắp hết |
 | `shop:reconcile` | 02:17 hằng ngày | đối soát 10 bất biến kho / tiền / mã / hạng / đánh giá / suất flash sale / số chậu trên kệ | không phát hiện lệch dữ liệu |
 | `payments:prune-webhook-logs` | 03:23 | xóa log callback > 180 ngày | bảng log phình |
 | `queue:prune-failed --hours=720` | 03:41 | xóa job lỗi > 30 ngày | |

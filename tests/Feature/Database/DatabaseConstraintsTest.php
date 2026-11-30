@@ -99,8 +99,8 @@ class DatabaseConstraintsTest extends TestCase
         DB::table('coupon_redemptions')->insert(['coupon_id' => $coupon, 'user_id' => $this->customer, 'order_id' => $o, 'discount_amount' => 47500]);
         $p = $this->payment($o, ['amount' => 427500]);
 
-        DB::table('orders')->where('id', $o)->update(['status' => 'confirmed', 'confirmed_at' => now()]);
-        DB::table('orders')->where('id', $o)->update(['status' => 'shipping', 'shipping_carrier' => 'GHN', 'tracking_code' => 'GHN1', 'shipped_at' => now()]);
+        DB::table('orders')->where('id', $o)->update(['status' => 'confirmed']);
+        DB::table('orders')->where('id', $o)->update(['status' => 'shipping', 'shipping_carrier' => 'GHN', 'tracking_code' => 'GHN1']);
         DB::table('payments')->where('id', $p)->update(['status' => 'succeeded', 'paid_at' => now()]);
         DB::table('orders')->where('id', $o)->update(['status' => 'completed', 'completed_at' => now(),
             'payment_status' => 'paid', 'paid_amount' => 427500, 'paid_at' => now()]);
@@ -124,7 +124,7 @@ class DatabaseConstraintsTest extends TestCase
         $p2 = $this->payment($o, ['method' => 'vnpay']);                   // thanh toán lại
 
         DB::table('payments')->where('id', $p2)->update(['status' => 'cancelled']);
-        DB::table('orders')->where('id', $o)->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => 'Hết hạn']);
+        DB::table('orders')->where('id', $o)->update(['status' => 'cancelled', 'cancel_reason' => 'Hết hạn']);
         DB::table('payments')->where('id', $p2)->update(['status' => 'succeeded', 'paid_at' => now(), 'provider_txn_no' => 'VNP1']); // IPN trễ
         $r = $this->payment($o, ['type' => 'refund', 'method' => 'vnpay', 'parent_payment_id' => $p2]);
         DB::table('orders')->where('id', $o)->update(['paid_amount' => 280000, 'paid_at' => now(), 'payment_status' => 'refund_pending']);
@@ -136,7 +136,7 @@ class DatabaseConstraintsTest extends TestCase
 
     public function test_return_in_transit_with_damaged_plant(): void
     {
-        $o = $this->order(['status' => 'shipping', 'tracking_code' => 'GHN2', 'shipped_at' => now()]);
+        $o = $this->order(['status' => 'shipping', 'tracking_code' => 'GHN2']);
         $i = $this->item($o);
         DB::table('orders')->where('id', $o)->update(['status' => 'returning']);
         DB::table('order_items')->where('id', $i)->update(['returned_damaged_qty' => 1]);
@@ -144,13 +144,13 @@ class DatabaseConstraintsTest extends TestCase
             ['plant_id' => 1, 'type' => 'sale_return', 'quantity' => 1, 'stock_after' => 31, 'unit_cost' => 150000, 'order_item_id' => $i, 'note' => null],
             ['plant_id' => 1, 'type' => 'damage', 'quantity' => -1, 'stock_after' => 30, 'unit_cost' => 150000, 'order_item_id' => $i, 'note' => 'Cây dập khi hoàn'],
         ]);
-        DB::table('orders')->where('id', $o)->update(['status' => 'returned', 'returned_at' => now()]);
+        DB::table('orders')->where('id', $o)->update(['status' => 'returned']);
         $this->assertSame('returned', DB::table('orders')->where('id', $o)->value('status'));
     }
 
     public function test_completed_order_can_be_partially_refunded_for_dead_plant_complaint(): void
     {
-        $o = $this->order(['status' => 'completed', 'tracking_code' => 'GHN3', 'shipped_at' => now(), 'completed_at' => now(),
+        $o = $this->order(['status' => 'completed', 'tracking_code' => 'GHN3', 'completed_at' => now(),
             'payment_status' => 'paid', 'paid_amount' => 280000, 'paid_at' => now()]);
         $c = $this->payment($o, ['status' => 'succeeded', 'paid_at' => now()]);
         $r = $this->payment($o, ['type' => 'refund', 'parent_payment_id' => $c, 'amount' => 100000]);
@@ -162,7 +162,7 @@ class DatabaseConstraintsTest extends TestCase
     public function test_manual_tier_change_is_recorded(): void
     {
         $gold = DB::table('membership_tiers')->where('code', 'gold')->value('id');
-        DB::table('users')->where('id', $this->customer)->update(['membership_tier_id' => $gold, 'tier_achieved_at' => now()]);
+        DB::table('users')->where('id', $this->customer)->update(['membership_tier_id' => $gold]);
         DB::table('membership_tier_histories')->insert(['user_id' => $this->customer, 'from_tier_id' => $this->baseTier,
             'to_tier_id' => $gold, 'reason' => 'manual', 'changed_by' => $this->admin, 'note' => 'Khách sỉ']);
         $this->assertSame(2, DB::table('membership_tier_histories')->where('user_id', $this->customer)->count());
@@ -173,17 +173,16 @@ class DatabaseConstraintsTest extends TestCase
     public static function invalidWrites(): array
     {
         return [
-            'đơn hủy mà vẫn paid' => ['chk_o_no_paid_on_closed', fn ($t) => $t->order(['status' => 'cancelled', 'cancelled_at' => now(),
+            'đơn hủy mà vẫn paid' => ['chk_o_no_paid_on_closed', fn ($t) => $t->order(['status' => 'cancelled',
                 'payment_status' => 'paid', 'paid_amount' => 280000, 'paid_at' => now(), 'payment_method' => 'vnpay'])],
             'hoàn thành khi chưa thu tiền' => ['chk_o_completed_paid', fn ($t) => $t->order(['status' => 'completed', 'tracking_code' => 'X',
-                'shipped_at' => now(), 'completed_at' => now()])],
+                'completed_at' => now()])],
             'tổng tiền sai công thức' => ['chk_o_total', fn ($t) => $t->order(['total' => 1])],
             'giảm giá vượt tiền hàng' => ['chk_o_item_disc', fn ($t) => $t->order(['member_discount' => 250001, 'total' => 0, 'shipping_fee' => 30001])],
             'giảm ship vượt phí ship' => ['chk_o_ship_disc', fn ($t) => $t->order(['shipping_discount' => 40000, 'shipping_fee' => 30000, 'total' => 240000])],
             'COD mà chờ thanh toán online' => ['chk_o_pending_payment', fn ($t) => $t->order(['status' => 'pending_payment', 'payment_expires_at' => now()])],
             'chờ thanh toán thiếu hạn' => ['chk_o_pending_payment', fn ($t) => $t->order(['status' => 'pending_payment', 'payment_method' => 'vnpay'])],
-            'đang giao thiếu mã vận đơn' => ['chk_o_tracking', fn ($t) => $t->order(['status' => 'shipping', 'shipped_at' => now()])],
-            'hủy thiếu cancelled_at' => ['chk_o_cancel', fn ($t) => $t->order(['status' => 'cancelled'])],
+            'đang giao thiếu mã vận đơn' => ['chk_o_tracking', fn ($t) => $t->order(['status' => 'shipping'])],
             'paid mà paid_amount khác total' => ['chk_o_ps_paid', fn ($t) => $t->order(['payment_status' => 'paid', 'paid_amount' => 1000, 'paid_at' => now()])],
             'hoàn tiền nhiều hơn đã thu' => ['chk_o_amounts', fn ($t) => $t->order(['payment_status' => 'refund_pending', 'paid_amount' => 1000,
                 'refunded_amount' => 2000, 'paid_at' => now()])],

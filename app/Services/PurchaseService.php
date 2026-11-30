@@ -98,6 +98,29 @@ class PurchaseService
         $pr->update(['estimated_total' => $total]);
     }
 
+    /**
+     * Cây đang bán có tồn <= ngưỡng đặt hàng lại (email nhắc mỗi sáng), ít tồn trước, kèm mã các yêu cầu nhập
+     * đang mở còn phải nhận cây đó (để không lập trùng).
+     *
+     * @return list<array{name: string, sku: string, stock: int, reorder_point: int, requests: list<string>}>
+     */
+    public function lowStockReport(): array
+    {
+        $plants = Plant::active()->needsReorder()->orderBy('stock')->orderBy('name')->get(['id', 'name', 'sku', 'stock', 'reorder_point']);
+        if ($plants->isEmpty()) {
+            return [];
+        }
+        $open = DB::table('purchase_request_items as i')->join('purchase_requests as r', 'r.id', '=', 'i.purchase_request_id')
+            ->whereIn('r.status', array_map(fn (PurchaseRequestStatus $s) => $s->value, [PurchaseRequestStatus::Draft, PurchaseRequestStatus::Submitted,
+                PurchaseRequestStatus::Approved, PurchaseRequestStatus::Ordered, PurchaseRequestStatus::PartiallyReceived]))
+            ->whereIn('i.plant_id', $plants->modelKeys())
+            ->whereRaw('i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested)')
+            ->orderBy('r.id')->get(['i.plant_id', 'r.code']);
+
+        return $plants->map(fn (Plant $p) => ['name' => $p->name, 'sku' => $p->sku, 'stock' => $p->stock, 'reorder_point' => $p->reorder_point,
+            'requests' => $open->where('plant_id', $p->id)->pluck('code')->map(fn ($c) => (string) $c)->values()->all()])->values()->all();
+    }
+
     /** Gợi ý tạo yêu cầu nhập từ các cây đang dưới ngưỡng reorder_point. */
     public function draftFromLowStock(User $user, int $targetMultiplier = 3): ?PurchaseRequest
     {
@@ -222,7 +245,11 @@ class PurchaseService
             if ($pr) {
                 $pr = PurchaseRequest::lockForUpdate()->findOrFail($pr->id);
                 if (! $pr->status->isReceivable()) {
-                    throw new BusinessException("Yêu cầu {$pr->code} đang \"{$pr->status->label()}\", không lập phiếu nhập được.");
+                    throw new BusinessException("Yêu cầu {$pr->code} đang \"{$pr->status->label()}\", không lập phiếu nhập được"
+                        .($pr->status === PurchaseRequestStatus::Approved ? ': chọn nhà cung cấp và bấm "Đã đặt hàng với NCC" trên trang yêu cầu trước.' : '.'));
+                }
+                if ($pr->supplier_id !== $supplier->id) {                       // NCC chọn 1 lần ở bước đặt hàng (30/11)
+                    throw new BusinessException("Phiếu nhập theo yêu cầu {$pr->code} phải đúng nhà cung cấp đã đặt hàng.");
                 }
                 $prItems = $pr->items()->get()->keyBy('plant_id');
             }
@@ -234,6 +261,9 @@ class PurchaseService
                 }
                 if ((int) $l['quantity_received'] < 0 || (int) ($l['quantity_rejected'] ?? 0) < 0 || (int) $l['unit_cost'] < 0) {
                     throw new BusinessException('Số lượng và đơn giá không được âm.');
+                }
+                if ((int) $l['quantity_received'] > 0 && (int) $l['unit_cost'] < 1) {   // giá 0 kéo giá vốn bình quân xuống, lãi gộp ảo
+                    throw new BusinessException("Cây \"{$plants[$plantId]->name}\": nhập giá nhập mỗi cây (lớn hơn 0đ).");
                 }
                 if ($pr) {
                     $item = $prItems->get($plantId) ?? throw new BusinessException("Cây \"{$plants[$plantId]->name}\" không có trong yêu cầu {$pr->code}.");
@@ -270,6 +300,7 @@ class PurchaseService
             if ($receipt->status !== GoodsReceiptStatus::Draft) {
                 throw new BusinessException('Phiếu nhập đã được xử lý.');
             }
+            $this->assertCanComplete($receipt, $by);
 
             // Khóa yêu cầu TRƯỚC cây / dòng yêu cầu (cùng thứ tự với duyệt / hủy yêu cầu)
             $pr = $receipt->purchase_request_id ? PurchaseRequest::lockForUpdate()->findOrFail($receipt->purchase_request_id) : null;
@@ -303,6 +334,34 @@ class PurchaseService
                 $pr->update(['status' => $done ? PurchaseRequestStatus::Received : PurchaseRequestStatus::PartiallyReceived]);
             }
         }, 3);
+    }
+
+    /**
+     * Phiếu nhập KHÔNG kèm yêu cầu nhập chưa qua ai duyệt: phải do một quản trị viên KHÁC người lập bấm nhập kho
+     * (nguyên tắc 4 mắt, góp ý 30/11). Phiếu theo yêu cầu đã duyệt thì người lập nhập kho được như cũ.
+     * Dòng nhập có giá 0 (phiếu nháp lập trước khi có luật giá > 0) cũng bị chặn ở đây.
+     */
+    private function assertCanComplete(GoodsReceipt $receipt, ?int $by): void
+    {
+        if ($receipt->items()->where('quantity_received', '>', 0)->where('unit_cost', '<', 1)->exists()) {
+            throw new BusinessException("Phiếu {$receipt->code} có dòng giá nhập 0đ: hủy phiếu và lập lại với giá nhập đúng.");
+        }
+        if ($receipt->purchase_request_id !== null) {
+            return;
+        }
+        $user = $by !== null ? User::find($by) : null;
+        if ($user === null || ! $user->isAdmin()) {
+            throw new BusinessException("Phiếu {$receipt->code} không theo yêu cầu nhập nào: cần quản trị viên kiểm rồi bấm nhập kho.");
+        }
+        if ($user->id === $receipt->received_by) {
+            throw new BusinessException('Người lập phiếu nhập không theo yêu cầu không được tự nhập kho (nguyên tắc 4 mắt): nhờ quản trị viên khác.');
+        }
+    }
+
+    /** Ai được bấm "Nhập kho" cho phiếu nháp này (để trang phiếu ẩn / hiện nút). */
+    public function canComplete(GoodsReceipt $receipt, User $user): bool
+    {
+        return $receipt->purchase_request_id !== null || ($user->isAdmin() && $user->id !== $receipt->received_by);
     }
 
     public function cancelReceipt(GoodsReceipt $receipt): void

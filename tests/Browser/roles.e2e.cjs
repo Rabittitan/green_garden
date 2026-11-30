@@ -159,6 +159,7 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     await admin.goto(B + '/admin/purchase-requests'); await click(admin, 'text=Chi tiết');
     await click(admin, 'text=Duyệt (theo số'); await expect(admin, 'Đã duyệt');
     await staff.goto(B + '/admin/purchase-requests'); await click(staff, 'text=Chi tiết');
+    await click(staff, 'button:has-text("Đã đặt hàng với NCC")'); await expect(staff, 'Đã ghi nhận đặt hàng nhà cung cấp');   // bắt buộc từ 30/11
     await click(staff, 'text=Lập phiếu nhập'); await click(staff, 'text=Lưu phiếu nháp');
     await click(staff, 'button:has-text("Nhập kho")'); await expect(staff, 'Đã nhập kho');
   });

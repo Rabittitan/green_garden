@@ -98,14 +98,14 @@ class AdminFlowTest extends TestCase
     public function test_plant_create_with_opening_stock_and_update_cannot_touch_stock(): void
     {
         $this->actingAs($this->admin());
-        $this->post(route('admin.plants.store'), ['category_id' => 1, 'name' => 'Cây Mới', 'price' => 99000, 'reorder_point' => 3,
+        $this->post(route('admin.plants.store'), ['category_id' => 1, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000, 'name' => 'Cây Mới', 'price' => 99000, 'reorder_point' => 3,
             'light' => 'ua_bong', 'element' => 'moc', 'opening_stock' => 12, 'cost_price' => 50000, 'is_active' => 1])->assertRedirect();
         $plant = Plant::where('name', 'Cây Mới')->sole();
         $this->assertSame([12, 50000], [$plant->stock, $plant->cost_price]);
         $this->assertMatchesRegularExpression('/^GL\d{5}$/', $plant->sku);
         $this->assertSame('opening', StockMovement::where('plant_id', $plant->id)->sole()->type->value);
 
-        $this->put(route('admin.plants.update', $plant), ['category_id' => 1, 'name' => 'Cây Mới 2', 'price' => 99000, 'reorder_point' => 3,
+        $this->put(route('admin.plants.update', $plant), ['category_id' => 1, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000, 'name' => 'Cây Mới 2', 'price' => 99000, 'reorder_point' => 3,
             'light' => 'ua_bong', 'element' => 'moc', 'stock' => 999, 'cost_price' => 1, 'is_active' => 0])->assertRedirect();
         $plant->refresh();
         $this->assertSame([12, 50000, 'Cây Mới 2', false], [$plant->stock, $plant->cost_price, $plant->name, $plant->is_active]);
@@ -191,7 +191,7 @@ class AdminFlowTest extends TestCase
         $this->place(method: PaymentMethod::Vnpay);
         $this->travel(20)->minutes();
         $this->artisan('orders:expire-unpaid')->expectsOutputToContain('Đã hủy 1')->assertSuccessful();
-        $this->artisan('membership:record-spend')->assertSuccessful();
+        $this->artisan('orders:after-return-window')->assertSuccessful();
         $this->artisan('shop:reconcile')->assertSuccessful();
         $this->assertSame(OrderStatus::Cancelled, Order::sole()->status);
     }

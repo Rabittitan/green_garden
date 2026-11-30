@@ -43,7 +43,7 @@ class SpendContributionConsistencyTest extends TestCase
             'payment_method' => 'cod', 'paid_amount' => $paid, 'refunded_amount' => $refunded,
             'payment_status' => PaymentStatus::derive($total, $paid, $refunded, false)->value,
             'paid_at' => $paid > 0 ? $now : null, 'shipping_carrier' => 'GHN', 'tracking_code' => 'T1',
-            'placed_at' => $now, 'shipped_at' => $now, 'completed_at' => $now->copy()->subDays(10),
+            'placed_at' => $now, 'completed_at' => $now->copy()->subDays(10),
             'spend_recorded_at' => $recorded ? $now : null, 'created_at' => $now, 'updated_at' => $now,
         ]);
 

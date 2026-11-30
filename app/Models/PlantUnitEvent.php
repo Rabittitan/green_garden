@@ -29,6 +29,7 @@ class PlantUnitEvent extends Model
     public const LABELS = [
         'created' => 'Nhập kho / phát mã', 'shipped' => 'Giao cho đơn', 'returned' => 'Hoàn về kho',
         'damaged' => 'Xuất hủy (lỗi)', 'lost' => 'Kiểm kê: thất lạc', 'found' => 'Kiểm kê: tìm thấy lại',
+        'to_supplier' => 'Trả nhà cung cấp', 'voided' => 'Hủy mã: phiếu nhập ghi thừa',
     ];
 
     protected $guarded = ['*'];
