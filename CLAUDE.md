@@ -15,7 +15,7 @@ composer install && cp .env.example .env && php artisan key:generate
 php artisan migrate --seed            # demo data: admin@greenlife.test / khach@greenlife.test, password 123456 (seeder refuses to run in production)
 php artisan serve                     # + php artisan schedule:work  + php artisan queue:work
 
-php artisan test                                            # full suite (~545 tests, ~3 min). Needs DB green_life_test; user/pass come from .env
+php artisan test                                            # full suite (~565 tests, ~3–7 min). Needs DB green_life_test; user/pass come from .env
 php artisan test tests/Feature/Services/PaymentServiceTest.php
 php artisan test --filter=test_late_payment_on_cancelled_order_tells_customer_about_refund
 vendor/bin/pint --test                                      # formatting (CI blocks on failure)
