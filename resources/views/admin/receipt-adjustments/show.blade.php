@@ -76,7 +76,7 @@
                       onsubmit="return confirm('Duyệt phiếu {{ $adj->code }}? Kho, giá vốn và phiếu nhập sẽ được điều chỉnh, không hoàn tác được.')">@csrf
                     <ul class="small mb-2 ps-3">
                         @if($pots->where('kind', 'return')->isNotEmpty())<li>Trừ kho {{ $pots->where('kind', 'return')->count() }} chậu trả NCC (theo giá nhập của lô).</li>@endif
-                        @if($pots->where('kind', 'excess')->isNotEmpty())<li>Hủy mã {{ $pots->where('kind', 'excess')->count() }} chậu ghi thừa, bớt số đã nhận của phiếu nhập @if($adj->receipt->purchaseRequest) và yêu cầu nhập @endif.</li>@endif
+                        @if($pots->where('kind', 'excess')->isNotEmpty())<li>Hủy mã {{ $pots->where('kind', 'excess')->count() }} chậu ghi thừa, bớt số đã nhận của phiếu nhập{{ $adj->receipt->purchaseRequest ? ' và yêu cầu nhập' : '' }}.</li>@endif
                         @if($prices->isNotEmpty())<li>Sửa giá nhập {{ $prices->count() }} dòng, tính lại giá vốn cho chậu còn trong kho.</li>@endif
                         @if($adj->new_supplier_id)<li>Đổi nhà cung cấp của phiếu nhập.</li>@endif
                     </ul>
