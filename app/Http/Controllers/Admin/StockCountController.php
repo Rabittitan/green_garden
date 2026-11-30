@@ -48,6 +48,7 @@ class StockCountController extends Controller
             'count' => $stockCount,
             'preview' => $preview,
             'shortfalls' => $preview === [] ? [] : $this->counts->previewShortfalls($stockCount, $preview),
+            'secondAdmin' => $preview === [] ? null : $this->counts->previewSecondAdmin($stockCount, $preview),
         ]);
     }
 

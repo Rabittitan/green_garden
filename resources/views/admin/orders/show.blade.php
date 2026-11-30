@@ -170,7 +170,8 @@
             <form action="{{ route('admin.orders.receive-return', $order) }}" method="POST" class="card card-body shadow-sm mb-3 border-secondary"
                   data-pack data-pack-mode="damaged">@csrf
                 <h6 class="fw-bold">Nhận hàng hoàn về kho</h6>
-                <p class="small text-muted mb-2">Chậu tốt tự về kho. Chậu <strong>hỏng / chết</strong>: quét tem của chậu đó, hệ thống tự tính số hỏng (chậu hỏng được xuất hủy).</p>
+                <p class="small text-muted mb-2">Chậu tốt tự về kho. Chậu <strong>hỏng / chết</strong>: quét tem của chậu đó, hệ thống tự tính số hỏng.
+                    Chậu hỏng được <strong>giữ lại</strong> và tự lập phiếu báo lỗi chờ một quản trị viên khác duyệt (duyệt mới xuất hủy, từ chối thì về kho).</p>
                 <script type="application/json" data-pack-lines>@json($packLines)</script>
                 <input type="hidden" name="scanned" value="0" data-pack-scanned>
                 <table class="table table-sm align-middle">
@@ -184,7 +185,7 @@
                 @include('admin.partials.scanner', ['label' => 'Quét tem chậu HỎNG (chậu tốt không cần quét)', 'id' => 'return-scan'])
                 <div data-pack-inputs></div>
                 @if($refundable > 0)
-                    <label class="form-label">Số tiền hoàn cho khách (tối đa @money($refundable))</label>
+                    <label class="form-label">Số tiền hoàn <strong>đề xuất</strong> cho khách (tối đa @money($refundable)); quản trị viên chốt số tiền khi xác nhận đã chuyển</label>
                     <input type="number" name="refund_amount" min="1" max="{{ $refundable }}" value="{{ old('refund_amount', $refundable) }}" class="form-control mb-2">
                 @endif
                 <input name="note" class="form-control mb-2" placeholder="Ghi chú (vd: lỗi do khách, trừ phí ship)">
@@ -208,7 +209,9 @@
                         <td>@vndt($p->paid_at ?? $p->created_at)</td>
                         <td>
                             @if($isAdmin && $p->type === \App\Enums\PaymentType::Refund && $p->status === \App\Enums\PaymentState::Pending)
-                                <form action="{{ route('admin.payments.confirm-refund', $p) }}" method="POST" class="d-flex gap-1">@csrf
+                                <form action="{{ route('admin.payments.confirm-refund', $p) }}" method="POST" class="d-flex gap-1" data-testid="confirm-refund">@csrf
+                                    <input type="number" name="amount" min="1" max="{{ $refundable + $p->amount }}" value="{{ $p->amount }}" required
+                                           class="form-control form-control-sm" style="max-width:9rem" title="Số tiền thực chuyển cho khách (số đang ghi là đề xuất)" aria-label="Số tiền đã hoàn">
                                     <input name="provider_ref" class="form-control form-control-sm" placeholder="Mã GD hoàn" required>
                                     <button class="btn btn-sm btn-warning text-nowrap">Đã hoàn</button></form>
                             @endif

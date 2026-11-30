@@ -1,6 +1,7 @@
 <div class="gg-panel gg-panel-body" style="max-width: 640px">
     <div class="mb-3">
-        <label class="form-label fw-semibold" for="min_order_total">Tặng khi đơn hoàn thành có tổng tiền từ (đ) *</label>
+        <label class="form-label fw-semibold" for="min_order_total">Tặng khi đơn hoàn thành có tiền hàng khách thực trả từ (đ) *</label>
+        <div class="form-text mt-0 mb-1">Tính sau khi trừ tiền đã hoàn, không tính phí ship: cùng con số dùng để xét hạng thành viên.</div>
         <input type="number" id="min_order_total" name="min_order_total" min="0" required value="{{ old('min_order_total', $rule->min_order_total) }}" class="form-control @error('min_order_total') is-invalid @enderror">
         @error('min_order_total') <div class="invalid-feedback">{{ $message }}</div> @enderror
     </div>

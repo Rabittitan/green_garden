@@ -27,9 +27,9 @@ class GoodsReceiptController extends Controller
 
     public function create(Request $request): RedirectResponse|View
     {
-        $pr = $request->filled('purchase_request') ? PurchaseRequest::with('items.plant')->findOrFail($request->integer('purchase_request')) : null;
+        $pr = $request->filled('purchase_request') ? PurchaseRequest::with(['items.plant', 'supplier'])->findOrFail($request->integer('purchase_request')) : null;
         if ($pr && ! $pr->status->isReceivable()) {
-            return redirect()->route('admin.purchase-requests.show', $pr)->with('error', "Yêu cầu {$pr->code} chưa được duyệt hoặc đã đóng.");
+            return redirect()->route('admin.purchase-requests.show', $pr)->with('error', "Yêu cầu {$pr->code} chưa đặt hàng nhà cung cấp hoặc đã đóng.");
         }
 
         return view('admin.goods-receipts.create', [
@@ -42,7 +42,7 @@ class GoodsReceiptController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'supplier_id' => ['required', 'exists:suppliers,id'],
+            'supplier_id' => ['required_without:purchase_request_id', 'nullable', 'exists:suppliers,id'],
             'purchase_request_id' => ['nullable', 'exists:purchase_requests,id'],
             'supplier_invoice_no' => ['nullable', 'string', 'max:50'],
             'note' => ['nullable', 'string', 'max:1000'],
@@ -57,10 +57,13 @@ class GoodsReceiptController extends Controller
             $lines[(int) $plantId] = ['quantity_received' => (int) ($l['quantity_received'] ?? 0),
                 'quantity_rejected' => (int) ($l['quantity_rejected'] ?? 0), 'unit_cost' => (int) ($l['unit_cost'] ?? 0)];
         }
+        $pr = isset($data['purchase_request_id']) ? PurchaseRequest::findOrFail($data['purchase_request_id']) : null;
+        // Theo yêu cầu: NCC lấy từ bước "Đặt hàng nhà cung cấp", không chọn lại ở phiếu nhập (30/11)
+        $supplierId = $pr ? $pr->supplier_id : (int) $data['supplier_id'];
         try {
-            $receipt = $this->purchases->createReceipt($request->user(), Supplier::findOrFail($data['supplier_id']),
-                isset($data['purchase_request_id']) ? PurchaseRequest::findOrFail($data['purchase_request_id']) : null,
-                $lines, $data['supplier_invoice_no'] ?? null, $data['note'] ?? null);
+            $receipt = $this->purchases->createReceipt($request->user(),
+                Supplier::find($supplierId) ?? throw new BusinessException('Yêu cầu nhập chưa có nhà cung cấp: bấm "Đặt hàng nhà cung cấp" trước.'),
+                $pr, $lines, $data['supplier_invoice_no'] ?? null, $data['note'] ?? null);
         } catch (BusinessException $e) {
             return back()->with('error', $e->getMessage())->withInput();
         }

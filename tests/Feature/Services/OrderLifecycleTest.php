@@ -11,10 +11,12 @@ use App\Enums\RedemptionStatus;
 use App\Enums\StockMovementType;
 use App\Exceptions\BusinessException;
 use App\Models\Coupon;
+use App\Models\DefectReport;
 use App\Models\Order;
 use App\Models\Plant;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Services\DefectReportService;
 use App\Services\OrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsOrders;
@@ -129,9 +131,15 @@ class OrderLifecycleTest extends TestCase
         $order = $this->orders->receiveReturn($order, [$item->id => ['good' => 2, 'damaged' => 1]], $this->admin())->refresh();
 
         $this->assertSame(OrderStatus::Returned, $order->status);
-        $this->assertSame(29, $this->stock(1));                            // 27 + 3 về - 1 hỏng
-        $this->assertSame(['sale', 'sale_return', 'damage'],
-            StockMovement::where('order_item_id', $item->id)->orderBy('id')->pluck('type')->map->value->all());
+        $this->assertSame(29, $this->stock(1));                            // 27 + 2 chậu tốt; chậu hỏng giữ lại, chưa cộng kho
+        $types = fn () => StockMovement::where('order_item_id', $item->id)->orderBy('id')->pluck('type')->map->value->all();
+        $this->assertSame(['sale', 'sale_return'], $types());
+        // 30/11: chậu hỏng không xuất hủy ngay mà thành phiếu báo lỗi chờ một quản trị viên khác duyệt
+        $report = DefectReport::where('status', 'submitted')->sole();
+        $this->assertSame(['shipping'], $report->items()->pluck('defect_type')->all());
+        app(DefectReportService::class)->approve($report, User::factory()->admin()->create());
+        $this->assertSame(29, $this->stock(1));                            // duyệt: hoàn kho +1 rồi xuất hủy −1, tồn không đổi
+        $this->assertSame(['sale', 'sale_return', 'sale_return', 'damage'], $types());
         $this->assertSame(PaymentStatus::Unpaid, $order->payment_status);   // COD chưa thu -> không hoàn gì
         $this->assertSame(PaymentState::Cancelled, $order->payments()->sole()->status);
         $this->assertLedgerConsistent();

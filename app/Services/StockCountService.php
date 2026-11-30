@@ -12,6 +12,7 @@ use App\Models\PlantUnit;
 use App\Models\StockCount;
 use App\Models\StockCountItem;
 use App\Models\User;
+use App\Support\Format;
 use App\Support\UnitCode;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,9 +25,10 @@ use Illuminate\Support\Facades\DB;
  *  3. Chốt phiếu, mỗi cây:
  *     - chậu "trong kho" NẰM YÊN từ lúc mở phiếu mà không được quét -> thất lạc: bút toán "adjustment" −n;
  *     - chậu đang "thất lạc" mà được quét -> về kho: bút toán "adjustment" +n.
- *     Chậu vừa nhập / hoàn về / giao trong lúc đang đếm không bị tính oan. Áp CHÊNH LỆCH nên hàng bán trong lúc đếm vẫn đúng.
+ *     Chậu vừa nhập / hoàn về / giao trong lúc đang đếm, và chậu đang chờ duyệt phiếu báo lỗi, không bị tính oan. Áp CHÊNH LỆCH nên hàng bán trong lúc đếm vẫn đúng.
  *     Cây thiếu nhiều chậu hơn số còn bán được (các chậu còn lại đều đã có đơn giữ) thì KHÔNG chốt: báo rõ cây nào và
  *     đơn nào đang giữ chậu, để shop hủy / giảm đơn đó trước (góp ý 30/11, cách 1).
+ *     Thất lạc vượt mức config('shop.stock_count') thì người tạo phiếu không tự chốt được: cần quản trị viên khác (30/11).
  *  Khóa: stock_counts -> plants (id tăng dần) -> plant_units (id tăng dần), như các luồng chứng từ khác (ADR-003).
  */
 class StockCountService
@@ -94,6 +96,10 @@ class StockCountService
             $unit = PlantUnit::with('plant')->firstWhere('code', $code) ?? throw new BusinessException('Không có chậu nào mang mã '.UnitCode::format($code).'.');
             $item = $count->items()->where('plant_id', $unit->plant_id)->first()
                 ?? throw new BusinessException("Cây \"{$unit->plant->name}\" không thuộc phạm vi phiếu này.");
+            $held = PlantUnitService::heldByDefectReports([$unit->id])[$unit->id] ?? null;
+            if ($held !== null) {
+                throw new BusinessException('Chậu '.$unit->displayCode()." đang chờ xử lý trong phiếu báo lỗi {$held}: để riêng, không tính vào kiểm kê.");
+            }
             if (! in_array($unit->status, [PlantUnitStatus::InStock, PlantUnitStatus::Lost], true)) {
                 throw new BusinessException('Chậu '.$unit->displayCode().' đang "'.$unit->status->label().'": không thể nằm trên kệ. Kiểm tra lại chậu này.');
             }
@@ -173,6 +179,15 @@ class StockCountService
             if ($short !== []) {
                 throw new BusinessException('Chưa chốt được phiếu '.$count->code.': '.implode(' ', $short));
             }
+            $lostPots = 0;
+            $lostValue = 0;
+            foreach ($items as $plantId => $item) {
+                $lostPots += $changes[$plantId]['missing']->count();
+                $lostValue += $changes[$plantId]['missing']->count() * $item->unit_cost;
+            }
+            if ($count->created_by === $admin->id && ($warn = $this->secondAdminNeeded($lostPots, $lostValue)) !== null) {
+                throw new BusinessException("Phiếu {$count->code}: {$warn}");
+            }
             // Tồn trên sổ lúc CHỐT (không phải lúc mở phiếu): đơn đặt / hủy trong lúc đếm làm số lúc mở phiếu cũ đi,
             // tính "sau kiểm kê" từ số cũ có thể ra âm (vd shop vừa hủy đơn đang giữ chậu thiếu rồi chốt lại).
             $stockNow = Plant::withTrashed()->whereIn('id', $items->keys())->pluck('stock', 'id');
@@ -204,11 +219,43 @@ class StockCountService
     private function steadyOnShelf(StockCount $count, array $plantIds): Collection
     {
         return PlantUnit::whereIn('plant_id', $plantIds)->where('status', PlantUnitStatus::InStock->value)
+            ->whereNotExists(PlantUnitService::notHeld())                     // chậu đang chờ duyệt phiếu lỗi: để riêng, không tính mất
             ->when($count->unit_event_mark !== null,
                 fn ($q) => $q->whereNotExists(fn ($e) => $e->from('plant_unit_events')->whereColumn('plant_unit_events.plant_unit_id', 'plant_units.id')
                     ->where('plant_unit_events.id', '>', $count->unit_event_mark)),
                 fn ($q) => $q->where('status_changed_at', '<', $count->created_at))      // phiếu mở trước khi có cột mốc
             ->get(['id', 'plant_id', 'code']);
+    }
+
+    /**
+     * Cảnh báo trên trang phiếu: nếu chốt như hiện tại thì có cần quản trị viên khác người tạo phiếu chốt không.
+     *
+     * @param  array<int, array{expected:int, scanned:int, missing:list<string>, found:list<string>}>  $preview  theo id dòng phiếu
+     */
+    public function previewSecondAdmin(StockCount $count, array $preview): ?string
+    {
+        $pots = 0;
+        $value = 0;
+        foreach ($count->items as $item) {
+            $n = count($preview[$item->id]['missing'] ?? []);
+            $pots += $n;
+            $value += $n * $item->unit_cost;
+        }
+
+        return $this->secondAdminNeeded($pots, $value);
+    }
+
+    /** Thất lạc vượt mức một người tự chốt: câu báo; trong mức: null. */
+    private function secondAdminNeeded(int $lostPots, int $lostValue): ?string
+    {
+        $maxPots = (int) config('shop.stock_count.self_complete_max_lost_pots', 2);
+        $maxValue = (int) config('shop.stock_count.self_complete_max_lost_value', 500000);
+        if ($lostPots <= $maxPots && $lostValue <= $maxValue) {
+            return null;
+        }
+
+        return "ghi thất lạc {$lostPots} chậu (".Format::money($lostValue)."), vượt mức một người tự chốt ({$maxPots} chậu / "
+            .Format::money($maxValue).'): cần một quản trị viên khác người tạo phiếu chốt.';
     }
 
     /**

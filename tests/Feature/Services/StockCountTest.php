@@ -147,7 +147,12 @@ class StockCountTest extends TestCase
         $this->scanShelf($count, $missing);
 
         $this->get(route('admin.stock-counts.show', $count))->assertSee(UnitCode::format($missing[0]))->assertSee('5</span> chậu · '.Format::money(5 * $item->unit_cost), false);
-        $this->put(route('admin.stock-counts.update', $count), ['notes' => [$item->id => 'Mất 5'], 'action' => 'complete'])->assertSessionHas('success');
+        // 30/11: thất lạc 5 chậu vượt mức tự chốt (2 chậu) -> người tạo phiếu không tự chốt được
+        $this->get(route('admin.stock-counts.show', $count))->assertSee('data-testid="count-second-admin"', false);
+        $this->put(route('admin.stock-counts.update', $count), ['notes' => [$item->id => 'Mất 5'], 'action' => 'complete'])->assertSessionHas('error');
+        $this->assertSame(30, $this->stock(1));
+        $this->actingAs(User::factory()->admin()->create())
+            ->put(route('admin.stock-counts.update', $count), ['notes' => [$item->id => 'Mất 5'], 'action' => 'complete'])->assertSessionHas('success');
         $this->assertSame(25, $this->stock(1));
         $this->get(route('admin.stock-counts.show', $count))->assertSee('Đã chốt')->assertSee('5 cây · '.Format::money(5 * $item->unit_cost))
             ->assertSee('Mất 5')->assertDontSee('Chốt phiếu</button>', false);

@@ -222,7 +222,11 @@ class PurchaseService
             if ($pr) {
                 $pr = PurchaseRequest::lockForUpdate()->findOrFail($pr->id);
                 if (! $pr->status->isReceivable()) {
-                    throw new BusinessException("Yêu cầu {$pr->code} đang \"{$pr->status->label()}\", không lập phiếu nhập được.");
+                    throw new BusinessException("Yêu cầu {$pr->code} đang \"{$pr->status->label()}\", không lập phiếu nhập được"
+                        .($pr->status === PurchaseRequestStatus::Approved ? ': bấm "Đặt hàng nhà cung cấp" trước.' : '.'));
+                }
+                if ($pr->supplier_id !== $supplier->id) {                       // NCC chọn 1 lần ở bước đặt hàng (30/11)
+                    throw new BusinessException("Phiếu nhập theo yêu cầu {$pr->code} phải đúng nhà cung cấp đã đặt hàng.");
                 }
                 $prItems = $pr->items()->get()->keyBy('plant_id');
             }

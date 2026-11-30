@@ -7,6 +7,8 @@ use App\Enums\StockMovementType;
 use App\Exceptions\BusinessException;
 use App\Models\DefectReport;
 use App\Models\DefectReportItem;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\PlantUnit;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -20,10 +22,14 @@ use Illuminate\Support\Facades\DB;
  * Phiếu báo hàng lỗi (thay cho "ghi hư hỏng" bấm là trừ kho ngay).
  *
  *  - Nhân viên (nhóm Kho) lập phiếu: quét từng chậu lỗi đang trong kho, chọn loại lỗi, ghi chú, tối đa 3 ảnh.
- *  - Quản trị viên KHÁC người lập duyệt -> mỗi chậu 1 bút toán "damage" −1 gắn dòng phiếu, chậu thành "đã hủy (lỗi)".
- *    Từ chối -> không đổi kho.
+ *    Chậu trong phiếu chờ duyệt bị giữ lại: không giao cho khách, không tính thất lạc khi kiểm kê (PlantUnitService::notHeld).
+ *  - Nhận hàng hoàn có chậu hỏng: hệ thống tự lập phiếu (holdFromReturn), loại "Hỏng khi vận chuyển". Chậu hỏng có mã vẫn
+ *    "đã giao" (CHƯA cộng lại kho) nên không bán được tới khi phiếu được xử lý. Một cửa duy nhất để xóa chậu khỏi kho (30/11).
+ *  - Quản trị viên KHÁC người lập duyệt -> mỗi chậu 1 bút toán "damage" −1 gắn dòng phiếu, chậu thành "đã hủy (lỗi)"
+ *    (chậu hàng hoàn: ghi "hoàn hàng" +1 trước rồi mới xuất hủy, sổ kho thấy đủ 2 bút toán).
+ *    Từ chối -> chậu trong kho giữ nguyên; chậu hàng hoàn được cộng lại kho (bán tiếp).
  *
- * THỨ TỰ KHÓA khi duyệt: defect_reports -> plants (id tăng dần) -> plant_units (id tăng dần).
+ * THỨ TỰ KHÓA khi lập / duyệt / từ chối: defect_reports -> plants (id tăng dần) -> plant_units (id tăng dần).
  */
 class DefectReportService
 {
@@ -57,18 +63,7 @@ class DefectReportService
             }
             $byCode[$code] = $line;
         }
-        $units = PlantUnit::with('plant')->whereIn('code', array_keys($byCode))->get()->keyBy('code');
-        foreach (array_keys($byCode) as $code) {
-            $u = $units->get($code) ?? throw new BusinessException('Không có chậu nào mang mã '.UnitCode::format($code).'.');
-            if ($u->status !== PlantUnitStatus::InStock) {
-                throw new BusinessException('Chậu '.$u->displayCode().' đang "'.$u->status->label().'", chỉ báo lỗi chậu đang trong kho.');
-            }
-        }
-        $pending = DefectReportItem::whereIn('plant_unit_id', $units->modelKeys())
-            ->whereHas('report', fn ($q) => $q->where('status', 'submitted'))->with(['unit', 'report'])->first();
-        if ($pending) {
-            throw new BusinessException('Chậu '.$pending->unit->displayCode()." đã nằm trong phiếu {$pending->report->code} đang chờ duyệt.");
-        }
+        $this->lockReportable(array_keys($byCode), false);                  // kiểm sớm (chưa khóa) để không lưu ảnh vô ích
 
         $stored = [];
         try {
@@ -76,19 +71,24 @@ class DefectReportService
                 $stored[] = $this->images->store($photo, self::PHOTO_DIR);
             }
 
-            return DB::transaction(fn () => $this->purchases->createWithCode('BL', 'defect_reports', function (string $code) use ($by, $note, $stored, $units, $byCode) {
-                $report = new DefectReport(['code' => $code, 'note' => $note, 'photos' => $stored ?: null]);
-                $report->created_by = $by->id;
-                $report->status = 'submitted';
-                $report->save();
-                foreach ($byCode as $unitCode => $line) {
-                    $u = $units[$unitCode];
-                    $report->items()->create(['plant_unit_id' => $u->id, 'plant_id' => $u->plant_id,
-                        'defect_type' => $line['type'], 'note' => $line['note'] ?? null]);
-                }
+            return DB::transaction(function () use ($by, $note, $stored, $byCode) {
+                // Khóa cây -> chậu rồi kiểm LẠI: quét giao / phiếu khác chạy song song không lọt
+                $units = $this->lockReportable(array_keys($byCode), true);
 
-                return $report;
-            }), 3);
+                return $this->purchases->createWithCode('BL', 'defect_reports', function (string $code) use ($by, $note, $stored, $units, $byCode) {
+                    $report = new DefectReport(['code' => $code, 'note' => $note, 'photos' => $stored ?: null]);
+                    $report->created_by = $by->id;
+                    $report->status = 'submitted';
+                    $report->save();
+                    foreach ($byCode as $unitCode => $line) {
+                        $u = $units[$unitCode];
+                        $report->items()->create(['plant_unit_id' => $u->id, 'plant_id' => $u->plant_id,
+                            'defect_type' => $line['type'], 'note' => $line['note'] ?? null]);
+                    }
+
+                    return $report;
+                });
+            }, 3);
         } catch (\Throwable $e) {
             foreach ($stored as $path) {
                 $this->images->delete($path, self::PHOTO_DIR);
@@ -96,6 +96,59 @@ class DefectReportService
 
             throw $e;
         }
+    }
+
+    /**
+     * Các chậu báo lỗi được: có thật, đang "trong kho", chưa nằm trong phiếu nào chờ duyệt.
+     * $lock = true: gọi trong transaction, khóa cây (id tăng) rồi chậu (id tăng) trước khi kiểm.
+     *
+     * @param  list<string>  $codes
+     * @return Collection<string, PlantUnit> keyBy code
+     */
+    private function lockReportable(array $codes, bool $lock): Collection
+    {
+        $found = PlantUnit::whereIn('code', $codes)->get(['id', 'plant_id', 'code']);
+        if ($lock) {
+            $this->inventory->lockPlants($found->pluck('plant_id')->all());
+        }
+        $query = PlantUnit::with('plant')->whereIn('id', $found->modelKeys())->orderBy('id');
+        $units = ($lock ? $query->lockForUpdate() : $query)->get()->keyBy('code');
+        foreach ($codes as $code) {
+            $u = $units->get($code) ?? throw new BusinessException('Không có chậu nào mang mã '.UnitCode::format($code).'.');
+            if ($u->status !== PlantUnitStatus::InStock) {
+                throw new BusinessException('Chậu '.$u->displayCode().' đang "'.$u->status->label().'", chỉ báo lỗi chậu đang trong kho.');
+            }
+        }
+        $held = PlantUnitService::heldByDefectReports(array_map('intval', $units->modelKeys()));
+        foreach ($units as $u) {
+            if (isset($held[$u->id])) {
+                throw new BusinessException('Chậu '.$u->displayCode()." đã nằm trong phiếu {$held[$u->id]} đang chờ duyệt.");
+            }
+        }
+
+        return $units;
+    }
+
+    /**
+     * Nhận hàng hoàn có chậu hỏng: lập phiếu báo lỗi chờ duyệt cho các chậu đó. Gọi BÊN TRONG transaction nhận hàng hoàn
+     * (đơn -> cây -> chậu đã khóa). Người nhận hàng là người lập: một quản trị viên khác phải duyệt / từ chối.
+     *
+     * @param  Collection<int, PlantUnit>  $units
+     */
+    public function holdFromReturn(Order $order, Collection $units, User $by): DefectReport
+    {
+        return $this->purchases->createWithCode('BL', 'defect_reports', function (string $code) use ($order, $units, $by) {
+            $report = new DefectReport(['code' => $code, 'note' => "Tự lập khi nhận hàng hoàn đơn {$order->code}: chậu khách trả về bị hỏng / chết."]);
+            $report->created_by = $by->id;
+            $report->status = 'submitted';
+            $report->save();
+            foreach ($units->sortBy('id') as $u) {
+                $report->items()->create(['plant_unit_id' => $u->id, 'plant_id' => $u->plant_id,
+                    'defect_type' => 'shipping', 'note' => "Hàng hoàn đơn {$order->code}"]);
+            }
+
+            return $report;
+        });
     }
 
     public function approve(DefectReport $report, User $admin): DefectReport
@@ -115,6 +168,17 @@ class DefectReportService
             foreach ($items->sortBy('plant_id') as $item) {
                 /** @var PlantUnit $unit */
                 $unit = $units[$item->plant_unit_id];
+                $returned = $this->returnedLine($unit);
+                if ($returned !== null) {                                        // chậu hàng hoàn: về kho rồi xuất hủy (tồn không đổi)
+                    $plant = $plants[$item->plant_id];
+                    $this->inventory->move($plant, StockMovementType::SaleReturn, 1, orderItem: $returned, unitCost: $returned->unit_cost,
+                        note: "Phiếu báo lỗi {$r->code}: hàng hoàn về kho để xuất hủy", by: $admin->id, units: new Collection([$unit]));
+                    $movement = $this->inventory->move($plant, StockMovementType::Damage, -1, orderItem: $returned, unitCost: $returned->unit_cost,
+                        note: "Phiếu báo lỗi {$r->code}: ".$item->typeLabel(), by: $admin->id, units: new Collection([$unit]), defectItem: $item);
+                    $item->forceFill(['unit_cost' => $movement->unit_cost])->save();
+
+                    continue;
+                }
                 if ($unit->status !== PlantUnitStatus::InStock) {
                     throw new BusinessException('Chậu '.$unit->displayCode().' đã "'.$unit->status->label().'" sau khi lập phiếu. Từ chối phiếu này rồi lập lại.');
                 }
@@ -142,6 +206,18 @@ class DefectReportService
             $r = $this->lockSubmitted($report);
             if ($r->created_by === $admin->id) {
                 throw new BusinessException('Người lập phiếu không được tự xử lý phiếu của mình.');
+            }
+            // Chậu hàng hoàn bị báo hỏng nhưng kiểm lại thấy tốt: cộng lại kho để bán tiếp
+            $items = $r->items()->get();
+            $plants = $this->inventory->lockPlants($items->pluck('plant_id')->all());
+            $units = PlantUnit::whereIn('id', $items->pluck('plant_unit_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ($items->sortBy('plant_id') as $item) {
+                $unit = $units[$item->plant_unit_id];
+                $returned = $this->returnedLine($unit);
+                if ($returned !== null) {
+                    $this->inventory->move($plants[$item->plant_id], StockMovementType::SaleReturn, 1, orderItem: $returned, unitCost: $returned->unit_cost,
+                        note: "Phiếu báo lỗi {$r->code} bị từ chối: hàng hoàn còn tốt, về kho", by: $admin->id, units: new Collection([$unit]));
+                }
             }
             $r->forceFill(['status' => 'rejected', 'decided_by' => $admin->id, 'decided_at' => now(), 'reject_reason' => $reason])->save();
 
@@ -203,6 +279,12 @@ class DefectReportService
         }
 
         return $out;
+    }
+
+    /** Chậu hàng hoàn đang chờ phiếu (vẫn "đã giao", chưa cộng lại kho): dòng đơn của nó; chậu trong kho -> null. */
+    private function returnedLine(PlantUnit $unit): ?OrderItem
+    {
+        return $unit->status === PlantUnitStatus::Sold && $unit->order_item_id !== null ? OrderItem::findOrFail($unit->order_item_id) : null;
     }
 
     private function lockSubmitted(DefectReport $report): DefectReport

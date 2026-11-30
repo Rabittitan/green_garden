@@ -264,17 +264,30 @@ class PaymentService
         ]);
     }
 
-    /** Admin xác nhận đã hoàn tiền xong (qua cổng / chuyển khoản), kèm mã giao dịch. */
-    public function confirmRefund(Payment $refund, User $by, string $providerRef): Payment
+    /**
+     * Admin xác nhận đã hoàn tiền xong (qua cổng / chuyển khoản), kèm mã giao dịch.
+     * $amount: số tiền THỰC chuyển cho khách. Số trên khoản hoàn chỉ là đề xuất (vd nhân viên nhập khi nhận hàng hoàn):
+     * quản trị viên chốt lại được, trong giới hạn còn hoàn được của đơn (góp ý 30/11).
+     */
+    public function confirmRefund(Payment $refund, User $by, string $providerRef, ?int $amount = null): Payment
     {
-        $order = DB::transaction(function () use ($refund, $by, $providerRef) {
+        $order = DB::transaction(function () use ($refund, $by, $providerRef, $amount) {
             $order = Order::whereKey($refund->order_id)->lockForUpdate()->firstOrFail();
             $refund = Payment::whereKey($refund->id)->lockForUpdate()->firstOrFail();
             if ($refund->type !== PaymentType::Refund || $refund->status !== PaymentState::Pending) {
                 throw new BusinessException('Khoản hoàn tiền không ở trạng thái chờ.');
             }
+            $note = trim(($refund->note ?? '').' | Xác nhận bởi '.$by->name);
+            if ($amount !== null && $amount !== $refund->amount) {
+                $max = $this->refundableAmount($order) + $refund->amount;      // còn hoàn được, tính cả chính khoản này
+                if ($amount < 1 || $amount > $max) {
+                    throw new BusinessException('Số tiền hoàn phải từ 1đ đến '.Format::money($max).'.');
+                }
+                $note .= ' | Đề xuất '.Format::money($refund->amount).', chốt '.Format::money($amount);
+                $refund->amount = $amount;
+            }
             $refund->forceFill(['status' => PaymentState::Succeeded, 'paid_at' => now(), 'provider_txn_no' => $providerRef,
-                'note' => trim(($refund->note ?? '').' | Xác nhận bởi '.$by->name)])->save();
+                'note' => mb_substr($note, 0, 255)])->save();
             $this->recalc($order);
             Notifier::send($order->user, new RefundCompleted($order, $refund));
 

@@ -49,6 +49,7 @@
             if (picked[u.code]) return scanner.ggAccept(false, 'Chậu ' + u.display + ' đã quét rồi.');
             if (ship) {
                 if (u.status !== 'in_stock') return scanner.ggAccept(false, 'Chậu ' + u.display + ' đang "' + u.status_label + '", không giao được.');
+                if (u.held_by) return scanner.ggAccept(false, 'Chậu ' + u.display + ' đang chờ xử lý lỗi (phiếu ' + u.held_by + '): để riêng, quét chậu khác.');
                 line = lines.find(function (l) { return l.plant === u.plant_id && l.got.length < l.qty; });
                 if (!line) {
                     var full = lines.find(function (l) { return l.plant === u.plant_id; });

@@ -64,6 +64,11 @@ try {
         'flash-approve' => app(FlashSaleService::class)->approve(FlashSale::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status->value,
         // Phiếu báo lỗi: quản trị viên duyệt xuất hủy đúng lúc nhân viên quét chậu đó để giao
         'defect-approve' => app(DefectReportService::class)->approve(DefectReport::findOrFail((int) $args[0]), User::where('role', 'admin')->firstOrFail())->status,
+        // 30/11: nhân viên lập phiếu báo lỗi cho 1 chậu đúng lúc chậu đó được quét giao
+        'defect-create' => app(DefectReportService::class)->create(User::findOrFail((int) $args[0]), [$args[1] => ['type' => 'dead']], 'Lập song song')->code,
+        // 30/11: 2 quản trị viên cùng lúc duyệt / từ chối phiếu lỗi tự lập khi nhận hàng hoàn
+        'defect-approve-by' => app(DefectReportService::class)->approve(DefectReport::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status,
+        'defect-reject-by' => app(DefectReportService::class)->reject(DefectReport::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]), 'Từ chối song song')->status,
         // Mã từng chậu: 2 nhân viên quét CÙNG chậu cho 2 đơn khác nhau
         'ship-codes' => app(OrderService::class)->ship(Order::findOrFail((int) $args[0]), 'GHN', 'RACE', User::where('role', 'admin')->firstOrFail(),
             json_decode($args[1], true))->status->value,

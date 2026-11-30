@@ -139,9 +139,11 @@ class OrderController extends Controller
 
     public function confirmRefund(Request $request, Payment $payment): RedirectResponse
     {
-        $data = $request->validate(['provider_ref' => ['required', 'string', 'max:60']], [], ['provider_ref' => 'mã giao dịch hoàn tiền']);
+        $data = $request->validate(['provider_ref' => ['required', 'string', 'max:60'], 'amount' => ['nullable', 'integer', 'min:1']],
+            [], ['provider_ref' => 'mã giao dịch hoàn tiền', 'amount' => 'số tiền đã hoàn']);
 
-        return $this->run(fn () => $this->payments->confirmRefund($payment, $request->user(), $data['provider_ref']), 'Đã xác nhận hoàn tiền cho khách.');
+        return $this->run(fn () => $this->payments->confirmRefund($payment, $request->user(), $data['provider_ref'],
+            isset($data['amount']) ? (int) $data['amount'] : null), 'Đã xác nhận hoàn tiền cho khách.');
     }
 
     private function run(callable $action, string $success): RedirectResponse

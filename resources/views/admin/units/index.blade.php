@@ -24,6 +24,10 @@
                     </div>
                     <span class="badge {{ $unit->status->badge() }}">{{ $unit->status->label() }}</span>
                 </div>
+                @if($heldBy)
+                    <div class="alert alert-warning small py-2 mt-2 mb-0" data-testid="unit-held"><i class="fa fa-triangle-exclamation"></i>
+                        Đang chờ xử lý trong phiếu báo lỗi <strong>{{ $heldBy }}</strong>: không giao cho khách, để riêng tới khi phiếu được duyệt / từ chối.</div>
+                @endif
                 <dl class="row small mt-3 mb-0">
                     <dt class="col-5">Nhập từ</dt>
                     <dd class="col-7">@if($unit->receiptItem)

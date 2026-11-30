@@ -9,7 +9,9 @@ use App\Models\OrderItem;
 use App\Models\PlantUnit;
 use App\Models\StockMovement;
 use App\Support\UnitCode;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,7 @@ use LogicException;
  *
  *  - Tạo chậu: InventoryService::move (tồn đầu kỳ, nhập kho, hàng hoàn chưa có tem).
  *  - Giao hàng: shipOrder() gán đúng chậu đã quét cho từng dòng đơn (không đổi sổ kho: tồn đã trừ lúc đặt).
+ *    Chậu đang nằm trong phiếu báo lỗi CHỜ DUYỆT thì không giao được (góp ý 30/11: cây báo chết vẫn bị giao cho khách).
  *  - Hoàn hàng / xuất hủy / kiểm kê: InventoryService::move gọi returnItem() / change().
  *
  * Thứ tự khóa: plant_units luôn khóa SAU orders và plants (docs/adr/003), theo id tăng dần.
@@ -64,6 +67,33 @@ class PlantUnitService
     }
 
     /**
+     * Chậu đang nằm trong phiếu báo lỗi CHỜ DUYỆT: chưa xử lý xong thì không giao cho khách, không tính thất lạc khi kiểm kê.
+     *
+     * @param  list<int>  $unitIds
+     * @return array<int, string> plant_unit_id => mã phiếu báo lỗi
+     */
+    public static function heldByDefectReports(array $unitIds): array
+    {
+        if ($unitIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach (DB::table('defect_report_items as i')->join('defect_reports as r', 'r.id', '=', 'i.defect_report_id')
+            ->where('r.status', 'submitted')->whereIn('i.plant_unit_id', $unitIds)->get(['i.plant_unit_id', 'r.code']) as $row) {
+            $out[(int) $row->plant_unit_id] = (string) $row->code;
+        }
+
+        return $out;
+    }
+
+    /** Điều kiện cho whereNotExists: chậu (bảng plant_units) KHÔNG nằm trong phiếu báo lỗi chờ duyệt nào. */
+    public static function notHeld(): Closure
+    {
+        return fn (QueryBuilder $q) => $q->from('defect_report_items as hi')->join('defect_reports as hr', 'hr.id', '=', 'hi.defect_report_id')
+            ->whereColumn('hi.plant_unit_id', 'plant_units.id')->where('hr.status', 'submitted');
+    }
+
+    /**
      * Khóa các chậu theo mã quét / gõ (id tăng dần). Mã sai định dạng, trùng hoặc không tồn tại -> báo lỗi rõ mã nào.
      *
      * @param  list<string>  $inputs
@@ -100,7 +130,7 @@ class PlantUnitService
         if ($codes === null) {
             foreach ($items->sortBy('plant_id') as $item) {                 // chậu vừa gán đã thành "đã giao": lần lặp sau không lấy lại
                 $found = PlantUnit::where('plant_id', $item->plant_id)->where('status', PlantUnitStatus::InStock->value)
-                    ->orderBy('id')->limit($item->quantity)->lockForUpdate()->get();
+                    ->whereNotExists(self::notHeld())->orderBy('id')->limit($item->quantity)->lockForUpdate()->get();
                 if ($found->count() < $item->quantity) {
                     throw new BusinessException("Không đủ chậu \"{$item->plant_name}\" trong kho để giao.");
                 }
@@ -114,6 +144,12 @@ class PlantUnitService
         foreach ($units as $u) {
             if ($u->status !== PlantUnitStatus::InStock) {
                 throw new BusinessException('Chậu '.$u->displayCode().' đang ở trạng thái "'.$u->status->label().'", không giao được.');
+            }
+        }
+        $held = self::heldByDefectReports(array_map('intval', $units->modelKeys()));   // đọc SAU khi khóa chậu: phiếu lập song song phải chờ
+        foreach ($units as $u) {
+            if (isset($held[$u->id])) {
+                throw new BusinessException('Chậu '.$u->displayCode()." đang chờ xử lý trong phiếu báo lỗi {$held[$u->id]}: để riêng, quét chậu khác.");
             }
         }
         $pool = $units->groupBy('plant_id');
@@ -135,13 +171,24 @@ class PlantUnitService
     /**
      * Hoàn hàng: $quantity chậu đã giao cho dòng đơn quay về kho. Đơn giao trước khi có mã từng chậu thì thiếu chậu:
      * phát mã mới cho phần thiếu (cần in tem dán lại).
+     * $exact = đúng các chậu (đã khóa) quay về, vd chỉ chậu TỐT khi nhận hàng hoàn (chậu hỏng giữ chờ duyệt phiếu lỗi).
      *
+     * @param  Collection<int, PlantUnit>|null  $exact
      * @return Collection<int, PlantUnit> các chậu vừa về kho (đã khóa)
      */
-    public function returnItem(OrderItem $item, int $quantity, StockMovement $movement, ?int $by): Collection
+    public function returnItem(OrderItem $item, int $quantity, StockMovement $movement, ?int $by, ?Collection $exact = null): Collection
     {
-        $units = PlantUnit::where('order_item_id', $item->id)->where('status', PlantUnitStatus::Sold->value)
-            ->orderBy('id')->limit($quantity)->lockForUpdate()->get();
+        if ($exact !== null) {
+            foreach ($exact as $u) {
+                if ($u->status !== PlantUnitStatus::Sold || $u->order_item_id !== $item->id) {
+                    throw new LogicException("Chậu {$u->code} không phải chậu đã giao của dòng đơn #{$item->id}.");
+                }
+            }
+            $units = $exact;
+        } else {
+            $units = PlantUnit::where('order_item_id', $item->id)->where('status', PlantUnitStatus::Sold->value)
+                ->orderBy('id')->limit($quantity)->lockForUpdate()->get();
+        }
         $this->setStatus($units, PlantUnitStatus::InStock, 'returned', $movement->id, $item->id, $by, null);
         $missing = $quantity - $units->count();
         if ($missing > 0) {

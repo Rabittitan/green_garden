@@ -17,7 +17,8 @@
                 <tbody>
                     @foreach($report->items as $item)
                         <tr>
-                            <td data-label="Chậu"><a href="{{ route('admin.units.index', ['ma' => $item->unit->code]) }}"><code>{{ $item->unit->displayCode() }}</code></a></td>
+                            <td data-label="Chậu"><a href="{{ route('admin.units.index', ['ma' => $item->unit->code]) }}"><code>{{ $item->unit->displayCode() }}</code></a>
+                                @if($report->status === 'submitted' && $item->unit->status === \App\Enums\PlantUnitStatus::Sold)<div class="small text-muted" data-testid="held-return">Hàng hoàn, chưa cộng lại kho</div>@endif</td>
                             <td data-label="Cây">{{ $item->plant->name }}</td>
                             <td data-label="Loại lỗi">{{ $item->typeLabel() }}</td>
                             <td data-label="Ghi chú">{{ $item->note ?? '—' }}</td>
@@ -53,7 +54,7 @@
                     <button class="btn btn-danger w-100"><i class="fa fa-check"></i> Duyệt &amp; xuất hủy {{ $report->items->count() }} chậu</button>
                 </form>
                 <form method="POST" action="{{ route('admin.defect-reports.reject', $report) }}" class="gg-panel gg-panel-body">@csrf
-                    <label class="form-label small" for="reason">Từ chối (chậu vẫn ở trong kho)</label>
+                    <label class="form-label small" for="reason">Từ chối (chậu trong kho giữ nguyên; chậu hàng hoàn được cộng lại kho để bán tiếp)</label>
                     <input id="reason" name="reason" required maxlength="255" class="form-control mb-2" placeholder="Lý do">
                     <button class="btn btn-outline-secondary w-100">Từ chối</button>
                 </form>

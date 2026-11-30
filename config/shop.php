@@ -71,4 +71,10 @@ return [
 
     // Khách được trả hàng trong N ngày sau khi nhận. Hết hạn này đơn mới được cộng vào tổng chi tiêu xét hạng.
     'return_window_days' => 7,
+
+    // Kiểm kê: phiếu ghi thất lạc VƯỢT một trong hai mức này thì phải do quản trị viên KHÁC người tạo phiếu chốt (30/11)
+    'stock_count' => [
+        'self_complete_max_lost_pots' => 2,
+        'self_complete_max_lost_value' => 500000,
+    ],
 ];

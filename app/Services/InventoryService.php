@@ -48,11 +48,11 @@ class InventoryService
      *
      * Đi kèm từng chậu (plant_units), để chậu "trong kho" luôn = tồn + số đã đặt chưa giao:
      *  - Tồn đầu kỳ / nhập kho (+n): phát n chậu mới, mỗi chậu một mã.
-     *  - Hoàn hàng (+n): n chậu đã giao của dòng đơn quay về kho.
+     *  - Hoàn hàng (+n): n chậu đã giao của dòng đơn quay về kho ($units = đúng các chậu đó nếu cần chọn; thiếu thì phát mã mới).
      *  - Xuất hủy (−n): $units = đúng n chậu trong kho bị hủy.  Kiểm kê: −n = n chậu thất lạc, +n = n chậu thất lạc tìm thấy lại.
      *  - Bán / hủy đơn trước khi giao: không đụng chậu (chậu vẫn trên kệ; chỉ quét lúc giao).
      *
-     * @param  Collection<int, PlantUnit>|null  $units  chậu ĐÃ KHÓA (xuất hủy / kiểm kê)
+     * @param  Collection<int, PlantUnit>|null  $units  chậu ĐÃ KHÓA (xuất hủy / kiểm kê: bắt buộc đúng n chậu; hoàn hàng: tùy chọn, tối đa n chậu)
      */
     public function move(
         Plant $plant,
@@ -99,8 +99,11 @@ class InventoryService
         }
 
         $needsUnits = in_array($type, [StockMovementType::Damage, StockMovementType::Adjustment], true);
-        if ($needsUnits !== ($units !== null) || ($units !== null && $units->count() !== abs($quantity))) {
-            throw new LogicException("Bút toán {$type->value} ".($needsUnits ? 'phải kèm đúng '.abs($quantity).' chậu' : 'không kèm chậu').'.');
+        $mayPickUnits = $type === StockMovementType::SaleReturn;                       // hoàn hàng: chỉ định đúng chậu nào về kho
+        $badUnits = $needsUnits ? ($units === null || $units->count() !== abs($quantity))
+            : ($units !== null && (! $mayPickUnits || $units->count() > $quantity));
+        if ($badUnits) {
+            throw new LogicException("Bút toán {$type->value} ".($needsUnits ? 'phải kèm đúng '.abs($quantity).' chậu' : 'kèm chậu không hợp lệ').'.');
         }
 
         $plant->stock = $newStock;
@@ -126,7 +129,7 @@ class InventoryService
                 PlantUnitService::insert($plant->id, $quantity, $movement->id, $receiptItem?->id, $by, $note ?? $type->value);
                 break;
             case StockMovementType::SaleReturn:
-                $this->units->returnItem($orderItem ?? throw new LogicException('Thiếu dòng đơn.'), $quantity, $movement, $by);
+                $this->units->returnItem($orderItem ?? throw new LogicException('Thiếu dòng đơn.'), $quantity, $movement, $by, $units);
                 break;
             case StockMovementType::Damage:
                 $this->units->change($units ?? new Collection, PlantUnitStatus::InStock, PlantUnitStatus::Damaged, 'damaged', $movement, $by, $note);

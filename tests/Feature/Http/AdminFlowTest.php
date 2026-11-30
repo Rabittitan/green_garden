@@ -191,7 +191,7 @@ class AdminFlowTest extends TestCase
         $this->place(method: PaymentMethod::Vnpay);
         $this->travel(20)->minutes();
         $this->artisan('orders:expire-unpaid')->expectsOutputToContain('Đã hủy 1')->assertSuccessful();
-        $this->artisan('membership:record-spend')->assertSuccessful();
+        $this->artisan('orders:after-return-window')->assertSuccessful();
         $this->artisan('shop:reconcile')->assertSuccessful();
         $this->assertSame(OrderStatus::Cancelled, Order::sole()->status);
     }

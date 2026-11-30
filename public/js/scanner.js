@@ -6,7 +6,7 @@
  * - Máy quét USB / Bluetooth: hoạt động như bàn phím, gõ mã vào ô rồi nhấn Enter -> nhận mã.
  * - Camera điện thoại: bấm "Quét bằng camera". Dùng BarcodeDetector nếu trình duyệt có, nếu không thì tải jsQR (tự host).
  * Mỗi mã đọc được: hỏi server (GET check-url?code=) rồi phát sự kiện "gg:scan" trên phần tử [data-scanner]
- * với detail = { ok, unit: {code, display, plant_id, plant_name, status, status_label} | message }.
+ * với detail = { ok, unit: {code, display, plant_id, plant_name, status, status_label, held_by} | message }.
  * Trang nào dùng thì tự nghe "gg:scan" và quyết định nhận / từ chối chậu.
  */
 (function () {

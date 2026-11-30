@@ -30,6 +30,10 @@
         <div class="gg-mini-stat"><small>Chưa thấy (sẽ ghi thất lạc)</small><strong class="text-danger"><span data-total-missing>{{ $sum('missing') }}</span> chậu · @money($missingValue)</strong></div>
         <div class="gg-mini-stat"><small>Tìm thấy lại</small><strong class="text-success" data-total-found>{{ $sum('found') }}</strong></div>
     </div>
+    @if($secondAdmin)
+        <div class="alert alert-info" data-testid="count-second-admin"><i class="fa fa-user-shield"></i> Nếu chốt như hiện tại, phiếu {{ $secondAdmin }}
+            @if($count->created_by === auth()->id())<br><strong>Bạn là người tạo phiếu</strong>: nhờ quản trị viên khác bấm "Chốt phiếu".@endif</div>
+    @endif
     @if($shortfalls !== [])
         <div class="alert alert-warning" data-testid="count-shortfalls"><strong><i class="fa fa-triangle-exclamation"></i> Chưa chốt được nếu vẫn thiếu như hiện tại</strong>
             <ul class="mb-0 mt-1 small">@foreach($shortfalls as $line)<li>{{ $line }}</li>@endforeach</ul></div>

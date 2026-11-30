@@ -9,6 +9,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\PurchaseRequestStatus;
 use App\Models\Coupon;
 use App\Models\CouponGiftRule;
+use App\Models\DefectReport;
 use App\Models\FlashSale;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -154,6 +155,7 @@ class ConcurrencyTest extends TestCase
         $pr = $purchases->createRequest($staff, [1 => ['quantity' => 20, 'estimated_unit_cost' => 100000]]);
         $purchases->transition($pr, PurchaseRequestStatus::Submitted, $staff);
         $purchases->approve($pr, $this->admin());
+        $purchases->markOrdered($pr->refresh(), Supplier::firstOrFail(), $staff);
         $receipt = $purchases->createReceipt($staff, Supplier::firstOrFail(), $pr->refresh(), [1 => ['quantity_received' => 20, 'unit_cost' => 120000]]);
         $users = User::factory()->count(4)->create();
 
@@ -333,6 +335,43 @@ class ConcurrencyTest extends TestCase
         $this->assertSame($shipped ? 'sold' : 'damaged', $unit->status->value);
         $this->assertSame($shipped ? 'submitted' : 'approved', $report->refresh()->status);
         $this->assertSame($shipped ? 29 : 28, $this->stock(1));
+        $this->assertLedgerConsistent();
+    }
+
+    /** 30/11: lập phiếu báo lỗi cho 1 chậu đúng lúc chậu đó được quét giao: chậu hoặc đi giao, hoặc bị giữ lại chờ duyệt, không bao giờ cả hai. */
+    public function test_defect_report_racing_packing_of_the_same_pot(): void
+    {
+        $o = $this->place(cart: [1 => 1]);
+        app(OrderService::class)->confirm($o, $this->admin());
+        $code = PlantUnit::where('plant_id', 1)->where('status', 'in_stock')->orderBy('id')->value('code');
+        $staff = User::factory()->staff()->create();
+        $results = $this->race([['defect-create', (string) $staff->id, $code], ['ship-codes', (string) $o->id, json_encode([$code])]]);
+
+        $this->assertSame(1, collect($results)->where('ok', true)->count(), json_encode($results));
+        $unit = PlantUnit::where('code', $code)->sole();
+        $shipped = $o->refresh()->status === OrderStatus::Shipping;
+        $this->assertSame($shipped ? 'sold' : 'in_stock', $unit->status->value);
+        $this->assertSame($shipped ? 0 : 1, DefectReport::where('status', 'submitted')->count());
+        $this->assertLedgerConsistent();
+    }
+
+    /** 30/11: phiếu lỗi tự lập khi nhận hàng hoàn, 2 quản trị viên cùng lúc duyệt và từ chối: chỉ 1 người thắng, chậu đi đúng 1 đường. */
+    public function test_approve_and_reject_racing_on_a_return_defect_report(): void
+    {
+        $orders = app(OrderService::class);
+        $o = $orders->confirm($this->place(cart: [1 => 1]), $this->admin());
+        $orders->ship($o, 'GHN', 'R', $this->admin());
+        $orders->markReturning($o, ActorType::Staff, $this->admin(), 'Hoàn');
+        $orders->receiveReturn($o->refresh(), [$o->items()->sole()->id => ['good' => 0, 'damaged' => 1]], $this->admin());
+        $report = DefectReport::where('status', 'submitted')->sole();
+        [$a, $b] = [User::factory()->admin()->create(), User::factory()->admin()->create()];
+        $results = $this->race([['defect-approve-by', (string) $report->id, (string) $a->id], ['defect-reject-by', (string) $report->id, (string) $b->id]]);
+
+        $this->assertSame(1, collect($results)->where('ok', true)->count(), json_encode($results));
+        $approved = $report->refresh()->status === 'approved';
+        $unit = PlantUnit::where('order_item_id', $o->items()->sole()->id)->sole();
+        $this->assertSame($approved ? 'damaged' : 'in_stock', $unit->status->value);
+        $this->assertSame($approved ? 29 : 30, $this->stock(1));
         $this->assertLedgerConsistent();
     }
 

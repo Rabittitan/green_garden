@@ -24,9 +24,10 @@ use Illuminate\Support\Facades\DB;
 class CouponGiftService
 {
     /**
-     * Chạy định kỳ (lệnh coupons:issue-gifts): tặng mã cho đơn đủ điều kiện mà chưa được tặng.
+     * Chạy định kỳ (lệnh orders:after-return-window, ngay sau khi ghi chi tiêu): tặng mã cho đơn đủ điều kiện mà chưa được tặng.
      * Đơn phải HOÀN THÀNH và đã qua hạn đổi trả (khách trả hàng thì không được quà), hoàn thành sau khi luật được tạo
-     * (bật luật mới không tặng ngược cho đơn cũ). UNIQUE(gift_rule_id, source_order_id): chạy trùng / song song không tặng 2 lần.
+     * (bật luật mới không tặng ngược cho đơn cũ), và GIÁ TRỊ ĐƠN (Order::NET_GOODS_PAID_SQL: tiền hàng thực trả sau hoàn,
+     * không tính ship — cùng con số xét hạng) đạt mức của luật. UNIQUE(gift_rule_id, source_order_id): chạy trùng không tặng 2 lần.
      */
     /**
      * Thêm (rule = null) hoặc sửa luật tặng mã. Mã đã tặng trước đó giữ nguyên; luật mới chỉ áp cho đơn hoàn thành từ lúc tạo.
@@ -50,7 +51,7 @@ class CouponGiftService
         foreach (CouponGiftRule::where('is_active', true)->orderBy('id')->get() as $rule) {
             $orders = Order::with('user')->status(OrderStatus::Completed)
                 ->where('completed_at', '<=', $dueBefore)->where('completed_at', '>=', $rule->created_at)
-                ->where('total', '>=', $rule->min_order_total)
+                ->whereRaw(Order::NET_GOODS_PAID_SQL.' >= ?', [$rule->min_order_total])
                 ->whereNotExists(fn ($q) => $q->from('coupons')->whereColumn('coupons.source_order_id', 'orders.id')->where('coupons.gift_rule_id', $rule->id))
                 ->orderBy('id')->limit($limit)->get();
             foreach ($orders as $order) {

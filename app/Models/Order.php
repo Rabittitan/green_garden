@@ -59,6 +59,20 @@ use Illuminate\Support\Carbon;
  */
 class Order extends Model
 {
+    /**
+     * GIÁ TRỊ ĐƠN dùng chung sau hạn đổi trả (góp ý 30/11): tiền hàng khách THỰC TRẢ = đã thu − đã hoàn − phí ship thực thu.
+     * Cùng một con số cho chi tiêu xét hạng (MembershipService) và luật tặng mã (CouponGiftService).
+     * CAST sang SIGNED: trên cột UNSIGNED, phép trừ ra số âm sẽ làm MySQL báo lỗi tràn số.
+     */
+    public const NET_GOODS_PAID_SQL = 'GREATEST(0, CAST(paid_amount AS SIGNED) - CAST(refunded_amount AS SIGNED)'
+        .' - (CAST(shipping_fee AS SIGNED) - CAST(shipping_discount AS SIGNED)))';
+
+    /** Giá trị đơn như NET_GOODS_PAID_SQL, tính trên model đã nạp. */
+    public function netGoodsPaid(): int
+    {
+        return max(0, $this->paid_amount - $this->refunded_amount - ($this->shipping_fee - $this->shipping_discount));
+    }
+
     protected $guarded = ['id'];
 
     protected function casts(): array

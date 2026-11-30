@@ -40,18 +40,22 @@ class PurchasingTest extends TestCase
     }
 
     /** @param array<int,int> $items plant_id => số lượng */
-    private function approvedRequest(array $items = [1 => 20, 3 => 10], array $approve = []): PurchaseRequest
+    /** @param array<int,int> $items plant_id => số lượng; $order = true: đã "Đặt hàng nhà cung cấp" (bắt buộc trước khi nhập, 30/11) */
+    private function approvedRequest(array $items = [1 => 20, 3 => 10], array $approve = [], bool $order = true): PurchaseRequest
     {
         $pr = $this->purchases->createRequest($this->staff, array_map(fn ($q) => ['quantity' => $q, 'estimated_unit_cost' => 100000], $items));
         $this->purchases->transition($pr, PR::Submitted, $this->staff);
         $this->purchases->approve($pr, $this->admin(), $approve);
+        if ($order) {
+            $this->purchases->markOrdered($pr->refresh(), $this->supplier(), $this->staff);
+        }
 
         return $pr->refresh();
     }
 
     public function test_full_flow_with_partial_receipts_and_weighted_average_cost(): void
     {
-        $pr = $this->approvedRequest([1 => 20, 3 => 10]);
+        $pr = $this->approvedRequest([1 => 20, 3 => 10], [], false);
         $this->assertSame(PR::Approved, $pr->status);
         $this->assertMatchesRegularExpression('/^YCN-\d{4}-0001$/', $pr->code);
         $this->purchases->markOrdered($pr, $this->supplier(), $this->staff);
@@ -127,6 +131,7 @@ class PurchasingTest extends TestCase
             $this->assertStringContainsString('Từ chối', $e->getMessage());
         }
         $this->purchases->approve($pr2, $this->admin(), [$ids[0] => 2, $ids[1] => 0]);
+        $this->purchases->markOrdered($pr2->refresh(), $this->supplier(), $this->staff);
         $this->expectExceptionMessage('không có trong yêu cầu');              // dòng bị duyệt 0 vẫn trong PR nhưng remaining = 0
         $this->purchases->createReceipt($this->staff, $this->supplier(), $pr2->refresh(), [5 => ['quantity_received' => 1, 'unit_cost' => 1]]);
     }

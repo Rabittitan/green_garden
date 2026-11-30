@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\GoodsReceipt;
 use App\Models\Plant;
 use App\Models\PlantUnit;
+use App\Services\PlantUnitService;
 use App\Support\UnitCode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +30,7 @@ class PlantUnitController extends Controller
 
         return view('admin.units.index', [
             'query' => (string) $request->query('ma', ''), 'unit' => $unit,
+            'heldBy' => $unit ? (PlantUnitService::heldByDefectReports([$unit->id])[$unit->id] ?? null) : null,
             'plant' => $plant, 'status' => $status, 'units' => $units, 'counts' => $counts,
         ]);
     }
@@ -74,6 +76,7 @@ class PlantUnitController extends Controller
             'code' => $unit->code, 'display' => $unit->displayCode(),
             'plant_id' => $unit->plant_id, 'plant_name' => $unit->plant->name,
             'status' => $unit->status->value, 'status_label' => $unit->status->label(),
+            'held_by' => PlantUnitService::heldByDefectReports([$unit->id])[$unit->id] ?? null,    // phiếu báo lỗi chờ duyệt (nếu có)
         ]);
     }
 }

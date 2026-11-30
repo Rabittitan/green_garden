@@ -74,7 +74,7 @@ class CouponGiftRuleController extends Controller
             $rules['min_order_total'] = ['required', 'integer', 'min:0'];
         }
         $v = validator($request->all(), $rules, [], ['name' => 'tên', 'type' => 'loại', 'value' => 'giá trị', 'valid_days' => 'số ngày hạn dùng',
-            'min_order_total' => 'tổng đơn tối thiểu', 'min_order_amount' => 'đơn tối thiểu khi dùng mã', 'max_discount_amount' => 'giảm tối đa']);
+            'min_order_total' => 'tiền hàng thực trả tối thiểu', 'min_order_amount' => 'đơn tối thiểu khi dùng mã', 'max_discount_amount' => 'giảm tối đa']);
         $v->after(function (Validator $v) use ($request) {
             $value = (int) $request->input('value');
             match ($request->input('type')) {
