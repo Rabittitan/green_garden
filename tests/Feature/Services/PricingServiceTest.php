@@ -125,8 +125,8 @@ class PricingServiceTest extends TestCase
     {
         $q = $this->pricing->quoteCart($this->user, [1 => 2], 'CHAOBAN');
         $this->assertSame(50000, $q->couponDiscount());
-        $this->assertSame(30000, $q->shippingFee);                   // 450k < 500k
-        $this->assertSame(480000, $q->total());
+        $this->assertSame(30000 + 5000, $q->shippingFee);            // 450k < 500k; 2 cây: phí gốc + 1 cây thêm (phí ship theo cây, 30/11)
+        $this->assertSame(485000, $q->total());
 
         try {
             $this->pricing->quoteCart($this->user, [1 => 1], 'CHAOBAN');

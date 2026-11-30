@@ -15,11 +15,13 @@ return [
     'trusted_proxies' => env('TRUSTED_PROXIES'),
 
     'shipping' => [
-        'base_fee' => (int) env('SHOP_SHIPPING_FEE', 30000),
+        // Phí ship mặc định điền sẵn cho cây mới (sửa ở form từng cây): phí gốc + cộng thêm mỗi cây còn lại trong đơn
+        'default_base_fee' => 30000,
+        'default_extra_fee' => 5000,
+        // Phí sau khi nhân hệ số % của vùng được làm tròn LÊN tới bội số này (đồng)
+        'round_to' => 1000,
         // Miễn phí ship khi (tiền hàng sau giảm) >= ngưỡng. Hạng thành viên có thể có ngưỡng riêng thấp hơn.
         'free_min_order' => (int) env('SHOP_FREE_SHIPPING_MIN', 500000),
-        // Khối lượng đóng gói mặc định của 1 cây khi chưa nhập (gram) — dùng cho phí ship theo vùng + cân nặng
-        'default_weight_grams' => 1000,
     ],
 
     'payment' => [

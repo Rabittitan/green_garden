@@ -51,11 +51,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $tracking_code
  * @property Carbon $placed_at
  * @property Carbon|null $paid_at
- * @property Carbon|null $confirmed_at
- * @property Carbon|null $shipped_at
  * @property Carbon|null $completed_at
- * @property Carbon|null $returned_at
- * @property Carbon|null $cancelled_at
  * @property string|null $cancel_reason
  * @property Carbon|null $spend_recorded_at
  * @property Carbon|null $created_at
@@ -83,11 +79,7 @@ class Order extends Model
             'payment_expires_at' => 'datetime',
             'placed_at' => 'datetime',
             'paid_at' => 'datetime',
-            'confirmed_at' => 'datetime',
-            'shipped_at' => 'datetime',
             'completed_at' => 'datetime',
-            'returned_at' => 'datetime',
-            'cancelled_at' => 'datetime',
             'spend_recorded_at' => 'datetime',
         ];
     }

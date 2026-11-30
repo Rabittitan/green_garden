@@ -47,7 +47,7 @@ class OwnerFeedbackBatch1Test extends TestCase
     {
         $this->actingAs($this->admin())->get(route('admin.plants.create'))->assertOk()
             ->assertSee('name="reorder_point" min="0" required placeholder="VD: 10" value=""', false);
-        $this->post(route('admin.plants.store'), ['category_id' => 1, 'name' => 'Cây X', 'price' => 1000, 'light' => 'ua_bong', 'element' => 'kim',
+        $this->post(route('admin.plants.store'), ['category_id' => 1, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000, 'name' => 'Cây X', 'price' => 1000, 'light' => 'ua_bong', 'element' => 'kim',
             'opening_stock' => 1, 'cost_price' => 500])->assertSessionHasErrors('reorder_point');
         $this->get(route('admin.plants.edit', 1))->assertSee('value="'.Plant::find(1)->reorder_point.'"', false)
             ->assertSee('Giá vốn bình quân')->assertSee('Lãi gộp mỗi cây');

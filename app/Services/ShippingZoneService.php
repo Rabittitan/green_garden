@@ -6,11 +6,11 @@ use App\Models\ShippingZone;
 use App\Support\VnDivisions;
 use Illuminate\Support\Facades\DB;
 
-/** Quản trị viên cấu hình vùng phí ship: giá + danh sách tỉnh. 1 tỉnh thuộc tối đa 1 vùng (gán sang vùng mới thì rời vùng cũ). */
+/** Quản trị viên cấu hình vùng phí ship: hệ số % + danh sách tỉnh. 1 tỉnh thuộc tối đa 1 vùng (gán sang vùng mới thì rời vùng cũ). */
 class ShippingZoneService
 {
     /**
-     * @param  array{name: string, base_fee: int, base_weight_grams: int, extra_fee_per_kg: int, is_default: bool, sort_order: int}  $data
+     * @param  array{name: string, fee_percent: int, is_default: bool, sort_order: int}  $data
      * @param  list<string>  $provinces
      */
     public function save(?ShippingZone $zone, array $data, array $provinces): ShippingZone

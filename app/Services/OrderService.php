@@ -179,8 +179,7 @@ class OrderService
 
     public function confirm(Order $order, User $by): Order
     {
-        return $this->locked($order, fn (Order $o) => $this->state->transition($o, OrderStatus::Confirmed, ActorType::Staff, $by->id, null,
-            ['confirmed_at' => now()]));
+        return $this->locked($order, fn (Order $o) => $this->state->transition($o, OrderStatus::Confirmed, ActorType::Staff, $by->id));
     }
 
     /**
@@ -197,7 +196,7 @@ class OrderService
 
         return $this->locked($order, function (Order $o) use ($carrier, $trackingCode, $by, $unitCodes) {
             $this->state->transition($o, OrderStatus::Shipping, ActorType::Staff, $by->id, null,
-                ['shipping_carrier' => trim($carrier), 'tracking_code' => trim($trackingCode), 'shipped_at' => now()]);
+                ['shipping_carrier' => trim($carrier), 'tracking_code' => trim($trackingCode)]);
             $this->units->shipOrder($o, $unitCodes, $by->id);
             Notifier::send($o->user, new OrderShipped($o));
 
@@ -267,7 +266,7 @@ class OrderService
         }
 
         $this->state->transition($o, OrderStatus::Cancelled, $actor, $by, $reason,
-            ['cancelled_at' => now(), 'cancel_reason' => mb_substr($reason, 0, 255)] + $this->payments->paymentAttributes($o, OrderStatus::Cancelled));
+            ['cancel_reason' => mb_substr($reason, 0, 255)] + $this->payments->paymentAttributes($o, OrderStatus::Cancelled));
         Notifier::send($o->user, new OrderCancelled($o));
 
         return $o;
@@ -405,7 +404,7 @@ class OrderService
             }
 
             return $this->state->transition($o, OrderStatus::Returned, ActorType::Staff, $by->id, $note,
-                ['returned_at' => now()] + $this->payments->paymentAttributes($o, OrderStatus::Returned));
+                $this->payments->paymentAttributes($o, OrderStatus::Returned));
         });
     }
 

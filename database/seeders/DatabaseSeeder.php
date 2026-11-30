@@ -33,7 +33,7 @@ class DatabaseSeeder extends Seeder
         foreach ($accounts as [$name, $email, $role, $phone]) {
             $userId = DB::table('users')->insertGetId([
                 'name' => $name, 'email' => $email, 'password' => Hash::make('123456'), 'role' => $role,
-                'phone' => $phone, 'membership_tier_id' => $baseTier, 'tier_achieved_at' => $now,
+                'phone' => $phone, 'membership_tier_id' => $baseTier,
                 'email_verified_at' => $now, 'created_at' => $now, 'updated_at' => $now,
             ]);
             DB::table('membership_tier_histories')->insert([

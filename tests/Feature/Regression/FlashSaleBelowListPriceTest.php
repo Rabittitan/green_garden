@@ -35,7 +35,7 @@ class FlashSaleBelowListPriceTest extends TestCase
     private function lowerListPrice(int $price): void
     {
         $p = Plant::find(1);
-        $this->actingAs($this->admin())->put(route('admin.plants.update', $p), ['category_id' => $p->category_id, 'name' => $p->name, 'price' => $price,
+        $this->actingAs($this->admin())->put(route('admin.plants.update', $p), ['category_id' => $p->category_id, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000, 'name' => $p->name, 'price' => $price,
             'reorder_point' => $p->reorder_point, 'light' => $p->light, 'element' => $p->element, 'is_active' => 1])
             ->assertSessionHas('warning', fn ($w) => str_contains($w, 'không cao hơn giá flash sale') && str_contains($w, '"Sale cuối tuần" '.Format::money(200000)));
         auth()->logout();
@@ -84,7 +84,7 @@ class FlashSaleBelowListPriceTest extends TestCase
         $this->assertNull(app(PricingService::class)->quoteCart($this->customer(), [1 => 1])->lines[0]->flashItem);
 
         $p = Plant::find(1);
-        $this->actingAs($this->admin())->put(route('admin.plants.update', $p), ['category_id' => $p->category_id, 'name' => $p->name, 'price' => 300000,
+        $this->actingAs($this->admin())->put(route('admin.plants.update', $p), ['category_id' => $p->category_id, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000, 'name' => $p->name, 'price' => 300000,
             'reorder_point' => $p->reorder_point, 'light' => $p->light, 'element' => $p->element, 'is_active' => 1])->assertSessionMissing('warning');
         $line = app(PricingService::class)->quoteCart($this->customer(), [1 => 1])->lines[0];
         $this->assertSame(200000, $line->unitPrice);

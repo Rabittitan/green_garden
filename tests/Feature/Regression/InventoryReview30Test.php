@@ -161,7 +161,7 @@ class InventoryReview30Test extends TestCase
 
     public function test_opening_stock_is_admin_only_and_needs_a_cost(): void
     {
-        $base = ['category_id' => 1, 'price' => 99000, 'reorder_point' => 3, 'light' => 'ua_bong', 'element' => 'moc', 'is_active' => 1];
+        $base = ['category_id' => 1, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000, 'price' => 99000, 'reorder_point' => 3, 'light' => 'ua_bong', 'element' => 'moc', 'is_active' => 1];
         $staff = User::factory()->staff()->create();
 
         $this->actingAs($staff)->get(route('admin.plants.create'))->assertOk()->assertSee('data-testid="opening-admin-only"', false);

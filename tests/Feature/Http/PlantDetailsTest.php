@@ -17,7 +17,7 @@ class PlantDetailsTest extends TestCase
     /** @return array<string, mixed> */
     private function base(array $extra = []): array
     {
-        return ['category_id' => 1, 'name' => 'Cây Thử', 'price' => 99000, 'reorder_point' => 3,
+        return ['category_id' => 1, 'name' => 'Cây Thử', 'price' => 99000, 'reorder_point' => 3, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000,
             'light' => 'ua_bong', 'element' => 'kim', 'is_active' => 1] + $extra;
     }
 

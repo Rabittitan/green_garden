@@ -7,7 +7,7 @@ use App\Services\ShippingZoneService;
 use Illuminate\Database\Seeder;
 
 /**
- * Vùng phí ship MẪU để thử (KHÔNG chạy trong DatabaseSeeder, để dữ liệu mẫu / test giữ phí đồng giá):
+ * Vùng phí ship MẪU để thử (KHÔNG chạy trong DatabaseSeeder: dữ liệu mẫu / test không có vùng nào, mọi tỉnh hệ số 100%):
  *   php artisan db:seed --class=ShippingZoneSeeder
  * Shop thật tự cấu hình ở Admin → Phí vận chuyển.
  */
@@ -21,10 +21,10 @@ class ShippingZoneSeeder extends Seeder
         if (ShippingZone::exists()) {
             return;
         }
-        $zones->save(null, ['name' => 'Nội thành TP.HCM', 'base_fee' => 20000, 'base_weight_grams' => 2000, 'extra_fee_per_kg' => 3000, 'is_default' => false, 'sort_order' => 1],
+        $zones->save(null, ['name' => 'Nội thành TP.HCM', 'fee_percent' => 100, 'is_default' => false, 'sort_order' => 1],
             ['Thành phố Hồ Chí Minh']);
-        $zones->save(null, ['name' => 'Miền Nam lân cận', 'base_fee' => 30000, 'base_weight_grams' => 2000, 'extra_fee_per_kg' => 5000, 'is_default' => false, 'sort_order' => 2],
+        $zones->save(null, ['name' => 'Miền Nam lân cận', 'fee_percent' => 130, 'is_default' => false, 'sort_order' => 2],
             ['Đồng Nai', 'Tây Ninh', 'Đồng Tháp', 'Vĩnh Long', 'An Giang', 'Thành phố Cần Thơ', 'Cà Mau', 'Lâm Đồng']);
-        $zones->save(null, ['name' => 'Các tỉnh còn lại', 'base_fee' => 45000, 'base_weight_grams' => 2000, 'extra_fee_per_kg' => 8000, 'is_default' => true, 'sort_order' => 3], []);
+        $zones->save(null, ['name' => 'Các tỉnh còn lại', 'fee_percent' => 160, 'is_default' => true, 'sort_order' => 3], []);
     }
 }

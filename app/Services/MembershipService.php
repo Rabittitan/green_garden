@@ -176,7 +176,7 @@ class MembershipService
     private function changeTier(User $user, MembershipTier $to, TierChangeReason $reason, ?int $orderId, ?int $by, ?string $note): void
     {
         $from = $user->membership_tier_id;
-        $user->forceFill(['membership_tier_id' => $to->id, 'tier_achieved_at' => now()])->save();
+        $user->forceFill(['membership_tier_id' => $to->id])->save();
         $user->unsetRelation('tier');
 
         if ($to->rank > MembershipTier::findOrFail($from)->rank) {

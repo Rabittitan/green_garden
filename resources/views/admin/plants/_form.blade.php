@@ -47,6 +47,24 @@
     </div>
 </div>
 
+<div class="row" data-testid="plant-shipping-fees">
+    <div class="col-md-3 mb-3">
+        <label class="form-label" for="ship_base_fee">Phí ship gốc (đ) *</label>
+        <input type="number" id="ship_base_fee" name="ship_base_fee" min="1" required value="{{ old('ship_base_fee', $plant->ship_base_fee ?? config('shop.shipping.default_base_fee')) }}" class="form-control @error('ship_base_fee') is-invalid @enderror">
+        @error('ship_base_fee') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        <div class="form-text">Phí giao 1 cây này (vùng hệ số 100%).</div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <label class="form-label" for="ship_extra_fee">Phí ship mỗi cây thêm (đ) *</label>
+        <input type="number" id="ship_extra_fee" name="ship_extra_fee" min="0" required value="{{ old('ship_extra_fee', $plant->ship_extra_fee ?? config('shop.shipping.default_extra_fee')) }}" class="form-control @error('ship_extra_fee') is-invalid @enderror">
+        @error('ship_extra_fee') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        <div class="form-text">Cộng thêm cho mỗi cây khác trong cùng đơn; không lớn hơn phí gốc.</div>
+    </div>
+    <div class="col-md-6 mb-3 small text-muted d-flex align-items-end">
+        <span><i class="fa fa-truck-fast"></i> Đơn nhiều cây: tính 1 lần phí gốc cao nhất, mỗi cây còn lại cộng phí "mỗi cây thêm", rồi nhân hệ số % của vùng nhận hàng (Admin → Phí vận chuyển).</span>
+    </div>
+</div>
+
 <div class="row">
     <div class="col-md-3 mb-3">
         <label class="form-label" for="reorder_point">Ngưỡng nhập thêm *</label>
@@ -139,12 +157,6 @@
             <label class="form-label" for="pot_size">Chậu</label>
             <input id="pot_size" name="pot_size" maxlength="80" value="{{ old('pot_size', $plant->pot_size ?? '') }}" class="form-control @error('pot_size') is-invalid @enderror" placeholder="Chậu sứ Ø15 cm">
             @error('pot_size') <div class="invalid-feedback">{{ $message }}</div> @enderror
-        </div>
-        <div class="col-md-3 mb-3">
-            <label class="form-label" for="weight_grams">Khối lượng đóng gói (gram)</label>
-            <input type="number" id="weight_grams" name="weight_grams" min="1" max="200000" value="{{ old('weight_grams', $plant->weight_grams ?? '') }}" class="form-control @error('weight_grams') is-invalid @enderror" placeholder="Để trống = {{ config('shop.shipping.default_weight_grams') }} g">
-            @error('weight_grams') <div class="invalid-feedback">{{ $message }}</div> @enderror
-            <div class="form-text">Gồm chậu + đất + thùng; dùng để tính phí ship theo cân nặng.</div>
         </div>
         <div class="col-md-3 mb-3">
             <label class="form-label" for="growth_rate">Tốc độ lớn</label>

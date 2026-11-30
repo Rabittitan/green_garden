@@ -11,7 +11,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
-/** Phí vận chuyển theo vùng + cân nặng (chỉ quản trị viên: giá hay biến động). */
+/** Vùng phí vận chuyển: nhóm tỉnh + hệ số % (chỉ quản trị viên: giá hay biến động). Phí gốc nằm ở từng cây. */
 class ShippingZoneController extends Controller
 {
     public function __construct(private ShippingZoneService $zones) {}
@@ -29,7 +29,7 @@ class ShippingZoneController extends Controller
 
     public function create(): View
     {
-        return view('admin.shipping-zones.form', $this->formData(new ShippingZone(['base_weight_grams' => 2000, 'extra_fee_per_kg' => 5000])));
+        return view('admin.shipping-zones.form', $this->formData(new ShippingZone(['fee_percent' => 100])));
     }
 
     public function store(Request $request): RedirectResponse
@@ -68,19 +68,16 @@ class ShippingZoneController extends Controller
             'mine' => $zone->exists ? $zone->provinces->pluck('province')->all() : []];
     }
 
-    /** @return array{name: string, base_fee: int, base_weight_grams: int, extra_fee_per_kg: int, is_default: bool, sort_order: int} */
+    /** @return array{name: string, fee_percent: int, is_default: bool, sort_order: int} */
     private function validated(Request $request): array
     {
         $d = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'base_fee' => ['required', 'integer', 'min:0', 'max:10000000'],
-            'base_weight_kg' => ['required', 'numeric', 'min:0', 'max:200'],
-            'extra_fee_per_kg' => ['required', 'integer', 'min:0', 'max:10000000'],
+            'fee_percent' => ['required', 'integer', 'min:1', 'max:1000'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:999'],
             'provinces' => ['nullable', 'array'], 'provinces.*' => ['string', 'max:100'],
-        ], [], ['name' => 'tên vùng', 'base_fee' => 'phí cơ bản', 'base_weight_kg' => 'khối lượng tính trong phí cơ bản', 'extra_fee_per_kg' => 'phí mỗi kg thêm']);
+        ], [], ['name' => 'tên vùng', 'fee_percent' => 'hệ số phí']);
 
-        return ['name' => $d['name'], 'base_fee' => (int) $d['base_fee'], 'base_weight_grams' => (int) round($d['base_weight_kg'] * 1000),
-            'extra_fee_per_kg' => (int) $d['extra_fee_per_kg'], 'is_default' => $request->boolean('is_default'), 'sort_order' => (int) ($d['sort_order'] ?? 0)];
+        return ['name' => $d['name'], 'fee_percent' => (int) $d['fee_percent'], 'is_default' => $request->boolean('is_default'), 'sort_order' => (int) ($d['sort_order'] ?? 0)];
     }
 }

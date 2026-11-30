@@ -13,12 +13,10 @@
                     <input id="name" name="name" maxlength="100" required value="{{ old('name', $zone->name) }}" class="form-control @error('name') is-invalid @enderror" placeholder="VD: Nội thành TP.HCM">
                     @error('name') <div class="invalid-feedback">{{ $message }}</div> @enderror</div>
                 <div class="row g-2">
-                    <div class="col-6"><label class="form-label fw-semibold small" for="base_fee">Phí cơ bản (đ) *</label>
-                        <input type="number" id="base_fee" name="base_fee" min="0" required value="{{ old('base_fee', $zone->base_fee) }}" class="form-control @error('base_fee') is-invalid @enderror"></div>
-                    <div class="col-6"><label class="form-label fw-semibold small" for="base_weight_kg">Gồm bao nhiêu kg đầu *</label>
-                        <input type="number" step="0.1" id="base_weight_kg" name="base_weight_kg" min="0" required value="{{ old('base_weight_kg', $zone->base_weight_grams / 1000) }}" class="form-control @error('base_weight_kg') is-invalid @enderror"></div>
-                    <div class="col-6"><label class="form-label fw-semibold small" for="extra_fee_per_kg">Phí mỗi kg thêm (đ) *</label>
-                        <input type="number" id="extra_fee_per_kg" name="extra_fee_per_kg" min="0" required value="{{ old('extra_fee_per_kg', $zone->extra_fee_per_kg) }}" class="form-control @error('extra_fee_per_kg') is-invalid @enderror"></div>
+                    <div class="col-6"><label class="form-label fw-semibold small" for="fee_percent">Hệ số phí (%) *</label>
+                        <input type="number" id="fee_percent" name="fee_percent" min="1" max="1000" required value="{{ old('fee_percent', $zone->fee_percent ?? 100) }}" class="form-control @error('fee_percent') is-invalid @enderror">
+                        @error('fee_percent') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        <div class="form-text">100% = đúng phí ship ghi ở từng cây; 150% = gấp rưỡi.</div></div>
                     <div class="col-6"><label class="form-label fw-semibold small" for="sort_order">Thứ tự</label>
                         <input type="number" id="sort_order" name="sort_order" min="0" value="{{ old('sort_order', $zone->sort_order ?? 0) }}" class="form-control"></div>
                 </div>
