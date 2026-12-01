@@ -11,6 +11,7 @@ use App\Models\PlantUnit;
 use App\Models\ReceiptAdjustment;
 use App\Models\Supplier;
 use App\Services\ReceiptAdjustmentService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,11 +28,15 @@ class ReceiptAdjustmentController extends Controller
     public function index(Request $request): View
     {
         $status = array_key_exists((string) $request->query('status'), ReceiptAdjustment::STATUSES) ? (string) $request->query('status') : null;
+        $q = Search::clean($request->query('q'));                           // mã phiếu điều chỉnh hoặc mã phiếu nhập
         $rows = ReceiptAdjustment::with(['receipt.supplier', 'creator'])
             ->withCount(['items as returns_count' => fn ($q) => $q->where('kind', 'return'),
                 'items as excess_count' => fn ($q) => $q->where('kind', 'excess'),
                 'items as prices_count' => fn ($q) => $q->where('kind', 'price')])
-            ->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate(20)->withQueryString();
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
+                ->orWhereHas('receipt', fn ($r) => $r->where('code', 'like', Search::contains($q)))))
+            ->latest('id')->paginate(20)->withQueryString();
 
         return view('admin.receipt-adjustments.index', [
             'adjustments' => $rows, 'status' => $status,

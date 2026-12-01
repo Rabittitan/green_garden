@@ -9,6 +9,7 @@
 <p class="small text-muted">Nhân viên quét tem từng chậu lỗi (chết, dập, sâu bệnh, nhà cung cấp giao lỗi...), chọn loại lỗi, chụp ảnh.
     Quản trị viên (khác người lập) duyệt thì chậu mới được xuất hủy khỏi kho.</p>
 
+@include('admin.partials.list-search', ['placeholder' => 'Mã phiếu, mã chậu hoặc tên cây…'])
 <div class="d-flex flex-wrap gap-2 mb-3">
     <a href="{{ route('admin.defect-reports.index') }}" class="btn btn-sm {{ $status === null ? 'btn-success' : 'btn-outline-secondary' }}">Tất cả</a>
     @foreach(\App\Models\DefectReport::STATUSES as $key => [$label])

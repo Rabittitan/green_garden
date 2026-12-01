@@ -6,6 +6,7 @@
 <p class="small text-muted">Lập từ trang một <a href="{{ route('admin.goods-receipts.index') }}">phiếu nhập đã nhập kho</a>: trả chậu cho nhà cung cấp,
     bớt chậu ghi nhập thừa, sửa giá nhập hoặc nhà cung cấp ghi nhầm. Quản trị viên (khác người lập) duyệt thì kho, giá vốn và phiếu nhập mới đổi.</p>
 
+@include('admin.partials.list-search', ['placeholder' => 'Mã phiếu điều chỉnh hoặc mã phiếu nhập…'])
 <div class="d-flex flex-wrap gap-2 mb-3">
     <a href="{{ route('admin.receipt-adjustments.index') }}" class="btn btn-sm {{ $status === null ? 'btn-success' : 'btn-outline-secondary' }}">Tất cả</a>
     @foreach(\App\Models\ReceiptAdjustment::STATUSES as $key => [$label])

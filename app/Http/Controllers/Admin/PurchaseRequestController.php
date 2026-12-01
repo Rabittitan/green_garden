@@ -9,6 +9,7 @@ use App\Models\Plant;
 use App\Models\PurchaseRequest;
 use App\Models\Supplier;
 use App\Services\PurchaseService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,8 +24,12 @@ class PurchaseRequestController extends Controller
     public function index(Request $request): View
     {
         $status = $request->validate(['status' => ['nullable', Rule::enum(PurchaseRequestStatus::class)]])['status'] ?? null;
+        $q = Search::clean($request->query('q'));                           // mã yêu cầu hoặc tên cây trong yêu cầu
         $requests = PurchaseRequest::with(['requester', 'supplier'])->withCount('items')
-            ->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate(20)->withQueryString();
+            ->when($status, fn ($w) => $w->where('status', $status))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
+                ->orWhereHas('items.plant', fn ($p) => $p->where('name', 'like', Search::contains($q))->orWhere('sku', 'like', Search::contains($q)))))
+            ->latest('id')->paginate(20)->withQueryString();
 
         return view('admin.purchase-requests.index', compact('requests'));
     }

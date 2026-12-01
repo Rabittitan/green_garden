@@ -8,6 +8,8 @@ use App\Models\DefectReport;
 use App\Models\DefectReportItem;
 use App\Services\DefectReportService;
 use App\Services\ImageStorage;
+use App\Support\Search;
+use App\Support\UnitCode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,8 +28,14 @@ class DefectReportController extends Controller
     public function index(Request $request): View
     {
         $status = array_key_exists((string) $request->query('status'), DefectReport::STATUSES) ? (string) $request->query('status') : null;
+        $q = Search::clean($request->query('q'));                           // mã phiếu, mã chậu hoặc tên cây
+        $unit = UnitCode::normalize($q);
         $reports = DefectReport::with(['creator', 'decider'])->withCount('items')
-            ->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate(20)->withQueryString();
+            ->when($status, fn ($w) => $w->where('status', $status))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
+                ->orWhereHas('items.plant', fn ($p) => $p->where('name', 'like', Search::contains($q)))
+                ->when($unit !== null, fn ($y) => $y->orWhereHas('items.unit', fn ($u) => $u->where('code', $unit)))))
+            ->latest('id')->paginate(20)->withQueryString();
 
         return view('admin.defect-reports.index', [
             'reports' => $reports, 'status' => $status,
