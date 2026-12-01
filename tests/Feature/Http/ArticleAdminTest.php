@@ -61,12 +61,13 @@ class ArticleAdminTest extends TestCase
         $this->actingAs($this->admin());
         $this->post(route('admin.articles.store'), $this->payload(['title' => 'Bài nháp', 'status' => 'draft']))
             ->assertSessionHas('success', 'Đã lưu nháp. Bài chưa hiện ở trang tin tức.');
-        // Giờ đăng nhập theo giờ Việt Nam: 01/12/2026 08:00 (VN) = 01:00 UTC
-        $this->post(route('admin.articles.store'), $this->payload(['title' => 'Bài hẹn giờ', 'published_at' => '2026-12-01T08:00']))
-            ->assertSessionHas('success', 'Đã hẹn giờ: bài tự hiện lúc 01/12/2026 08:00.');
+        // Giờ đăng nhập theo giờ Việt Nam: 08:00 (VN) = 01:00 UTC. Ngày hẹn luôn ở tương lai (trước đây ghi cứng 01/12/2026: tới ngày đó test hỏng)
+        $when = now((string) config('shop.display_timezone'))->addDays(30)->setTime(8, 0);
+        $this->post(route('admin.articles.store'), $this->payload(['title' => 'Bài hẹn giờ', 'published_at' => $when->format('Y-m-d\\TH:i')]))
+            ->assertSessionHas('success', 'Đã hẹn giờ: bài tự hiện lúc '.$when->format('d/m/Y').' 08:00.');
         $draft = Article::where('title', 'Bài nháp')->sole();
         $scheduled = Article::where('title', 'Bài hẹn giờ')->sole();
-        $this->assertSame('2026-12-01 01:00:00', $scheduled->published_at->utc()->format('Y-m-d H:i:s'));
+        $this->assertSame($when->format('Y-m-d').' 01:00:00', $scheduled->published_at->utc()->format('Y-m-d H:i:s'));
 
         auth()->logout();
         $this->get(route('news.index'))->assertDontSee('Bài nháp')->assertDontSee('Bài hẹn giờ');
@@ -76,7 +77,7 @@ class ArticleAdminTest extends TestCase
         $this->actingAs($this->admin())->get(route('admin.articles.show', $draft))->assertOk()->assertSee('Xem trước')->assertSee('Nháp');
         $this->get(route('admin.articles.index', ['status' => 'scheduled']))->assertSee('Bài hẹn giờ')->assertDontSee('Bài nháp');
 
-        Carbon::setTestNow(Carbon::parse('2026-12-01 01:00:01', 'UTC'));                   // tới giờ: tự hiện, không cần job
+        Carbon::setTestNow($when->copy()->utc()->addSecond());                              // tới giờ: tự hiện, không cần job
         auth()->logout();
         $this->get(route('news.show', $scheduled->id))->assertOk();
     }

@@ -8,9 +8,13 @@ use App\Models\Plant;
 use App\Models\PlantReview;
 use App\Models\User;
 use App\Services\FlashSaleService;
+use App\Services\PricingService;
 use App\Services\ReviewService;
+use App\Support\Format;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -37,9 +41,10 @@ class PlantController extends Controller
             $query->where('element', $request->element);
         }
 
-        // Lọc theo từ khóa tên cây (?keyword=kim)
-        if ($request->filled('keyword')) {
-            $query->where('name', 'like', '%'.$request->keyword.'%');
+        // Lọc theo từ khóa: tên cây hoặc mã SKU (?keyword=kim)
+        $keyword = Search::clean($request->query('keyword'));
+        if ($keyword !== '') {
+            $query->where(fn ($w) => $w->where('name', 'like', Search::contains($keyword))->orWhere('sku', 'like', Search::contains($keyword)));
         }
 
         // Lọc theo khoảng giá (?price=100-300). Các khoảng nối tiếp, không chồng nhau: mốc dưới TÍNH, mốc trên KHÔNG tính
@@ -71,6 +76,34 @@ class PlantController extends Controller
 
         // Gửi sang view
         return view('plants.index', compact('plants', 'categories', 'flashMap'));
+    }
+
+    /**
+     * Gợi ý khi khách đang gõ ở ô tìm (30/11): tối đa 6 cây đang bán (tên bắt đầu bằng từ khóa lên trước) + 3 danh mục khớp.
+     * Chỉ đọc; giá hiển thị theo đúng quy tắc giá (flash sale còn suất và rẻ hơn giá thường).
+     */
+    public function suggest(Request $request, FlashSaleService $flashSales): JsonResponse
+    {
+        $q = Search::clean($request->query('q'));
+        if ($q === '') {
+            return response()->json(['items' => [], 'categories' => [], 'all_url' => route('plants.index')]);
+        }
+        $plants = Plant::active()->with('category')
+            ->where(fn ($w) => $w->where('name', 'like', Search::contains($q))->orWhere('sku', 'like', Search::contains($q)))
+            ->orderByRaw('name LIKE ? DESC', [Search::startsWith($q)])->orderBy('name')->limit(6)->get();
+        $flash = $flashSales->activeItems(array_map('intval', $plants->modelKeys()));
+
+        return response()->json([
+            'items' => $plants->map(function (Plant $p) use ($flash) {
+                [$unit] = PricingService::unitPrice($p, 1, $flash->get($p->id));
+
+                return ['name' => $p->name, 'url' => route('plants.show', $p->id), 'image' => $p->image, 'meta' => $p->category?->name,
+                    'price' => Format::money($unit), 'old_price' => $unit < $p->price ? Format::money($p->price) : null];
+            })->values(),
+            'categories' => Category::active()->where('name', 'like', Search::contains($q))->orderBy('sort_order')->limit(3)->get(['id', 'name'])
+                ->map(fn (Category $c) => ['name' => $c->name, 'url' => route('plants.index', ['category' => $c->id])])->values(),
+            'all_url' => route('plants.index', ['keyword' => $q]),
+        ]);
     }
 
     // Chi tiết 1 cây

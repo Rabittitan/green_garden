@@ -18,7 +18,8 @@
                 <h5 class="fw-bold mb-0"><i class="fa fa-filter text-green"></i> Bộ lọc</h5>
 
                 <label class="form-label" for="f-keyword">Từ khóa</label>
-                <input type="text" id="f-keyword" name="keyword" class="form-control" value="{{ request('keyword') }}" placeholder="Tên cây...">
+                <input type="text" id="f-keyword" name="keyword" class="form-control" value="{{ request('keyword') }}" placeholder="Tên cây hoặc mã..."
+                       data-suggest data-suggest-url="{{ route('plants.suggest') }}" data-suggest-title="Cây cảnh">
 
                 <label class="form-label" for="f-category">Danh mục</label>
                 <select id="f-category" name="category" class="form-select">

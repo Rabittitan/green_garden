@@ -45,10 +45,11 @@
                 <li class="nav-item"><a class="nav-link {{ request()->routeIs('news.*') ? 'active' : '' }}" href="{{ route('news.index') }}">Tin Tức</a></li>
             </ul>
 
-            {{-- Ô tìm kiếm: gửi ?keyword=... sang trang danh sách --}}
+            {{-- Ô tìm kiếm: gõ là có gợi ý (cây + danh mục, public/js/search-suggest.js); Enter = tìm đầy đủ ?keyword=... --}}
             <form class="gg-search me-lg-auto mb-2 mb-lg-0" action="{{ route('plants.index') }}" method="GET" role="search">
                 <i class="fa fa-magnifying-glass"></i>
-                <input class="form-control" name="keyword" placeholder="Tìm cây..." value="{{ request('keyword') }}" aria-label="Tìm cây">
+                <input class="form-control" id="site-search" name="keyword" placeholder="Tìm cây..." value="{{ request('keyword') }}" aria-label="Tìm cây"
+                       data-suggest data-suggest-url="{{ route('plants.suggest') }}" data-suggest-title="Cây cảnh">
             </form>
 
             <ul class="navbar-nav align-items-lg-center ms-lg-2">
@@ -151,6 +152,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="{{ asset('js/toasts.js') }}?v={{ @filemtime(public_path('js/toasts.js')) }}"></script>
+<script src="{{ asset('js/search-suggest.js') }}?v={{ @filemtime(public_path('js/search-suggest.js')) }}"></script>
 <script>
     // Ô "Hiện mật khẩu": bật/tắt hiển thị mọi ô mật khẩu trong cùng form
     document.querySelectorAll('[data-show-password]').forEach(function (box) {

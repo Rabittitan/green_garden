@@ -11,6 +11,7 @@ use App\Models\PlantUnit;
 use App\Models\PurchaseRequest;
 use App\Models\Supplier;
 use App\Services\PurchaseService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,9 +21,15 @@ class GoodsReceiptController extends Controller
 {
     public function __construct(private PurchaseService $purchases) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        $receipts = GoodsReceipt::with(['supplier', 'purchaseRequest', 'receiver'])->latest('id')->paginate(20);
+        $q = Search::clean($request->query('q'));                           // mã phiếu, số HĐ NCC, tên NCC hoặc mã yêu cầu
+        $receipts = GoodsReceipt::with(['supplier', 'purchaseRequest', 'receiver'])
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
+                ->orWhere('supplier_invoice_no', 'like', Search::contains($q))
+                ->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', Search::contains($q)))
+                ->orWhereHas('purchaseRequest', fn ($r) => $r->where('code', 'like', Search::contains($q)))))
+            ->latest('id')->paginate(20)->withQueryString();
 
         return view('admin.goods-receipts.index', compact('receipts'));
     }

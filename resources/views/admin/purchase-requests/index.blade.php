@@ -14,6 +14,7 @@
         </div>
     @endif
 </div>
+@include('admin.partials.list-search', ['placeholder' => 'Mã yêu cầu, tên cây hoặc SKU…'])
 <div class="mb-3 d-flex flex-wrap gap-1">
     <a href="{{ route('admin.purchase-requests.index') }}" class="btn btn-sm {{ request('status') ? 'btn-outline-dark' : 'btn-dark' }}">Tất cả</a>
     @foreach(\App\Enums\PurchaseRequestStatus::cases() as $st)

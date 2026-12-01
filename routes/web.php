@@ -44,6 +44,7 @@ use Illuminate\Support\Facades\Route;
 // ===== KHÁCH VÃNG LAI =====
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/cay-canh', [PlantController::class, 'index'])->name('plants.index');
+Route::get('/cay-canh/goi-y', [PlantController::class, 'suggest'])->name('plants.suggest')->middleware('throttle:90,1');   // gợi ý khi đang gõ
 Route::get('/cay-canh/{id}', [PlantController::class, 'show'])->name('plants.show');
 Route::get('/tin-tuc', [ArticleController::class, 'index'])->name('news.index');
 Route::get('/tin-tuc/{id}', [ArticleController::class, 'show'])->name('news.show');
@@ -169,6 +170,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
 
     Route::middleware('admin:inventory')->group(function () {
         Route::get('/inventory', [AdminInventoryController::class, 'index'])->name('inventory.index');
+        Route::get('/inventory/goi-y', [AdminInventoryController::class, 'suggest'])->name('inventory.suggest');   // gợi ý khi gõ ô tìm
         Route::get('/inventory/{plant}', [AdminInventoryController::class, 'show'])->name('inventory.show');
         Route::get('/units', [AdminPlantUnitController::class, 'index'])->name('units.index');
         // Phiếu báo hàng lỗi: nhân viên lập (quét chậu lỗi), quản trị viên duyệt ở nhóm admin:admin bên dưới

@@ -548,3 +548,21 @@ a { text-underline-offset: 3px; }
 }
 @media (prefers-reduced-motion: reduce) { .gg-toast { animation: none; } .gg-toast.hide { transition: none; } }
 @media print { .gg-toasts { display: none; } }
+
+/* ================================================================ 30/11: gợi ý khi đang gõ ở ô tìm (public/js/search-suggest.js) */
+.gg-suggest-host { position: relative; }
+.gg-suggest { position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 280px; max-height: 420px; overflow-y: auto; z-index: 1060;
+              background: #fff; border: 1px solid var(--gg-line, #e3e8e3); border-radius: 12px; box-shadow: 0 12px 32px rgba(16, 40, 20, .16); padding: .35rem; text-align: left; }
+.gg-suggest-head { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--gg-muted, #6b776b); padding: .4rem .6rem .2rem; }
+.gg-suggest-item { display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem; border-radius: 8px; color: var(--gg-ink, #1d2a1f); text-decoration: none; }
+.gg-suggest-item:hover, .gg-suggest-item.active { background: var(--gg-green-50, #eef7ef); color: var(--gg-green-dark, #1b5e20); }
+.gg-suggest-item img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; flex: 0 0 40px; background: #f1f4f1; }
+.gg-suggest-body { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.gg-suggest-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gg-suggest-meta { font-size: .78rem; color: var(--gg-muted, #6b776b); }
+.gg-suggest-right { display: flex; flex-direction: column; align-items: flex-end; font-size: .85rem; white-space: nowrap; }
+.gg-suggest-price { font-weight: 700; color: var(--gg-green, #2e7d32); }
+.gg-suggest-old { font-size: .75rem; color: var(--gg-muted, #6b776b); }
+.gg-suggest-badge { font-size: .72rem; font-weight: 700; padding: .05rem .45rem; border-radius: 999px; background: #fff4d6; color: #8a5a00; }
+.gg-suggest-all { justify-content: center; font-weight: 600; color: var(--gg-green, #2e7d32); border-top: 1px solid var(--gg-line, #e3e8e3); border-radius: 0 0 8px 8px; margin-top: .25rem; }
+.gg-suggest-empty { padding: .75rem .6rem; color: var(--gg-muted, #6b776b); font-size: .9rem; }

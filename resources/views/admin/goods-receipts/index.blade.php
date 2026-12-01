@@ -6,6 +6,7 @@
     <h4 class="text-green fw-bold"><i class="fa fa-truck-ramp-box"></i> Phiếu nhập kho</h4>
     <a href="{{ route('admin.goods-receipts.create') }}" class="btn btn-green"><i class="fa fa-plus"></i> Phiếu nhập lẻ (không theo yêu cầu)</a>
 </div>
+@include('admin.partials.list-search', ['placeholder' => 'Mã phiếu, số hóa đơn NCC, tên NCC, mã yêu cầu…'])
 <table class="table bg-white shadow-sm align-middle">
     <thead class="table-success"><tr><th>Mã</th><th>Nhà cung cấp</th><th>Theo yêu cầu</th><th>HĐ NCC</th><th class="text-end">Tổng tiền</th><th>Người lập</th><th>Nhập kho lúc</th><th>Trạng thái</th><th></th></tr></thead>
     <tbody>
