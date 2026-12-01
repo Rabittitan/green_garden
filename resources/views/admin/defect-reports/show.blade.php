@@ -13,20 +13,20 @@
     <div class="col-lg-8">
         <div class="table-responsive">
             <table class="table bg-white shadow-sm align-middle gg-table-stack">
-                <thead class="table-success"><tr><th>Chậu</th><th>Cây</th><th>Loại lỗi</th><th>Ghi chú</th>@if($report->status === 'approved')<th class="text-end">Giá vốn</th>@endif</tr></thead>
+                <thead class="table-success"><tr><th>Chậu</th><th>Cây</th><th>Loại lỗi</th><th>Ghi chú</th>@if($report->status === \App\Enums\DefectReportStatus::Approved)<th class="text-end">Giá vốn</th>@endif</tr></thead>
                 <tbody>
                     @foreach($report->items as $item)
                         <tr>
                             <td data-label="Chậu"><a href="{{ route('admin.units.index', ['ma' => $item->unit->code]) }}"><code>{{ $item->unit->displayCode() }}</code></a>
-                                @if($report->status === 'submitted' && $item->unit->status === \App\Enums\PlantUnitStatus::Sold)<div class="small text-muted" data-testid="held-return">Hàng hoàn, chưa cộng lại kho</div>@endif</td>
+                                @if($report->status === \App\Enums\DefectReportStatus::Submitted && $item->unit->status === \App\Enums\PlantUnitStatus::Sold)<div class="small text-muted" data-testid="held-return">Hàng hoàn, chưa cộng lại kho</div>@endif</td>
                             <td data-label="Cây">{{ $item->plant->name }}</td>
                             <td data-label="Loại lỗi">{{ $item->typeLabel() }}</td>
                             <td data-label="Ghi chú">{{ $item->note ?? '—' }}</td>
-                            @if($report->status === 'approved')<td data-label="Giá vốn" class="text-end">@money($item->unit_cost ?? 0)</td>@endif
+                            @if($report->status === \App\Enums\DefectReportStatus::Approved)<td data-label="Giá vốn" class="text-end">@money($item->unit_cost ?? 0)</td>@endif
                         </tr>
                     @endforeach
                 </tbody>
-                @if($report->status === 'approved')
+                @if($report->status === \App\Enums\DefectReportStatus::Approved)
                     <tfoot><tr><th colspan="4" class="text-end">Giá trị thiệt hại</th><th class="text-end text-danger">@money($total)</th></tr></tfoot>
                 @endif
             </table>
@@ -42,12 +42,12 @@
     <div class="col-lg-4">
         <div class="gg-panel gg-panel-body mb-3 small">
             <div>Người lập: <strong>{{ $report->creator->name }}</strong> · @vndt($report->created_at)</div>
-            @if($report->decider)<div class="mt-1">{{ $report->status === 'approved' ? 'Người duyệt' : 'Người từ chối' }}: <strong>{{ $report->decider->name }}</strong> · @vndt($report->decided_at)</div>@endif
+            @if($report->decider)<div class="mt-1">{{ $report->status === \App\Enums\DefectReportStatus::Approved ? 'Người duyệt' : 'Người từ chối' }}: <strong>{{ $report->decider->name }}</strong> · @vndt($report->decided_at)</div>@endif
             @if($report->reject_reason)<div class="mt-1 text-danger">Lý do từ chối: {{ $report->reject_reason }}</div>@endif
             @if($report->note)<div class="mt-2" style="white-space: pre-line">{{ $report->note }}</div>@endif
         </div>
 
-        @if($report->status === 'submitted')
+        @if($report->status === \App\Enums\DefectReportStatus::Submitted)
             @if($me->isAdmin() && $me->id !== $report->created_by)
                 <form method="POST" action="{{ route('admin.defect-reports.approve', $report) }}" class="gg-panel gg-panel-body mb-3"
                       onsubmit="return confirm('Duyệt và xuất hủy {{ $report->items->count() }} chậu khỏi kho?')">@csrf

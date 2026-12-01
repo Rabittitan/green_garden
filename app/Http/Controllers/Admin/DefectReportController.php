@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\DefectReportStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\DefectReport;
@@ -27,7 +28,7 @@ class DefectReportController extends Controller
 
     public function index(Request $request): View
     {
-        $status = array_key_exists((string) $request->query('status'), DefectReport::STATUSES) ? (string) $request->query('status') : null;
+        $status = DefectReportStatus::tryFrom((string) $request->query('status'))?->value;
         $q = Search::clean($request->query('q'));                           // mã phiếu, mã chậu hoặc tên cây
         $unit = UnitCode::normalize($q);
         $reports = DefectReport::with(['creator', 'decider'])->withCount('items')
@@ -81,15 +82,16 @@ class DefectReportController extends Controller
 
     public function approve(Request $request, DefectReport $defectReport): RedirectResponse
     {
-        return $this->run(fn () => $this->defects->approve($defectReport, $request->user()), $defectReport,
-            'Đã duyệt: các chậu lỗi đã được xuất hủy khỏi kho.');
+        return $this->attempt(fn () => $this->defects->approve($defectReport, $request->user()),
+            'Đã duyệt: các chậu lỗi đã được xuất hủy khỏi kho.', route('admin.defect-reports.show', $defectReport));
     }
 
     public function reject(Request $request, DefectReport $defectReport): RedirectResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']], [], ['reason' => 'lý do từ chối']);
 
-        return $this->run(fn () => $this->defects->reject($defectReport, $request->user(), $data['reason']), $defectReport, 'Đã từ chối phiếu.');
+        return $this->attempt(fn () => $this->defects->reject($defectReport, $request->user(), $data['reason']), 'Đã từ chối phiếu.',
+            route('admin.defect-reports.show', $defectReport));
     }
 
     /** Báo cáo hàng lỗi theo kỳ (giờ Việt Nam): số chậu + giá trị thiệt hại theo loại lỗi / cây / nhà cung cấp. */
@@ -104,18 +106,7 @@ class DefectReportController extends Controller
         return view('admin.defect-reports.report', [
             'period' => $key, 'periodLabel' => self::PERIODS[$key][0],
             'summary' => $this->defects->summary($from->copy()->utc(), $today->copy()->addDay()->utc()),
-            'pending' => DefectReport::where('status', 'submitted')->count(),
+            'pending' => DefectReport::where('status', DefectReportStatus::Submitted->value)->count(),
         ]);
-    }
-
-    private function run(callable $fn, DefectReport $report, string $ok): RedirectResponse
-    {
-        try {
-            $fn();
-        } catch (BusinessException $e) {
-            return redirect()->route('admin.defect-reports.show', $report)->with('error', $e->getMessage());
-        }
-
-        return redirect()->route('admin.defect-reports.show', $report)->with('success', $ok);
     }
 }

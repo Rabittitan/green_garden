@@ -74,7 +74,7 @@ class InventoryReview30Test extends TestCase
             $this->assertStringContainsString($order->code, $e->getMessage());
             $this->assertStringContainsString('hủy hoặc giảm 1 cây', $e->getMessage());
         }
-        $this->assertSame('draft', $count->fresh()->status);
+        $this->assertSame('draft', $count->fresh()->status->value);
         $this->assertSame(0, StockMovement::where('type', StockMovementType::Adjustment->value)->count());
         $this->assertSame(PlantUnitStatus::InStock, PlantUnit::where('code', $lost)->sole()->status);
 
@@ -128,7 +128,7 @@ class InventoryReview30Test extends TestCase
         $draft = $this->purchases()->createReceipt($staff, $supplier, null, [3 => ['quantity_received' => 5, 'unit_cost' => 1000]]);
         DB::table('goods_receipt_items')->where('goods_receipt_id', $draft->id)->update(['unit_cost' => 0]);
         [$stock, $cost] = [$this->stock(3), Plant::find(3)->cost_price];
-        $this->expectBusiness(fn () => $this->purchases()->completeReceipt($draft, $this->admin()->id), 'giá nhập 0đ');
+        $this->expectBusiness(fn () => $this->purchases()->completeReceipt($draft, $this->admin()), 'giá nhập 0đ');
         $this->assertSame([$stock, $cost], [$this->stock(3), Plant::find(3)->cost_price]);
     }
 
@@ -139,7 +139,7 @@ class InventoryReview30Test extends TestCase
         $receipt = $this->purchases()->createReceipt($staff, $supplier, null, [3 => ['quantity_received' => 4, 'unit_cost' => 80000]]);
         $stock = $this->stock(3);
 
-        $this->expectBusiness(fn () => $this->purchases()->completeReceipt($receipt, $staff->id), 'quản trị viên');
+        $this->expectBusiness(fn () => $this->purchases()->completeReceipt($receipt, $staff), 'quản trị viên');
         $this->expectBusiness(fn () => $this->purchases()->completeReceipt($receipt), 'quản trị viên');
         $this->actingAs($staff)->post(route('admin.goods-receipts.complete', $receipt))->assertSessionHas('error');
         $this->actingAs($staff)->get(route('admin.goods-receipts.show', $receipt))->assertOk()

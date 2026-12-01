@@ -8,6 +8,7 @@
  *           PAYMENT_GATEWAY=fake, APP_ENV=local ; php artisan serve
  * (Máy không có internet: thêm E2E_STUB_CDN=1 để giả lập CDN, vẫn kiểm được CSP)
  * Chạy:     npm i -D playwright && npx playwright install chromium && APP_URL=http://127.0.0.1:8000 node tests/Browser/roles.e2e.cjs
+ * CI (01/12): job "e2e" trong .github/workflows/ci.yml chạy đúng các bước trên mỗi lần đẩy code; thoát mã 1 nếu có bước FAIL hoặc lỗi JS / 5xx.
  * Cuối cùng: php artisan shop:reconcile phải toàn ✓
  */
 const { chromium } = require('playwright');
@@ -265,4 +266,5 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
   console.log(errors.length ? 'LỖI JS/5xx:\n' + errors.join('\n') : 'Không có lỗi JS / 5xx.');
   console.log(failed ? `${failed} bước FAIL` : 'TẤT CẢ BƯỚC ĐẠT');
   await browser.close();
+  process.exitCode = failed || errors.length ? 1 : 0;                 // CI (job e2e) đỏ khi có bước hỏng hoặc lỗi JS / 5xx / CSP
 })();

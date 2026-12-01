@@ -88,7 +88,8 @@ class PurchaseRequestController extends Controller
     public function transition(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse
     {
         $data = $request->validate([
-            'to' => ['required', Rule::in(['submitted', 'draft', 'cancelled', 'received'])],
+            'to' => ['required', Rule::in(array_map(fn (PurchaseRequestStatus $s) => $s->value, [PurchaseRequestStatus::Submitted,
+                PurchaseRequestStatus::Draft, PurchaseRequestStatus::Cancelled, PurchaseRequestStatus::Received]))],
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
 

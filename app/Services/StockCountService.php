@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\OrderStatus;
 use App\Enums\PlantUnitStatus;
+use App\Enums\StockCountStatus;
 use App\Enums\StockMovementType;
 use App\Exceptions\BusinessException;
 use App\Models\OrderItem;
@@ -46,14 +47,14 @@ class StockCountService
         if ($by->isAdmin()) {
             throw new BusinessException('Quản trị viên chỉ chốt phiếu kiểm kê. NV kho lập phiếu và quét chậu, quản trị viên kiểm rồi chốt.');
         }
-        if (StockCount::where('status', 'draft')->exists()) {
+        if (StockCount::where('status', StockCountStatus::Draft->value)->exists()) {
             throw new BusinessException('Đang có phiếu kiểm kê chưa chốt. Hãy chốt hoặc hủy phiếu đó trước.');
         }
 
         return DB::transaction(function () use ($by, $categoryId, $note) {
             $mark = (int) DB::table('plant_unit_events')->max('id');           // chậu có sự kiện sau mốc này = không nằm yên
             $count = $this->codes->create('KK', 'stock_counts', fn (string $code) => tap(new StockCount(['code' => $code, 'category_id' => $categoryId, 'note' => $note]),
-                fn (StockCount $c) => $c->forceFill(['created_by' => $by->id, 'status' => 'draft', 'unit_event_mark' => $mark])->save()));
+                fn (StockCount $c) => $c->forceFill(['created_by' => $by->id, 'status' => StockCountStatus::Draft, 'unit_event_mark' => $mark])->save()));
             // Cây đang bán + cây ngừng bán / đã xóa mà còn chậu trong kho (góp ý 30/11): chậu nào trên kệ cũng phải được đếm
             $plants = Plant::withTrashed()
                 ->where(fn ($q) => $q->where(fn ($a) => $a->where('is_active', true)->whereNull('deleted_at'))
@@ -165,59 +166,98 @@ class StockCountService
         return DB::transaction(function () use ($count, $admin) {
             $count = $this->lockDraft($count);
             $items = $count->items()->get()->keyBy('plant_id');
-            $preview = $this->preview($count);
-            $codes = collect($preview)->flatMap(fn ($p) => [...$p['missing'], ...$p['found']])->all();
-            $changing = PlantUnit::whereIn('code', $codes)->pluck('plant_id')->unique()->all();
-            $plants = $this->inventory->lockPlants($changing);
-            $units = PlantUnit::whereIn('code', $codes)->orderBy('id')->lockForUpdate()->get();
-            $steady = $this->steadyOnShelf($count, $changing)->modelKeys();     // đọc lại sau khi khóa
-            $changes = [];
-            foreach ($items as $plantId => $item) {
-                $p = $preview[$item->id];
-                // Đọc lại sau khi khóa: chậu đổi trạng thái giữa chừng thì bỏ qua (không tính oan)
-                $changes[$plantId] = [
-                    'missing' => $units->filter(fn (PlantUnit $u) => in_array($u->code, $p['missing'], true) && $u->status === PlantUnitStatus::InStock
-                        && in_array($u->id, $steady, true)),
-                    'found' => $units->filter(fn (PlantUnit $u) => in_array($u->code, $p['found'], true) && $u->status === PlantUnitStatus::Lost),
-                ];
-            }
+            [$plants, $changes] = $this->lockChanges($count, $items);
             $short = $this->shortfalls(collect($changes)->map(fn ($c, $plantId) => [
                 'plant' => $plants->get($plantId), 'missing' => $c['missing']->count(), 'found' => $c['found']->count(),
             ])->filter(fn ($c) => $c['plant'] !== null)->all());
             if ($short !== []) {
                 throw new BusinessException('Chưa chốt được phiếu '.$count->code.': '.implode(' ', $short));
             }
-            $lostPots = 0;
-            $lostValue = 0;
-            foreach ($items as $plantId => $item) {
-                $lostPots += $changes[$plantId]['missing']->count();
-                $lostValue += $changes[$plantId]['missing']->count() * $item->unit_cost;
-            }
+            [$lostPots, $lostValue] = $this->lostTotals($items, $changes);
             if ($count->created_by === $admin->id && ($warn = $this->secondAdminNeeded($lostPots, $lostValue)) !== null) {
                 throw new BusinessException("Phiếu {$count->code}: {$warn}");
             }
-            // Tồn trên sổ lúc CHỐT (không phải lúc mở phiếu): đơn đặt / hủy trong lúc đếm làm số lúc mở phiếu cũ đi,
-            // tính "sau kiểm kê" từ số cũ có thể ra âm (vd shop vừa hủy đơn đang giữ chậu thiếu rồi chốt lại).
-            $stockNow = Plant::withTrashed()->whereIn('id', $items->keys())->pluck('stock', 'id');
-            foreach ($items as $plantId => $item) {
-                ['missing' => $missing, 'found' => $found] = $changes[$plantId];
-                $system = (int) ($plants->get($plantId)->stock ?? $stockNow[$plantId] ?? $item->system_qty);
-                if ($found->isNotEmpty()) {                                      // trả chậu tìm thấy về trước, rồi mới trừ chậu thiếu
-                    $this->inventory->move($plants[$plantId], StockMovementType::Adjustment, $found->count(), unitCost: $item->unit_cost,
-                        note: "Kiểm kê {$count->code}: tìm thấy lại", by: $admin->id, countItem: $item, units: new Collection($found->values()->all()));
-                }
-                if ($missing->isNotEmpty()) {
-                    $this->inventory->move($plants[$plantId], StockMovementType::Adjustment, -$missing->count(), unitCost: $item->unit_cost,
-                        note: "Kiểm kê {$count->code}: không thấy trên kệ", by: $admin->id, countItem: $item, units: new Collection($missing->values()->all()));
-                }
-                $item->update(['system_qty' => $system, 'counted_qty' => $system + $found->count() - $missing->count()]);
-            }
-            $count->forceFill(['status' => 'completed', 'completed_by' => $admin->id, 'completed_at' => now()])->save();
+            $this->applyChanges($count, $items, $changes, $plants, $admin);
+            $count->forceFill(['status' => StockCountStatus::Completed, 'completed_by' => $admin->id, 'completed_at' => now()])->save();
             $this->notices->notify($count->created_by, 'stock_count', "Phiếu kiểm kê {$count->code} đã được chốt",   // báo người lập
                 'Tồn kho đã được điều chỉnh theo số chậu quét được.', route('admin.stock-counts.show', $count, false));
 
             return $count;
         }, 3);
+    }
+
+    /**
+     * Khóa cây có chậu thiếu / tìm thấy (id tăng) rồi chính các chậu đó, rồi đọc lại: chậu đổi trạng thái giữa chừng
+     * (vừa giao, vừa vào phiếu lỗi...) thì bỏ qua, không tính oan.
+     *
+     * @param  Collection<int, StockCountItem>  $items  theo plant_id
+     * @return array{0: Collection<int, Plant>, 1: array<int, array{missing: Collection<int, PlantUnit>, found: Collection<int, PlantUnit>}>}
+     */
+    private function lockChanges(StockCount $count, Collection $items): array
+    {
+        $preview = $this->preview($count);
+        $codes = collect($preview)->flatMap(fn ($p) => [...$p['missing'], ...$p['found']])->all();
+        $changing = PlantUnit::whereIn('code', $codes)->pluck('plant_id')->unique()->all();
+        $plants = $this->inventory->lockPlants($changing);
+        $units = PlantUnit::whereIn('code', $codes)->orderBy('id')->lockForUpdate()->get();
+        $steady = $this->steadyOnShelf($count, $changing)->modelKeys();     // đọc lại sau khi khóa
+        $changes = [];
+        foreach ($items as $plantId => $item) {
+            $p = $preview[$item->id];
+            $changes[$plantId] = [
+                'missing' => $units->filter(fn (PlantUnit $u) => in_array($u->code, $p['missing'], true) && $u->status === PlantUnitStatus::InStock
+                    && in_array($u->id, $steady, true)),
+                'found' => $units->filter(fn (PlantUnit $u) => in_array($u->code, $p['found'], true) && $u->status === PlantUnitStatus::Lost),
+            ];
+        }
+
+        return [$plants, $changes];
+    }
+
+    /**
+     * Số chậu thất lạc và giá trị theo giá vốn chụp lúc lập phiếu (mức một người tự chốt: secondAdminNeeded).
+     *
+     * @param  Collection<int, StockCountItem>  $items  theo plant_id
+     * @param  array<int, array{missing: Collection<int, PlantUnit>, found: Collection<int, PlantUnit>}>  $changes
+     * @return array{0: int, 1: int}
+     */
+    private function lostTotals(Collection $items, array $changes): array
+    {
+        $pots = 0;
+        $value = 0;
+        foreach ($items as $plantId => $item) {
+            $pots += $changes[$plantId]['missing']->count();
+            $value += $changes[$plantId]['missing']->count() * $item->unit_cost;
+        }
+
+        return [$pots, $value];
+    }
+
+    /**
+     * Ghi chênh lệch vào sổ kho (trả chậu tìm thấy về trước, rồi mới trừ chậu thiếu) và chốt số trên từng dòng phiếu.
+     * Tồn trên sổ lấy lúc CHỐT (không phải lúc mở phiếu): đơn đặt / hủy trong lúc đếm làm số lúc mở phiếu cũ đi,
+     * tính "sau kiểm kê" từ số cũ có thể ra âm (vd shop vừa hủy đơn đang giữ chậu thiếu rồi chốt lại).
+     *
+     * @param  Collection<int, StockCountItem>  $items  theo plant_id
+     * @param  array<int, array{missing: Collection<int, PlantUnit>, found: Collection<int, PlantUnit>}>  $changes
+     * @param  Collection<int, Plant>  $plants  đã khóa
+     */
+    private function applyChanges(StockCount $count, Collection $items, array $changes, Collection $plants, User $admin): void
+    {
+        $stockNow = Plant::withTrashed()->whereIn('id', $items->keys())->pluck('stock', 'id');
+        foreach ($items as $plantId => $item) {
+            ['missing' => $missing, 'found' => $found] = $changes[$plantId];
+            $system = (int) ($plants->get($plantId)->stock ?? $stockNow[$plantId] ?? $item->system_qty);
+            if ($found->isNotEmpty()) {
+                $this->inventory->move($plants[$plantId], StockMovementType::Adjustment, $found->count(), unitCost: $item->unit_cost,
+                    note: "Kiểm kê {$count->code}: tìm thấy lại", by: $admin->id, countItem: $item, units: new Collection($found->values()->all()));
+            }
+            if ($missing->isNotEmpty()) {
+                $this->inventory->move($plants[$plantId], StockMovementType::Adjustment, -$missing->count(), unitCost: $item->unit_cost,
+                    note: "Kiểm kê {$count->code}: không thấy trên kệ", by: $admin->id, countItem: $item, units: new Collection($missing->values()->all()));
+            }
+            $item->update(['system_qty' => $system, 'counted_qty' => $system + $found->count() - $missing->count()]);
+        }
     }
 
     /**
@@ -324,7 +364,7 @@ class StockCountService
 
         return DB::transaction(function () use ($count) {
             $count = $this->lockDraft($count);
-            $count->forceFill(['status' => 'cancelled'])->save();
+            $count->forceFill(['status' => StockCountStatus::Cancelled])->save();
 
             return $count;
         }, 3);
@@ -333,7 +373,7 @@ class StockCountService
     private function lockDraft(StockCount $count): StockCount
     {
         $locked = StockCount::whereKey($count->id)->lockForUpdate()->firstOrFail();
-        if ($locked->status !== 'draft') {
+        if ($locked->status !== StockCountStatus::Draft) {
             throw new BusinessException("Phiếu {$locked->code} đã {$locked->statusLabel()}, không sửa được nữa.");
         }
 

@@ -11,7 +11,7 @@
     </div>
 </div>
 @if($pending > 0)
-    <div class="alert alert-warning small">Có {{ $pending }} phiếu báo lỗi đang chờ duyệt (chưa tính vào báo cáo). <a href="{{ route('admin.defect-reports.index', ['status' => 'submitted']) }}">Xem phiếu</a></div>
+    <div class="alert alert-warning small">Có {{ $pending }} phiếu báo lỗi đang chờ duyệt (chưa tính vào báo cáo). <a href="{{ route('admin.defect-reports.index', ['status' => \App\Enums\DefectReportStatus::Submitted->value]) }}">Xem phiếu</a></div>
 @endif
 
 <div class="row g-3 mb-3" data-testid="defect-kpis">

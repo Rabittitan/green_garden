@@ -81,7 +81,7 @@ php artisan shop:reconcile     # đối soát dữ liệu (kho, từng chậu, t
 
 Test chạy trên **MySQL thật** (không SQLite) vì nghiệp vụ dựa vào CHECK constraint, khóa dòng và cột sinh UNIQUE.
 CI trên GitHub chạy Pint, toàn bộ test, `migrate:fresh --seed` + đối soát, kiểm cache cấu hình / route / view, `composer audit` và Larastan
-ở mỗi lần push. Kịch bản trình duyệt 4 vai trò (`tests/Browser/roles.e2e.cjs`, 22 bước) chạy tay, hướng dẫn ở đầu file.
+ở mỗi lần push, cùng kịch bản trình duyệt 4 vai trò (`tests/Browser/roles.e2e.cjs`, 23 bước; chạy tay được, hướng dẫn ở đầu file).
 
 ## Cấu trúc
 

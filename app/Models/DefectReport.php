@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DefectReportStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property string $code
- * @property string $status submitted | approved | rejected
+ * @property DefectReportStatus $status
  * @property string|null $note
  * @property list<string>|null $photos
  * @property int $created_by
@@ -28,13 +29,11 @@ use Illuminate\Support\Carbon;
  */
 class DefectReport extends Model
 {
-    public const STATUSES = ['submitted' => ['Chờ duyệt', 'bg-warning text-dark'], 'approved' => ['Đã duyệt, đã xuất hủy', 'bg-success'], 'rejected' => ['Từ chối', 'bg-secondary']];
-
     protected $fillable = ['code', 'note', 'photos'];
 
     protected function casts(): array
     {
-        return ['photos' => 'array', 'decided_at' => 'datetime'];
+        return ['status' => DefectReportStatus::class, 'photos' => 'array', 'decided_at' => 'datetime'];
     }
 
     /** @return HasMany<DefectReportItem, $this> */
@@ -57,11 +56,11 @@ class DefectReport extends Model
 
     public function statusLabel(): string
     {
-        return self::STATUSES[$this->status][0] ?? $this->status;
+        return $this->status->label();
     }
 
     public function statusBadge(): string
     {
-        return self::STATUSES[$this->status][1] ?? 'bg-secondary';
+        return $this->status->badge();
     }
 }

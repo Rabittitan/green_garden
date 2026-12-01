@@ -18,8 +18,7 @@
                 <div class="col-sm-6">
                     <label class="form-label small mb-1" for="default-kind">Gán cho chậu vừa quét</label>
                     <select id="default-kind" class="form-select" data-default-kind>
-                        <option value="return">{{ \App\Models\ReceiptAdjustmentItem::KINDS['return'] }}</option>
-                        <option value="excess">{{ \App\Models\ReceiptAdjustmentItem::KINDS['excess'] }}</option>
+                        @foreach(\App\Enums\ReceiptAdjustmentKind::perPot() as $k)<option value="{{ $k->value }}">{{ $k->label() }}</option>@endforeach
                     </select>
                 </div>
             </div>
@@ -31,7 +30,7 @@
                         @foreach(old('pots', []) as $code => $line)
                             <tr data-code="{{ $code }}"><td class="text-nowrap"><code>{{ $code }}</code></td>
                                 <td><select name="pots[{{ $code }}][kind]" class="form-select form-select-sm">
-                                    @foreach(['return', 'excess'] as $k)<option value="{{ $k }}" @selected(($line['kind'] ?? '') === $k)>{{ \App\Models\ReceiptAdjustmentItem::KINDS[$k] }}</option>@endforeach
+                                    @foreach(\App\Enums\ReceiptAdjustmentKind::perPot() as $k)<option value="{{ $k->value }}" @selected(($line['kind'] ?? '') === $k->value)>{{ $k->label() }}</option>@endforeach
                                 </select></td>
                                 <td><input name="pots[{{ $code }}][note]" value="{{ $line['note'] ?? '' }}" maxlength="255" class="form-control form-control-sm"></td>
                                 <td><button type="button" class="btn btn-sm btn-link text-danger" data-remove>Bỏ</button></td></tr>
@@ -82,7 +81,7 @@
         </div>
     </div>
 </form>
-<template data-kind-options><option value="return">{{ \App\Models\ReceiptAdjustmentItem::KINDS['return'] }}</option><option value="excess">{{ \App\Models\ReceiptAdjustmentItem::KINDS['excess'] }}</option></template>
+<template data-kind-options>@foreach(\App\Enums\ReceiptAdjustmentKind::perPot() as $k)<option value="{{ $k->value }}">{{ $k->label() }}</option>@endforeach</template>
 @endsection
 
 @push('scripts')

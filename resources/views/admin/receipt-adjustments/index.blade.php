@@ -9,8 +9,8 @@
 @include('admin.partials.list-search', ['placeholder' => 'Mã phiếu điều chỉnh hoặc mã phiếu nhập…'])
 <div class="d-flex flex-wrap gap-2 mb-3">
     <a href="{{ route('admin.receipt-adjustments.index') }}" class="btn btn-sm {{ $status === null ? 'btn-success' : 'btn-outline-secondary' }}">Tất cả</a>
-    @foreach(\App\Models\ReceiptAdjustment::STATUSES as $key => [$label])
-        <a href="{{ route('admin.receipt-adjustments.index', ['status' => $key]) }}" class="btn btn-sm {{ $status === $key ? 'btn-success' : 'btn-outline-secondary' }}">{{ $label }} ({{ $counts[$key] ?? 0 }})</a>
+    @foreach(\App\Enums\ReceiptAdjustmentStatus::cases() as $s)
+        <a href="{{ route('admin.receipt-adjustments.index', ['status' => $s->value]) }}" class="btn btn-sm {{ $status === $s->value ? 'btn-success' : 'btn-outline-secondary' }}">{{ $s->label() }} ({{ $counts[$s->value] ?? 0 }})</a>
     @endforeach
 </div>
 

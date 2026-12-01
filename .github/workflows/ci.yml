@@ -53,6 +53,70 @@ jobs:
       - name: Kiểm tra lỗ hổng thư viện (composer audit)
         run: composer audit --no-interaction
 
+  e2e:
+    name: Trình duyệt 4 vai trò (Playwright)
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: green_life
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: green_life
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      APP_ENV: local                  # cổng thanh toán giả (FakeGateway) chỉ bật ở local/testing
+      PAYMENT_GATEWAY: fake
+      APP_URL: http://127.0.0.1:8000
+      E2E_STUB_CDN: '1'               # giả lập CDN / ảnh ngoài: kết quả không phụ thuộc mạng, CSP vẫn được trình duyệt kiểm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, mbstring, bcmath
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Cài thư viện
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Chuẩn bị .env, DB mẫu, tài khoản NV bán hàng + NV kho
+        run: |
+          cp .env.example .env && php artisan key:generate
+          php artisan migrate:fresh --seed --force
+          php artisan tinker --execute='\App\Models\User::factory()->staff()->create(["email" => "staff@greenlife.test", "password" => bcrypt("123456"), "name" => "Nhân viên E2E"]);'
+          php artisan tinker --execute='\App\Models\User::factory()->warehouse()->create(["email" => "kho@greenlife.test", "password" => bcrypt("123456"), "name" => "NV kho E2E"]);'
+          php artisan storage:link
+      - name: Cài Playwright + Chromium (thư mục riêng, không đổi package.json)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.49.1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Chạy kịch bản trình duyệt (khách, NV bán hàng, NV kho, quản trị)
+        run: |
+          PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port=8000 --no-reload > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8000/up && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/Browser/roles.e2e.cjs
+      - name: Đối soát sau kịch bản (10 bất biến)
+        run: php artisan shop:reconcile
+      - name: Nhật ký khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: |
+            storage/logs/
+            ${{ runner.temp }}/server.log
+          if-no-files-found: ignore
+
   static-analysis:
     name: Larastan level 6
     runs-on: ubuntu-24.04

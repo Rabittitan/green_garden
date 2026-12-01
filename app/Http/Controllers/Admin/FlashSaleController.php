@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\FlashSaleStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\FlashSale;
@@ -24,7 +25,8 @@ class FlashSaleController extends Controller
         $sales = FlashSale::with('creator')->withCount('items')
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'like', Search::contains($q))
                 ->orWhereHas('items.plant', fn ($p) => $p->where('name', 'like', Search::contains($q)))))
-            ->orderByRaw("FIELD(status, 'submitted', 'approved', 'draft', 'rejected', 'cancelled')")->latest('starts_at')->paginate(20)->withQueryString();
+            ->orderByRaw('FIELD(status, ?, ?, ?, ?, ?)', array_map(fn (FlashSaleStatus $s) => $s->value, [FlashSaleStatus::Submitted,   // chờ duyệt lên đầu
+                FlashSaleStatus::Approved, FlashSaleStatus::Draft, FlashSaleStatus::Rejected, FlashSaleStatus::Cancelled]))->latest('starts_at')->paginate(20)->withQueryString();
 
         return view('admin.flash-sales.index', compact('sales'));
     }

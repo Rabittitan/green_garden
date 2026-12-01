@@ -54,7 +54,7 @@ class StockCountTest extends TestCase
         $staff = User::factory()->staff()->create();
         $receipt = app(PurchaseService::class)->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null, [1 => ['quantity_received' => 4, 'unit_cost' => 150000]]);
         $newCodes = PlantUnit::where('plant_id', 1)->pluck('code')->all();
-        app(PurchaseService::class)->completeReceipt($receipt, $this->admin()->id);
+        app(PurchaseService::class)->completeReceipt($receipt, $this->admin());
         $fresh = PlantUnit::where('plant_id', 1)->whereNotIn('code', $newCodes)->pluck('code')->all();
         $this->scanShelf($count, [...$lost, ...$fresh]);
 
@@ -77,7 +77,7 @@ class StockCountTest extends TestCase
         $this->scanShelf($again);
         $this->svc()->complete($again, $this->admin());
         $this->assertSame(30 - 3 + 4, $this->stock(1));
-        $this->assertSame(['created', 'lost', 'found'], PlantUnit::where('code', $lost[0])->sole()->events()->pluck('type')->all());
+        $this->assertSame(['created', 'lost', 'found'], PlantUnit::where('code', $lost[0])->sole()->events()->pluck('type')->map->value->all());
         $this->assertLedgerConsistent();
     }
 
@@ -133,7 +133,7 @@ class StockCountTest extends TestCase
             $this->assertStringContainsString('chưa chốt', $e->getMessage());
         }
         $this->svc()->cancel($count, $this->admin());
-        $this->assertSame('cancelled', $count->refresh()->status);
+        $this->assertSame('cancelled', $count->refresh()->status->value);
         $this->assertSame(0, StockMovement::where('type', 'adjustment')->count());
         $this->expectException(BusinessException::class);
         $this->svc()->scan($count, $this->admin(), PlantUnit::value('code'));

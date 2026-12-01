@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\DefectReportStatus;
+use App\Enums\PlantUnitEventType;
 use App\Enums\PlantUnitStatus;
+use App\Enums\ReceiptAdjustmentStatus;
 use App\Exceptions\BusinessException;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -59,7 +62,7 @@ class PlantUnitService
                 }
             }
             $batchIds = DB::table('plant_units')->whereIn('code', $codes)->orderBy('id')->pluck('id')->all();
-            DB::table('plant_unit_events')->insert(array_map(fn ($id) => ['plant_unit_id' => $id, 'type' => 'created',
+            DB::table('plant_unit_events')->insert(array_map(fn ($id) => ['plant_unit_id' => $id, 'type' => PlantUnitEventType::Created->value,
                 'stock_movement_id' => $movementId, 'note' => $note, 'created_by' => $by, 'created_at' => $now], $batchIds));
             array_push($ids, ...$batchIds);
         }
@@ -80,10 +83,10 @@ class PlantUnitService
             return [];
         }
         $adjustments = DB::table('receipt_adjustment_items as i')->join('receipt_adjustments as r', 'r.id', '=', 'i.receipt_adjustment_id')
-            ->where('r.status', 'submitted')->whereIn('i.plant_unit_id', $unitIds)->select(['i.plant_unit_id', 'r.code']);
+            ->where('r.status', ReceiptAdjustmentStatus::Submitted->value)->whereIn('i.plant_unit_id', $unitIds)->select(['i.plant_unit_id', 'r.code']);
         $out = [];
         foreach (DB::table('defect_report_items as i')->join('defect_reports as r', 'r.id', '=', 'i.defect_report_id')
-            ->where('r.status', 'submitted')->whereIn('i.plant_unit_id', $unitIds)->select(['i.plant_unit_id', 'r.code'])
+            ->where('r.status', DefectReportStatus::Submitted->value)->whereIn('i.plant_unit_id', $unitIds)->select(['i.plant_unit_id', 'r.code'])
             ->unionAll($adjustments)->get() as $row) {
             $out[(int) $row->plant_unit_id] ??= (string) $row->code;
         }
@@ -96,9 +99,9 @@ class PlantUnitService
     {
         return fn ($q) => $q
             ->whereNotExists(fn (QueryBuilder $s) => $s->from('defect_report_items as hi')->join('defect_reports as hr', 'hr.id', '=', 'hi.defect_report_id')
-                ->whereColumn('hi.plant_unit_id', 'plant_units.id')->where('hr.status', 'submitted'))
+                ->whereColumn('hi.plant_unit_id', 'plant_units.id')->where('hr.status', DefectReportStatus::Submitted->value))
             ->whereNotExists(fn (QueryBuilder $s) => $s->from('receipt_adjustment_items as ai')->join('receipt_adjustments as ar', 'ar.id', '=', 'ai.receipt_adjustment_id')
-                ->whereColumn('ai.plant_unit_id', 'plant_units.id')->where('ar.status', 'submitted'));
+                ->whereColumn('ai.plant_unit_id', 'plant_units.id')->where('ar.status', ReceiptAdjustmentStatus::Submitted->value));
     }
 
     /**
@@ -214,7 +217,7 @@ class PlantUnitService
             $units = PlantUnit::where('order_item_id', $item->id)->where('status', PlantUnitStatus::Sold->value)
                 ->orderBy('id')->limit($quantity)->lockForUpdate()->get();
         }
-        $this->setStatus($units, PlantUnitStatus::InStock, 'returned', $movement->id, $by, orderItemId: $item->id);
+        $this->setStatus($units, PlantUnitStatus::InStock, PlantUnitEventType::Returned, $movement->id, $by, orderItemId: $item->id);
         $missing = $quantity - $units->count();
         if ($missing > 0) {
             $ids = self::insert($item->plant_id, $missing, $movement->id, null, $by, 'Hàng hoàn của đơn giao trước khi có mã từng chậu: in tem dán lại');
@@ -229,7 +232,7 @@ class PlantUnitService
      *
      * @param  Collection<int, PlantUnit>  $units
      */
-    public function change(Collection $units, PlantUnitStatus $from, PlantUnitStatus $to, string $event, StockMovement $movement, ?int $by, ?string $note = null): void
+    public function change(Collection $units, PlantUnitStatus $from, PlantUnitStatus $to, PlantUnitEventType $event, StockMovement $movement, ?int $by, ?string $note = null): void
     {
         foreach ($units as $u) {
             if ($u->plant_id !== $movement->plant_id) {
@@ -245,7 +248,7 @@ class PlantUnitService
     /** @param Collection<int, PlantUnit> $units */
     private function markShipped(Collection $units, OrderItem $item, ?int $by): void
     {
-        $this->setStatus($units, PlantUnitStatus::Sold, 'shipped', null, $by, orderItemId: $item->id);
+        $this->setStatus($units, PlantUnitStatus::Sold, PlantUnitEventType::Shipped, null, $by, orderItemId: $item->id);
     }
 
     /**
@@ -254,7 +257,7 @@ class PlantUnitService
      *
      * @param  Collection<int, PlantUnit>  $units
      */
-    private function setStatus(Collection $units, PlantUnitStatus $to, string $event, ?int $movementId, ?int $by, ?string $note = null, ?int $orderItemId = null): void
+    private function setStatus(Collection $units, PlantUnitStatus $to, PlantUnitEventType $event, ?int $movementId, ?int $by, ?string $note = null, ?int $orderItemId = null): void
     {
         if ($units->isEmpty()) {
             return;
@@ -265,7 +268,7 @@ class PlantUnitService
             $update['order_item_id'] = $orderItemId;
         }
         PlantUnit::whereIn('id', $units->modelKeys())->update($update);
-        DB::table('plant_unit_events')->insert($units->map(fn (PlantUnit $u) => ['plant_unit_id' => $u->id, 'type' => $event,
+        DB::table('plant_unit_events')->insert($units->map(fn (PlantUnit $u) => ['plant_unit_id' => $u->id, 'type' => $event->value,
             'stock_movement_id' => $movementId, 'order_item_id' => $orderItemId, 'note' => $note, 'created_by' => $by, 'created_at' => $now])->all());
         foreach ($units as $u) {
             $u->status = $to;

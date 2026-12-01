@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PlantUnitEventType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -12,7 +13,7 @@ use LogicException;
  *
  * @property int $id
  * @property int $plant_unit_id
- * @property string $type
+ * @property PlantUnitEventType $type
  * @property int|null $stock_movement_id
  * @property int|null $order_item_id
  * @property string|null $note
@@ -26,13 +27,12 @@ class PlantUnitEvent extends Model
 {
     const UPDATED_AT = null;
 
-    public const LABELS = [
-        'created' => 'Nhập kho / phát mã', 'shipped' => 'Giao cho đơn', 'returned' => 'Hoàn về kho',
-        'damaged' => 'Xuất hủy (lỗi)', 'lost' => 'Kiểm kê: thất lạc', 'found' => 'Kiểm kê: tìm thấy lại',
-        'to_supplier' => 'Trả nhà cung cấp', 'voided' => 'Hủy mã: phiếu nhập ghi thừa',
-    ];
-
     protected $guarded = ['*'];
+
+    protected function casts(): array
+    {
+        return ['type' => PlantUnitEventType::class];
+    }
 
     protected static function booted(): void
     {
@@ -60,6 +60,6 @@ class PlantUnitEvent extends Model
 
     public function label(): string
     {
-        return self::LABELS[$this->type] ?? $this->type;
+        return $this->type->label();
     }
 }

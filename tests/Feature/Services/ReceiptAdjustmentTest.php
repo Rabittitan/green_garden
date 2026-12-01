@@ -55,7 +55,7 @@ class ReceiptAdjustmentTest extends TestCase
     private function receipt(int $qty, int $cost): GoodsReceipt
     {
         $r = $this->purchases->createReceipt($this->staff, $this->supplier(), null, [1 => ['quantity_received' => $qty, 'unit_cost' => $cost]]);
-        $this->purchases->completeReceipt($r, $this->admin()->id);
+        $this->purchases->completeReceipt($r, $this->admin());
 
         return $r->refresh();
     }
@@ -68,7 +68,7 @@ class ReceiptAdjustmentTest extends TestCase
         $this->purchases->approve($pr, $this->admin());
         $this->purchases->markOrdered($pr->refresh(), $this->supplier(), $this->staff);
         $r = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr->refresh(), [1 => ['quantity_received' => $received, 'unit_cost' => $cost]]);
-        $this->purchases->completeReceipt($r, $this->staff->id);
+        $this->purchases->completeReceipt($r, $this->staff);
 
         return $r->refresh();
     }
@@ -87,7 +87,7 @@ class ReceiptAdjustmentTest extends TestCase
         [$p1, $p2] = $this->pots($r, 2);
         $boss = $this->kho();                                                           // 01/12: NV kho lập, quản trị viên duyệt
         $adj = $this->adjust->create($boss, $r, [$p1 => ['kind' => 'return', 'note' => 'Úng rễ'], $p2 => ['kind' => 'return']], [], null, 'Trả NCC 2 chậu úng rễ');
-        $this->assertSame('submitted', $adj->status);
+        $this->assertSame('submitted', $adj->status->value);
         $this->assertSame([$stock, $cost], [$plant->refresh()->stock, $plant->cost_price]);       // chưa duyệt: chưa đổi kho
 
         // Chậu đang bị phiếu giữ: không giao được, không lập phiếu báo lỗi được
@@ -156,7 +156,7 @@ class ReceiptAdjustmentTest extends TestCase
 
         // Nhận nốt 3 chậu theo yêu cầu: yêu cầu về "đã nhận đủ"
         $more = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr, [1 => ['quantity_received' => 3, 'unit_cost' => 90000]]);
-        $this->purchases->completeReceipt($more, $this->staff->id);
+        $this->purchases->completeReceipt($more, $this->staff);
         $this->assertSame(PR::Received, $pr->refresh()->status);
     }
 
@@ -245,7 +245,7 @@ class ReceiptAdjustmentTest extends TestCase
         $this->post(route('admin.receipt-adjustments.approve', $adj))->assertNoAccess();   // nhân viên không duyệt được (admin:admin)
 
         $this->actingAs($this->admin())->post(route('admin.receipt-adjustments.approve', $adj))->assertRedirect()->assertSessionHas('success');
-        $this->assertSame('approved', $adj->refresh()->status);
+        $this->assertSame('approved', $adj->refresh()->status->value);
         $this->get(route('admin.goods-receipts.show', $r))->assertOk()->assertSee('data-testid="receipt-corrected"', false);
         $this->get(route('admin.inventory.show', 1))->assertOk()->assertSeeText('Trả nhà cung cấp')->assertSeeText('Bớt nhập thừa');
         $this->get(route('admin.units.index', ['ma' => $b]))->assertOk()->assertSeeText('Đã trả NCC');

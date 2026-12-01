@@ -6,7 +6,7 @@
     $me = auth()->user();
     $pots = $adj->items->whereIn('kind', ['return', 'excess']);
     $prices = $adj->items->where('kind', 'price');
-    $approved = $adj->status === 'approved';
+    $approved = $adj->status === \App\Enums\ReceiptAdjustmentStatus::Approved;
     $value = $pots->sum('old_unit_cost');
 @endphp
 <a href="{{ route('admin.receipt-adjustments.index') }}" class="text-green text-decoration-none"><i class="fa fa-arrow-left"></i> Điều chỉnh nhập / trả NCC</a>
@@ -70,7 +70,7 @@
             <div class="mt-2" style="white-space: pre-line">{{ $adj->reason }}</div>
         </div>
 
-        @if($adj->status === 'submitted')
+        @if($adj->status === \App\Enums\ReceiptAdjustmentStatus::Submitted)
             @if($me->isAdmin() && $me->id !== $adj->created_by)
                 <form method="POST" action="{{ route('admin.receipt-adjustments.approve', $adj) }}" class="gg-panel gg-panel-body mb-3"
                       onsubmit="return confirm('Duyệt phiếu {{ $adj->code }}? Kho, giá vốn và phiếu nhập sẽ được điều chỉnh, không hoàn tác được.')">@csrf

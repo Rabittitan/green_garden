@@ -49,7 +49,7 @@ duyệt bớt nhập thừa vs phiếu nhập khác của cùng yêu cầu · NV
 2 quản trị viên xác nhận cùng khoản hoàn · 3 quản trị viên xác nhận cùng đơn · 3 người cùng bấm "Lập từ cây dưới ngưỡng" (chỉ ra 1 yêu cầu).
 
 ## 5. Trình duyệt 4 vai trò — `tests/Browser/roles.e2e.cjs`
-23 bước, chạy tay (hướng dẫn ở đầu file). Khách (COD, VNPay, thanh toán lại, hủy, ghi chú, hóa đơn, sổ địa chỉ, đánh giá, hỏi đáp,
+23 bước, chạy trên CI mỗi lần đẩy code (job `e2e`, từ 01/12) và chạy tay được (hướng dẫn ở đầu file). Khách (COD, VNPay, thanh toán lại, hủy, ghi chú, hóa đơn, sổ địa chỉ, đánh giá, hỏi đáp,
 áp mã tại chỗ, đổi tỉnh tính lại tiền) · NV bán hàng (xác nhận đơn, gỡ đánh giá, trả lời hỏi đáp, slide, tin tức có ảnh,
 không vào được chức năng quản trị, tìm đơn ở ô tìm nhanh, không thấy mã chậu) · NV kho (đăng nhập vào Việc cần làm, quét tem đóng gói,
 phiếu báo lỗi, in tem QR, yêu cầu nhập, đặt NCC, nhập kho, gõ / quét mã chậu vào ô tìm nhanh) · quản trị (duyệt phiếu lỗi, duyệt nhập,

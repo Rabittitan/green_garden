@@ -99,7 +99,7 @@ class GoodsReceiptController extends Controller
     public function complete(Request $request, GoodsReceipt $goodsReceipt): RedirectResponse
     {
         try {
-            $this->purchases->completeReceipt($goodsReceipt, $request->user()->id);
+            $this->purchases->completeReceipt($goodsReceipt, $request->user());
         } catch (BusinessException $e) {
             return back()->with('error', $e->getMessage());
         }

@@ -3,7 +3,7 @@
 
 @section('content')
 @php
-    $draft = $count->status === 'draft';
+    $draft = $count->status === \App\Enums\StockCountStatus::Draft;
     $sum = fn (string $key) => collect($preview)->sum(fn ($p) => is_array($p[$key]) ? count($p[$key]) : $p[$key]);
     $missingValue = $count->items->sum(fn ($i) => count($preview[$i->id]['missing'] ?? []) * $i->unit_cost);
     $short = $count->items->filter(fn ($i) => $i->variance() < 0);
@@ -11,7 +11,7 @@
 @endphp
 <a href="{{ route('admin.stock-counts.index') }}" class="text-green text-decoration-none no-print"><i class="fa fa-arrow-left"></i> Phiếu kiểm kê</a>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-2">
-    <h4 class="fw-bold mb-0">Phiếu {{ $count->code }} <span class="badge {{ ['draft' => 'bg-warning text-dark', 'completed' => 'bg-success', 'cancelled' => 'bg-secondary'][$count->status] }} fs-6">{{ $count->statusLabel() }}</span></h4>
+    <h4 class="fw-bold mb-0">Phiếu {{ $count->code }} <span class="badge {{ $count->statusBadge() }} fs-6">{{ $count->statusLabel() }}</span></h4>
     <button type="button" class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()"><i class="fa fa-print"></i> In báo cáo</button>
 </div>
 <p class="text-muted mb-3">Phạm vi: {{ $count->category->name ?? 'mọi cây đang bán' }} · Lập bởi {{ $count->creator->name }} lúc @vndt($count->created_at)

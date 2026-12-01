@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\PlantUnitStatus;
+use App\Enums\StockCountStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
@@ -47,7 +48,7 @@ class StockCountController extends Controller
     {
         $stockCount->load(['items' => fn ($q) => $q->with('plant')->orderBy('id'), 'creator', 'completer', 'category']);
 
-        $preview = $stockCount->status === 'draft' ? $this->counts->preview($stockCount) : [];
+        $preview = $stockCount->status === StockCountStatus::Draft ? $this->counts->preview($stockCount) : [];
 
         return view('admin.stock-counts.show', [
             'count' => $stockCount,
