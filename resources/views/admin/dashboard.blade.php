@@ -17,6 +17,18 @@
         ['Phí ship thu của khách', $cur['shipping'], $prev['shipping'], true, 'fa-truck', '#eceff1', '#455a64', 'không tính vào doanh thu hàng'],
     ];
 @endphp
+@if($approvals !== [])
+    <div class="gg-panel p-3 mb-3 border border-warning" data-testid="dashboard-approvals">
+        <div class="fw-bold mb-2"><i class="fa fa-stamp text-warning"></i> Chờ bạn duyệt
+            <a href="{{ route('admin.tasks') }}" class="small fw-normal ms-2">Mở trang Việc cần làm →</a></div>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach($approvals as $item)
+                <a href="{{ $item->url }}" class="btn btn-sm {{ $item->urgent > 0 ? 'btn-danger' : 'btn-outline-dark' }}">
+                    <i class="fa {{ $item->icon }}"></i> {{ $item->title }} <span class="badge bg-warning text-dark ms-1">{{ $item->count }}</span></a>
+            @endforeach
+        </div>
+    </div>
+@endif
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
     <div>
         <span class="gg-eyebrow">Tổng quan</span>

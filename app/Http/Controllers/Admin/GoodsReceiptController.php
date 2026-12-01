@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\GoodsReceiptStatus;
 use App\Enums\PlantUnitStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
@@ -24,7 +25,9 @@ class GoodsReceiptController extends Controller
     public function index(Request $request): View
     {
         $q = Search::clean($request->query('q'));                           // mã phiếu, số HĐ NCC, tên NCC hoặc mã yêu cầu
+        $status = GoodsReceiptStatus::tryFrom((string) $request->query('status'));   // vd phiếu nháp chưa nhập kho (trang Việc cần làm)
         $receipts = GoodsReceipt::with(['supplier', 'purchaseRequest', 'receiver'])
+            ->when($status, fn ($w) => $w->where('status', $status->value))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
                 ->orWhere('supplier_invoice_no', 'like', Search::contains($q))
                 ->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', Search::contains($q)))

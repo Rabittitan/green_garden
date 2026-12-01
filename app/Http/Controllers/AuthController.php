@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\NoAccessRedirect;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -33,8 +34,8 @@ class AuthController extends Controller
         if (Auth::attempt($credentials + ['is_active' => true])) {
             $request->session()->regenerate();                 // đổi session id để chống tấn công session fixation
 
-            if (Auth::user()->isBackOffice()) {                // nhân viên / quản trị
-                return redirect()->route('admin.dashboard');
+            if (Auth::user()->isBackOffice()) {                // quản trị viên -> Thống kê; nhân viên -> Việc cần làm (01/12)
+                return redirect()->route(NoAccessRedirect::adminLanding(Auth::user()));
             }
 
             return redirect()->intended(route('home'));        // khách: quay lại trang đang xem trước khi đăng nhập

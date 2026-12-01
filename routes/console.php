@@ -6,6 +6,7 @@ use App\Models\PaymentWebhookLog;
 use App\Models\User;
 use App\Notifications\Admin\LowStockDigest;
 use App\Notifications\Admin\ReconcileFailed;
+use App\Services\BankTransferAlertService;
 use App\Services\CouponGiftService;
 use App\Services\MembershipService;
 use App\Services\OrderService;
@@ -34,6 +35,11 @@ Artisan::command('inspire', function () {
 Artisan::command('orders:expire-unpaid', function (OrderService $orders) {
     $this->info('Đã hủy '.$orders->expireOverdue().' đơn quá hạn thanh toán.');
 })->purpose('Hủy đơn chờ thanh toán đã quá hạn, trả hàng về kho');
+
+// Đơn chuyển khoản sắp tự hủy mà quản trị viên chưa xác nhận đã nhận tiền (01/12): nhắc 1 lần mỗi đơn.
+Artisan::command('orders:remind-bank-transfers', function (BankTransferAlertService $alerts) {
+    $this->info('Đã nhắc quản trị viên '.$alerts->remindExpiring().' đơn chuyển khoản sắp tự hủy.');
+})->purpose('Email nhắc quản trị viên các đơn chuyển khoản chưa xác nhận sắp tới giờ tự hủy');
 
 // Một việc duy nhất cho đơn vừa qua hạn đổi trả (gộp 30/11, trước là membership:record-spend + coupons:issue-gifts):
 // cộng chi tiêu xét hạng rồi tặng mã theo luật, cùng một giá trị đơn (Order::NET_GOODS_PAID_SQL). Mỗi bước tự chống chạy trùng.
@@ -147,6 +153,7 @@ Artisan::command('shop:reconcile', function () {
 
 Schedule::command('orders:expire-unpaid')->everyMinute()->withoutOverlapping();
 Schedule::command('orders:after-return-window')->hourly()->withoutOverlapping();
+Schedule::command('orders:remind-bank-transfers')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('inventory:low-stock-digest')->dailyAt('07:47')->timezone('Asia/Ho_Chi_Minh');
 Schedule::command('payments:prune-webhook-logs')->dailyAt('03:23')->timezone('Asia/Ho_Chi_Minh');
 Schedule::command('shop:reconcile')->dailyAt('02:17')->timezone('Asia/Ho_Chi_Minh');

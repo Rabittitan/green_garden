@@ -1,6 +1,7 @@
 /*
  * Kịch bản trình duyệt 4 vai trò (khách / NV bán hàng / NV kho / quản trị) — H5, bổ sung H8 (CSP, thanh toán lại, trang lỗi),
  * 26/11: quét mã từng chậu khi đóng gói, phiếu báo lỗi, in tem QR, bong bóng mạng xã hội. 30/11: tách NV kho / NV bán hàng.
+ * 01/12: trang "Việc cần làm" (trang đầu của nhân viên), áp mã / đổi tỉnh ở trang đặt hàng không tải lại trang.
  * Chuẩn bị: php artisan migrate:fresh --seed ; php artisan storage:link ; tạo NV bán hàng staff@greenlife.test và
  *           NV kho kho@greenlife.test (role warehouse), mật khẩu 123456 ;
  *           PAYMENT_GATEWAY=fake, APP_ENV=local ; php artisan serve
@@ -49,6 +50,12 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
   await login(admin, 'admin@greenlife.test');
   let orderUrl;
 
+  await step('đăng nhập: nhân viên vào trang Việc cần làm, quản trị viên vào Thống kê', async () => {
+    for (const p of [staff, kho]) if (new URL(p.url()).pathname !== '/admin/viec-can-lam') throw new Error('nhân viên vào ' + p.url());
+    if (new URL(admin.url()).pathname !== '/admin') throw new Error('quản trị viên vào ' + admin.url());
+    await expect(kho, 'Việc cần làm'); await expect(admin, 'Thống kê kinh doanh');
+  });
+
   // ===== KHÁCH: đặt COD
   await step('khách: thêm cây, đặt COD', async () => {
     await customer.goto(B + '/cay-canh/1'); await customer.fill('input[name=quantity]', '1');
@@ -68,6 +75,8 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     await staff.goto(B + '/admin/orders'); await click(staff, 'text=Chi tiết'); await expect(staff, 'Ghi chú của khách:');
     await click(staff, 'text=Xác nhận đơn'); await expect(staff, 'Bước tiếp theo do NV kho làm');
     if (await staff.isVisible('#dong-goi')) throw new Error('NV bán hàng thấy khung đóng gói');
+    await kho.goto(B + '/admin/viec-can-lam'); await expect(kho, 'data-task="pack"');            // việc mới hiện trong hàng việc của NV kho
+    if (!(await kho.isVisible('[data-testid="menu-tasks-count"]'))) throw new Error('menu không hiện số việc');
     await kho.goto(staff.url());
     if (!(await kho.isDisabled('[data-pack-submit]'))) throw new Error('chưa quét mà nút giao không bị khóa');
     if (await kho.isVisible('text=Hủy đơn')) throw new Error('NV kho thấy nút hủy đơn');
@@ -94,8 +103,8 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
   await step('nhân viên: không thấy menu quản trị tiền / mã / hạng', async () => {
     await staff.goto(B + '/admin'); const html = await staff.content();
     if (html.includes('Mã giảm giá') || html.includes('Hạng thành viên')) throw new Error('nhân viên thấy menu chỉ dành cho quản trị');
-    await staff.goto(B + '/admin/coupons');                                       // không có quyền -> về trang đầu khu quản trị + thông báo nổi
-    if (new URL(staff.url()).pathname !== '/admin') throw new Error('không bị chuyển về trang đầu: ' + staff.url());
+    await staff.goto(B + '/admin/coupons');                                       // không có quyền -> về trang đầu của nhân viên (Việc cần làm) + thông báo nổi
+    if (new URL(staff.url()).pathname !== '/admin/viec-can-lam') throw new Error('không bị chuyển về trang đầu: ' + staff.url());
     if (!(await staff.isVisible('.gg-toast.error'))) throw new Error('thiếu thông báo nổi "không có quyền"');
     await expect(staff, 'Bạn không có quyền truy cập trang đó.');
   });
@@ -192,16 +201,24 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     await admin.fill('input[name=provider_ref]', 'VNP-RF-E2E'); await click(admin, 'button:has-text("Đã hoàn")');
     await expect(admin, 'Đã hoàn tiền');
   });
-  await step('quản trị: tạo mã giảm giá, khách dùng được', async () => {
+  await step('quản trị: tạo mã giảm giá; khách áp mã tại chỗ (không mất địa chỉ đang gõ), đổi tỉnh thì tính lại', async () => {
     await admin.goto(B + '/admin/coupons/create'); await admin.fill('input[name=code]', 'E2E15'); await admin.fill('input[name=name]', 'E2E');
     await admin.fill('input[name=value]', '15'); await click(admin, 'button:has-text("Lưu")'); await expect(admin, 'E2E15');
     await customer.goto(B + '/cay-canh/5'); await click(customer, 'form[action*="gio-hang/them"] button');
-    await customer.goto(B + '/dat-hang'); await customer.fill('input[name=coupon_code]', 'e2e15');
-    await click(customer, 'form[action$="ap-ma"] button'); await expect(customer, 'Mã E2E15');
+    await customer.goto(B + '/dat-hang'); await customer.fill('#f-address_line', '99 Đường E2E'); await customer.fill('input[name=coupon_code]', 'e2e15');
+    await customer.click('form[action$="ap-ma"] button');                         // JS gửi tại chỗ, không tải lại trang
+    await customer.waitForFunction(() => document.querySelector('[data-checkout-summary]').textContent.replace(/\s+/g, ' ').includes('Đang dùng mã E2E15'), null, { timeout: 5000 });
+    if ((await customer.inputValue('#f-address_line')) !== '99 Đường E2E') throw new Error('mất địa chỉ đang gõ');
+    await Promise.all([customer.waitForResponse(r => r.url().includes('/dat-hang/phi-ship') && r.ok()), customer.selectOption('#f-province', 'Thành phố Hà Nội')]);
+    await customer.waitForTimeout(200);
+    const totals = await customer.$$eval('[data-quote-total]', l => l.map(e => e.textContent.trim()));
+    const expected = await customer.inputValue('[data-quote-total-input]');
+    if (new Set(totals).size !== 1 || totals[0].replace(/\D/g, '') !== expected) throw new Error('tổng không khớp: ' + totals.join(' / ') + ' vs ' + expected);
+    await expect(customer, 'Mã E2E15');
   });
   await step('quản trị trên điện thoại (390px): các trang danh sách không tràn ngang', async () => {
     await admin.setViewportSize({ width: 390, height: 844 });
-    for (const u of ['/admin', '/admin/orders', '/admin/articles', '/admin/slides', '/admin/plants', '/admin/inventory', '/admin/coupons', '/admin/customers', '/admin/tiers', '/admin/purchase-requests', '/admin/goods-receipts', '/admin/suppliers']) {
+    for (const u of ['/admin', '/admin/viec-can-lam', '/admin/orders', '/admin/articles', '/admin/slides', '/admin/plants', '/admin/inventory', '/admin/coupons', '/admin/customers', '/admin/tiers', '/admin/purchase-requests', '/admin/goods-receipts', '/admin/suppliers']) {
       await admin.goto(B + u); const w = await admin.evaluate(() => document.documentElement.scrollWidth);
       if (w > 391) throw new Error(u + ' tràn ngang: ' + w + 'px');
     }

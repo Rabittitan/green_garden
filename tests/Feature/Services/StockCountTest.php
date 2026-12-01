@@ -159,7 +159,7 @@ class StockCountTest extends TestCase
         $this->get(route('admin.stock-counts.show', $count))->assertSee(UnitCode::format($missing[0]))->assertSee('5</span> chậu · '.Format::money(5 * $item->unit_cost), false);
         // 01/12: NV kho quét xong không tự chốt (không thấy nút, gọi thẳng cũng bị chặn); quản trị viên kiểm rồi chốt
         $this->get(route('admin.stock-counts.show', $count))->assertSee('data-testid="count-wait-admin"', false)->assertDontSee('data-testid="count-complete"', false);
-        $this->put(route('admin.stock-counts.complete', $count), ['notes' => [$item->id => 'Mất 5']])->assertNoAccess('admin.orders.index');
+        $this->put(route('admin.stock-counts.complete', $count), ['notes' => [$item->id => 'Mất 5']])->assertNoAccess('admin.tasks');
         $this->assertSame(30, $this->stock(1));
         $this->actingAs($this->admin())->get(route('admin.stock-counts.show', $count))->assertSee('data-testid="count-complete"', false);
         $this->put(route('admin.stock-counts.complete', $count), ['notes' => [$item->id => 'Mất 5']])->assertSessionHas('success');

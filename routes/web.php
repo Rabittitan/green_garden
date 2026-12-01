@@ -24,6 +24,7 @@ use App\Http\Controllers\Admin\StaffController as AdminStaffController;
 use App\Http\Controllers\Admin\StockCountController as AdminStockCountController;
 use App\Http\Controllers\Admin\SupplierController as AdminSupplierController;
 use App\Http\Controllers\Admin\TierController as AdminTierController;
+use App\Http\Controllers\Admin\WorkQueueController as AdminWorkQueueController;
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CartController;
@@ -137,6 +138,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(function () {
     // Trang đầu: nhân viên không có quyền "Thống kê" được chuyển tới mục đầu tiên mình được dùng
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    // Việc cần làm theo vai trò / nhóm quyền (trang đầu của nhân viên, 01/12). Chỉ đọc.
+    Route::get('/viec-can-lam', [AdminWorkQueueController::class, 'index'])->name('tasks');
 
     // Từng chậu: kiểm tra mã khi quét (giao hàng, báo lỗi, kiểm kê) + in tem (phiếu nhập, kho). Chỉ đọc.
     Route::get('/units/check', [AdminPlantUnitController::class, 'check'])->name('units.check');

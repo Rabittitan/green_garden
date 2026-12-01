@@ -277,15 +277,17 @@ class PaymentService
             if ($refund->type !== PaymentType::Refund || $refund->status !== PaymentState::Pending) {
                 throw new BusinessException('Khoản hoàn tiền không ở trạng thái chờ.');
             }
-            $note = trim(($refund->note ?? '').' | Xác nhận bởi '.$by->name);
+            $decision = ' | Xác nhận bởi '.$by->name;
             if ($amount !== null && $amount !== $refund->amount) {
                 $max = $this->refundableAmount($order) + $refund->amount;      // còn hoàn được, tính cả chính khoản này
                 if ($amount < 1 || $amount > $max) {
                     throw new BusinessException('Số tiền hoàn phải từ 1đ đến '.Format::money($max).'.');
                 }
-                $note .= ' | Đề xuất '.Format::money($refund->amount).', chốt '.Format::money($amount);
+                $decision .= ' | Đề xuất '.Format::money($refund->amount).', chốt '.Format::money($amount);
                 $refund->amount = $amount;
             }
+            // Cột note 255 ký tự: ghi chú cũ dài thì cắt phần ghi chú, không cắt mất người xác nhận / số tiền đã chốt
+            $note = trim(mb_substr($refund->note ?? '', 0, max(0, 255 - mb_strlen($decision))).$decision);
             $refund->forceFill(['status' => PaymentState::Succeeded, 'paid_at' => now(), 'provider_txn_no' => $providerRef,
                 'note' => mb_substr($note, 0, 255)])->save();
             $this->recalc($order);

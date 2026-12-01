@@ -1,6 +1,6 @@
 # H8 — Báo cáo nghiệm thu GreenGarden Shop
 
-**Ngày:** 17/11/2026, cập nhật số liệu 23/11/2026 · **Nhánh:** `claude/sweet-archimedes-sb7rwp` · **Môi trường chuẩn:** PHP 8.4 + MySQL 8.0 (CI GitHub Actions) · Laravel 12.71
+**Ngày:** 17/11/2026, cập nhật số liệu 01/12/2026 · **Nhánh:** `claude/sweet-archimedes-sb7rwp` · **Môi trường chuẩn:** PHP 8.4 + MySQL 8.0 (CI GitHub Actions) · Laravel 12.71
 
 ## Kết luận
 
@@ -8,12 +8,12 @@
 
 | Chỉ số | Kết quả |
 |---|---|
-| Test tự động (MySQL thật) | **544 test qua**, 47.468 assertion, ~3,5 phút (lúc nghiệm thu 17/11: 370 test) |
+| Test tự động (MySQL thật) | **579 test qua**, 48.221 assertion, ~5 phút (lúc nghiệm thu 17/11: 370 test) |
 | Larastan level 6 | 0 lỗi |
 | Pint (định dạng) | sạch |
 | `composer audit` | 0 lỗ hổng |
-| Kịch bản trình duyệt 3 vai trò | **15/15 bước đạt** (lúc nghiệm thu: 12 bước; thêm sổ địa chỉ, đăng tin có ảnh, admin trên điện thoại); không có lỗi JS, lỗi 5xx hay vi phạm CSP |
-| `shop:reconcile` sau kịch bản trình duyệt | **8/8 ✓** (3 đơn, 5 giao dịch, 21 bút toán kho) |
+| Kịch bản trình duyệt 4 vai trò | **22/22 bước đạt** (lúc nghiệm thu: 12 bước, 3 vai trò; nay thêm NV kho, quét tem đóng gói, phiếu báo lỗi, in tem QR, trang Việc cần làm, áp mã tại chỗ và đổi tỉnh, quản trị trên điện thoại); không có lỗi JS, lỗi 5xx hay vi phạm CSP |
+| `shop:reconcile` sau kịch bản trình duyệt | **10/10 ✓** (gồm suất flash sale và số chậu trên kệ) |
 
 ---
 
@@ -54,7 +54,7 @@
   - Mở trang đơn **đã quá hạn thanh toán** thì đơn tự hủy. Đây đúng là việc cron vẫn làm mỗi phút, không ai lợi dụng được để làm gì khác.
 - **Quy tắc giữ nguyên:** đơn VNPay bỏ dở vẫn giữ lượt dùng mã "đơn đầu tiên" cho tới khi đơn hết hạn (B9). Mục đích là chống lạm dụng; thông báo lỗi có ghi rõ.
 
-## Thay đổi sau nghiệm thu (18–30/11/2026)
+## Thay đổi sau nghiệm thu (18/11–01/12/2026)
 
 Mỗi đợt đều chạy lại đủ: toàn bộ test trên MySQL, Larastan, Pint, kịch bản trình duyệt, `shop:reconcile`; lỗi sửa đều có test đỏ trên code cũ.
 
@@ -82,6 +82,7 @@ Mỗi đợt đều chạy lại đủ: toàn bộ test trên MySQL, Larastan, P
 | Gom luồng chồng chéo (30/11, "làm hết 1–7") | (1) Chậu nằm trong phiếu báo lỗi / phiếu điều chỉnh nhập chờ duyệt không giao, không tự chọn, không tính thất lạc khi kiểm kê (**sửa lỗi**: cây báo chết vẫn quét giao được). (2) Một cửa xóa chậu: hàng hoàn hỏng thành phiếu báo lỗi "Hỏng khi vận chuyển" chờ quản trị viên khác duyệt; kiểm kê thất lạc > 2 chậu hoặc > 500.000đ cần quản trị viên khác người tạo chốt. (3) Bắt buộc "Đặt hàng nhà cung cấp" trước khi nhập, phiếu nhập theo yêu cầu dùng đúng NCC đã đặt. (4) Một việc hằng giờ `orders:after-return-window` cho chi tiêu + quà tặng, chung giá trị đơn. (5) Tiền hoàn khi nhận hàng hoàn là đề xuất, quản trị viên chốt số thực chuyển. (6) Phiếu điều chỉnh nhập / trả NCC (**2 migration mới**, xem C2). (7) Email nhắc hàng sắp hết mỗi sáng, đánh dấu chậu đã in tem | `FlowOverlap30Test` (7 test, đỏ trên code cũ), `ReceiptAdjustmentTest`, `LowStockAndLabelsTest`; 4 test đua mới (lập phiếu lỗi / phiếu trả NCC đúng lúc quét giao; duyệt / từ chối phiếu hàng hoàn; duyệt bớt nhập thừa đúng lúc nhập kho phiếu khác cùng yêu cầu) |
 | Vai trò + voucher (30/11, đợt 2) | 4 vai trò: khách, NV bán hàng, NV kho, quản trị (nhóm quyền theo vai trò, quản trị viên tick bớt; đơn hàng: bán hàng xác nhận / hủy, kho đóng gói / giao / nhận hàng hoàn). Trang thanh toán có danh sách voucher và tự áp mã tốt nhất. Trang quản lý voucher: lọc, tìm, bật / tắt nhanh, nhân bản, chi tiết đơn đã dùng. NV bán hàng tặng mã từ trang đơn có hạn mức. Ngưỡng nhập thêm chỉ quản trị viên đặt, sửa nhanh trên trang Kho (**2 migration mới**, xem C2) | `StaffPermissionsTest`, `RoutePermissionMatrixTest` (ma trận quyền theo vai trò), `VoucherAndThresholdTest`; test đua tặng mã đúng lúc chạm hạn mức tháng |
 | Tìm kiếm + 1 quản trị viên (01/12) | Gợi ý khi đang gõ ở ô tìm của khách và trang Kho; bộ lọc trang Kho; ô tìm các danh sách chứng từ kho. Shop chỉ có 1 quản trị viên: NV kho lập + quét phiếu kiểm kê, quản trị viên chỉ chốt; quản trị viên không tự lập phiếu báo lỗi / điều chỉnh nhập / phiếu nhập lẻ, không tự nhận hàng hoàn có chậu hỏng, nên luật "người duyệt khác người lập" không bao giờ kẹt. Không đổi schema | `SearchAndFiltersTest`; các test kiểm kê, phiếu báo lỗi, điều chỉnh nhập, phiếu nhập lẻ cập nhật theo vai trò mới |
+| Rà soát quy trình (01/12, "làm hết 1 đến 4") | (1) Trang **Việc cần làm** theo vai trò / nhóm quyền: việc đang chờ, cách xử lý, link mở đúng danh sách, số việc trên menu; nhân viên đăng nhập vào đây, quản trị viên vào Thống kê với dải "Chờ bạn duyệt" (khung "Việc cần làm" cũ bỏ ngày 24/11 không quay lại). (2) NV kho không nhập tiền hoàn: nhận hàng hoàn luôn đề xuất hoàn toàn bộ, quản trị viên xem số chậu tốt / hỏng và chốt số tiền. (3) Đơn chuyển khoản: email quản trị viên ngay khi khách đặt, nhắc 1 lần khi còn ≤ 3 giờ trước giờ tự hủy (`orders:remind-bank-transfers`, tham số mới `shop.payment.bank_transfer_remind_before_minutes`). (4) Đổi tỉnh ở trang đặt hàng thì tính lại voucher và tự đổi sang mã tốt nhất (khách chưa tự chọn); áp / bỏ mã không tải lại trang. Viết lại tài liệu: luồng nghiệp vụ có sơ đồ (`docs/nghiep-vu/`), sổ tay 4 vai trò (`docs/so-tay/`), README, ADR 008. Không đổi schema | `FlowReview01Test` (4 test, đỏ trên code cũ); `QueryBudgetTest` thêm trang Việc cần làm (số câu SQL cố định); kịch bản trình duyệt 22 bước (thêm đăng nhập vào Việc cần làm, áp mã tại chỗ không mất địa chỉ, đổi tỉnh tính lại tổng) |
 | Phí ship theo cây + dọn CSDL (30/11) | Phí ship = phí gốc cao nhất trong đơn (1 lần) + phí "mỗi cây thêm" của các cây còn lại, × hệ số % vùng của tỉnh nhận hàng, làm tròn lên 1.000đ; thay cách tính theo vùng + cân nặng. Cây đang có điền sẵn 30.000đ / 5.000đ, vùng đang có 100%. Xóa cột / bảng không dùng (xem C2) | `ShippingZoneTest` viết lại theo các ví dụ chủ shop duyệt (1 cây 32.000đ; 10 cây 68.000đ; đơn 2 loại ở vùng 150% = 105.000đ; làm tròn) |
 
 ## Chưa kiểm được trong môi trường này (không tính là đạt)

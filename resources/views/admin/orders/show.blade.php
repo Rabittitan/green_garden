@@ -211,10 +211,10 @@
                 @include('admin.partials.scanner', ['label' => 'Quét tem chậu HỎNG (chậu tốt không cần quét)', 'id' => 'return-scan'])
                 <div data-pack-inputs></div>
                 @if($refundable > 0)
-                    <label class="form-label">Số tiền hoàn <strong>đề xuất</strong> cho khách (tối đa @money($refundable)); quản trị viên chốt số tiền khi xác nhận đã chuyển</label>
-                    <input type="number" name="refund_amount" min="1" max="{{ $refundable }}" value="{{ old('refund_amount', $refundable) }}" class="form-control mb-2">
+                    <p class="small text-muted mb-2" data-testid="refund-auto">Tiền hoàn: hệ thống tự đề xuất hoàn toàn bộ số khách đã trả,
+                        quản trị viên xem số chậu tốt / hỏng và chốt số tiền khi chuyển. Kho không cần nhập tiền.</p>
                 @endif
-                <input name="note" class="form-control mb-2" placeholder="Ghi chú (vd: lỗi do khách, trừ phí ship)">
+                <input name="note" class="form-control mb-2" maxlength="255" placeholder="Ghi chú cho quản trị viên (vd: hộp móp, khách đổi ý, cây héo do khách để lâu)">
                 <button class="btn btn-secondary">Xác nhận đã nhận hàng hoàn</button>
             </form>
         @endif
@@ -222,6 +222,11 @@
         {{-- Thanh toán --}}
         <div class="card shadow-sm mb-3">
             <div class="card-header bg-white fw-bold">Giao dịch thanh toán</div>
+            @if($isAdmin && $pendingRefunds->isNotEmpty() && $order->status === S::Returned)
+                <div class="alert alert-warning small mb-0 rounded-0" data-testid="refund-decide">
+                    Hàng hoàn đã nhận: <strong>{{ $order->items->sum('returned_good_qty') }} chậu tốt, {{ $order->items->sum('returned_damaged_qty') }} chậu hỏng</strong>.
+                    Khoản hoàn đang ghi là đề xuất hoàn toàn bộ: nếu trừ phí (vd phí ship khi khách đổi ý) thì sửa số tiền ở dòng hoàn tiền rồi bấm "Đã hoàn".</div>
+            @endif
             <table class="table mb-0 align-middle small">
                 <thead><tr><th>Mã GD</th><th>Loại</th><th>Số tiền</th><th>Trạng thái</th><th>Mã cổng / NH</th><th>Thời gian</th><th></th></tr></thead>
                 <tbody>

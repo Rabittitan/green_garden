@@ -118,7 +118,10 @@ class DashboardTrendTest extends TestCase
         $this->assertStringContainsString('data-testid="by-category"', $html);
         $this->assertStringContainsString('data-testid="top-plants"', $html);
         $this->assertStringContainsString('data-testid="top-customers"', $html);
-        $this->assertStringNotContainsString('Việc cần làm', $html);                        // đã bỏ theo yêu cầu
+        // Khung "Việc cần làm" cũ (đếm đơn theo trạng thái) đã bỏ theo yêu cầu 24/11: không quay lại. Từ 01/12 việc nằm ở trang
+        // riêng (menu "Việc cần làm"); Thống kê chỉ có dải "Chờ bạn duyệt" cho quản trị viên khi có chứng từ / tiền chờ duyệt.
+        $this->assertStringNotContainsString('gg-todo', $html);
+        $this->assertStringNotContainsString('Đơn chờ xác nhận', $html);
         $this->assertStringNotContainsString('Đơn theo trạng thái', $html);
     }
 

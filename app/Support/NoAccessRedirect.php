@@ -2,8 +2,6 @@
 
 namespace App\Support;
 
-use App\Enums\StaffPermission;
-use App\Http\Controllers\Admin\DashboardController;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,7 +11,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 /**
  * Lỗi 403 (không có quyền / link ký sai) trên TRANG WEB: thay vì trang lỗi, đưa người dùng về trang đầu của vai trò
  * kèm thông báo nổi (yêu cầu chủ shop 26/11):
- *  - nhân viên / quản trị -> trang đầu khu quản trị (Thống kê, hoặc mục đầu tiên nhân viên được cấp quyền);
+ *  - quản trị viên -> Thống kê; nhân viên -> Việc cần làm (01/12);
  *  - khách / chưa đăng nhập -> trang chủ shop.
  * Giữ nguyên 403 khi: gọi JSON (máy quét, AJAX), hoặc route không có phiên (VD /storage/...).
  * Kiểm quyền vẫn chạy trước khi nạp model từ URL: id có hay không đều nhận cùng một phản hồi (không dò được id).
@@ -39,18 +37,12 @@ final class NoAccessRedirect
         return redirect()->to($home)->with('error', $message);
     }
 
-    /** Trang đầu khu quản trị của nhân viên: Thống kê nếu có quyền, không thì mục đầu tiên được cấp (chuyển 1 lần, giữ được thông báo). */
+    /**
+     * Trang đầu khu quản trị: quản trị viên -> Thống kê; nhân viên -> Việc cần làm (01/12; nhân viên chưa được cấp nhóm quyền nào
+     * thấy trang "chưa được cấp quyền" ở đó). Trang này không bao giờ trả 403 nên chuyển 1 lần, giữ được thông báo.
+     */
     public static function adminLanding(User $user): string
     {
-        if ($user->hasPermission(StaffPermission::Reports)) {
-            return 'admin.dashboard';
-        }
-        foreach (DashboardController::LANDING as $perm => $route) {
-            if ($user->hasPermission($perm)) {
-                return $route;
-            }
-        }
-
-        return 'admin.dashboard';                                            // trang "chưa được cấp quyền dùng mục nào"
+        return $user->isAdmin() ? 'admin.dashboard' : 'admin.tasks';
     }
 }

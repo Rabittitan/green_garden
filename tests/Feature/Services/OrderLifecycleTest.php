@@ -161,10 +161,13 @@ class OrderLifecycleTest extends TestCase
         $order = $this->orders->markReturning($order, ActorType::Customer, $this->customer(), 'Cây héo')->refresh();
         $item = $order->items()->sole();
         $order = $this->orders->receiveReturn($order, [$item->id => ['good' => 0, 'damaged' => 1]], $this->kho(),
-            refundAmount: 250000, note: 'Không hoàn phí ship')->refresh();
+            note: 'Khách báo cây héo')->refresh();
 
         $this->assertSame(PaymentStatus::RefundPending, $order->payment_status);
-        $this->assertSame(250000, $order->refunds()->sole()->amount);
+        $refund = $order->refunds()->sole();
+        $this->assertSame($order->paid_amount, $refund->amount);                         // đề xuất hoàn toàn bộ; quản trị viên chốt khi chuyển
+        $this->assertStringContainsString('0 chậu tốt, 1 chậu hỏng', (string) $refund->note);
+        $this->assertStringContainsString('Ghi chú kho: Khách báo cây héo', (string) $refund->note);
     }
 
     public function test_return_after_window_is_rejected(): void

@@ -11,7 +11,10 @@ Mỗi mốc tiền và đơn hàng cần báo cho khách (C9). Có hai lỗi kin
 - `Notifier::send()` đăng ký qua **`DB::afterCommit`**: chỉ gửi khi transaction ngoài cùng commit thành công. Rollback thì không gửi gì.
 - Notification là `ShouldQueue` trên queue **`database`** (thử 3 lần, sau 1 phút và 5 phút). Production cần một worker do supervisor quản lý.
 - Lỗi khi đẩy vào queue hoặc khi gửi được `report()` rồi bỏ qua, không bao giờ ném ngược vào luồng nghiệp vụ.
-- Danh sách mốc: đặt hàng, đã thanh toán, đang giao, giao thành công/đã thu COD, hủy (kèm số tiền sẽ hoàn), tiền đến sau khi đơn đã hủy, đã hoàn tiền, hướng dẫn trả hàng, lên hạng.
+- Danh sách mốc: đặt hàng, đã thanh toán, đang giao, giao thành công/đã thu COD, hủy (kèm số tiền sẽ hoàn), tiền đến sau khi đơn đã hủy, đã hoàn tiền, hướng dẫn trả hàng, lên hạng, được tặng mã.
+- Email cho quản trị viên / nhân viên dùng cùng cơ chế (`App\Notifications\Admin`): đối soát lệch, hàng sắp hết, và từ 01/12 đơn chuyển khoản mới + nhắc trước giờ tự hủy.
+  Email nhắc việc có `shouldSend()` kiểm lại trạng thái lúc gửi: hàng đợi chậm mà việc đã xong (đơn đã xác nhận / đã hủy) thì không gửi.
+  Nhắc "một lần mỗi đơn" dùng khóa `Cache::add` nguyên tử thay vì thêm cột (không đổi schema); mất cache thì cùng lắm nhắc thêm một lần.
 
 ## Options Considered
 

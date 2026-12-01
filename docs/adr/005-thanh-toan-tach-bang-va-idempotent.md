@@ -11,6 +11,8 @@ Mỗi đơn có thể có nhiều lần thanh toán (VNPay thất bại rồi th
 - IPN: **ghi log thô trước** (`payment_webhook_logs`), sau đó kiểm chữ ký HMAC-SHA512 và số tiền, khóa đơn, xử lý idempotent (đã xử lý thì chỉ trả mã đã nhận).
 - Tiền về khi đơn đã hủy thì **không mở lại đơn**, vì hàng có thể đã bán cho người khác. Hệ thống tạo yêu cầu hoàn tiền và gửi email cho khách (H8).
 - Hoàn tiền do admin xác nhận thủ công kèm mã giao dịch của ngân hàng hoặc VNPay. API hoàn tiền tự động để giai đoạn sau.
+- Số tiền trên khoản hoàn đang chờ chỉ là **đề xuất**; quản trị viên chốt số thực chuyển khi xác nhận (30/11) và hệ thống ghi "Đề xuất X, chốt Y".
+  Từ 01/12 người nhận hàng hoàn (NV kho) không nhập tiền: đề xuất luôn là toàn bộ số còn hoàn được, kèm số chậu tốt / hỏng và ghi chú kho.
 - Cổng `fake` chỉ có ở môi trường local và testing; ở production, nếu cấu hình thiếu thì dùng `DisabledGateway`.
 
 ## Options Considered

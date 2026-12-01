@@ -81,7 +81,8 @@ class AdminFlowTest extends TestCase
         $order->refresh();
         $this->assertSame([OrderStatus::Returned, PaymentStatus::RefundPending], [$order->status, $order->payment_status]);
         $refund = $order->refunds()->sole();
-        $this->post(route('admin.payments.confirm-refund', $refund), ['provider_ref' => 'VNP-RF'])->assertSessionHas('success');
+        $this->assertSame($order->paid_amount, $refund->amount);              // ô tiền cũ bị bỏ qua: hệ thống đề xuất hoàn toàn bộ
+        $this->post(route('admin.payments.confirm-refund', $refund), ['provider_ref' => 'VNP-RF', 'amount' => 250000])->assertSessionHas('success');
         $this->assertSame(PaymentStatus::PartiallyRefunded, $order->refresh()->payment_status);
         $this->assertSame(30, $this->stock(1));
     }
