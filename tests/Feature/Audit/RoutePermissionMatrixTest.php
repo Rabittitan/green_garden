@@ -171,7 +171,7 @@ class RoutePermissionMatrixTest extends TestCase
         $adminOnly = collect($this->adminRoutes())->filter(fn ($r) => in_array('admin:admin', $r->gatherMiddleware(), true))->map->getName()->all();
         foreach (['admin.orders.confirm-transfer', 'admin.orders.refunds.store', 'admin.payments.confirm-refund', 'admin.purchase-requests.approve',
             'admin.purchase-requests.reject', 'admin.coupons.store', 'admin.tiers.update', 'admin.customers.tier',
-            'admin.staff.index', 'admin.staff.store', 'admin.staff.update', 'admin.stock-counts.store', 'admin.stock-counts.update', 'admin.shipping-zones.store', 'admin.shipping-zones.update', 'admin.flash-sales.approve', 'admin.coupon-gifts.store'] as $name) {
+            'admin.staff.index', 'admin.staff.store', 'admin.staff.update', 'admin.stock-counts.complete', 'admin.inventory.thresholds', 'admin.shipping-zones.store', 'admin.shipping-zones.update', 'admin.flash-sales.approve', 'admin.coupon-gifts.store'] as $name) {
             $this->assertContains($name, $adminOnly, "{$name} phải chỉ dành cho quản trị");
         }
     }

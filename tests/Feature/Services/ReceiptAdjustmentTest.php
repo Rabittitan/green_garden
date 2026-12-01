@@ -85,7 +85,7 @@ class ReceiptAdjustmentTest extends TestCase
         $plant = Plant::findOrFail(1);
         [$stock, $cost] = [$plant->stock, $plant->cost_price];
         [$p1, $p2] = $this->pots($r, 2);
-        $boss = User::factory()->admin()->create();
+        $boss = $this->kho();                                                           // 01/12: NV kho lập, quản trị viên duyệt
         $adj = $this->adjust->create($boss, $r, [$p1 => ['kind' => 'return', 'note' => 'Úng rễ'], $p2 => ['kind' => 'return']], [], null, 'Trả NCC 2 chậu úng rễ');
         $this->assertSame('submitted', $adj->status);
         $this->assertSame([$stock, $cost], [$plant->refresh()->stock, $plant->cost_price]);       // chưa duyệt: chưa đổi kho
@@ -146,7 +146,7 @@ class ReceiptAdjustmentTest extends TestCase
 
         // Kiểm kê sau đó: chậu hủy mã không còn "trong kho" nên không bị ghi thất lạc
         $counts = app(StockCountService::class);
-        $count = $counts->create($this->admin(), Plant::findOrFail(1)->category_id, null);
+        $count = $counts->create($this->kho(), Plant::findOrFail(1)->category_id, null);
         foreach (PlantUnit::whereIn('plant_id', $count->items()->pluck('plant_id'))->where('status', 'in_stock')->pluck('code') as $c) {
             $counts->scan($count, $this->admin(), $c);
         }

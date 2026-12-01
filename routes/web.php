@@ -175,6 +175,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::get('/units', [AdminPlantUnitController::class, 'index'])->name('units.index');
         // Phiếu báo hàng lỗi: nhân viên lập (quét chậu lỗi), quản trị viên duyệt ở nhóm admin:admin bên dưới
         Route::resource('defect-reports', AdminDefectReportController::class)->only(['index', 'create', 'store', 'show'])->parameters(['defect-reports' => 'defectReport']);
+        // Phiếu kiểm kê: NV kho lập, quét, ghi chú, hủy; chốt ở nhóm admin:admin bên dưới
+        Route::resource('stock-counts', AdminStockCountController::class)->only(['index', 'store', 'show', 'update'])->parameters(['stock-counts' => 'stockCount']);
+        Route::post('/stock-counts/{stockCount}/cancel', [AdminStockCountController::class, 'cancel'])->name('stock-counts.cancel');
+        Route::post('/stock-counts/{stockCount}/scan', [AdminStockCountController::class, 'scan'])->name('stock-counts.scan');
     });
 
     // Đánh giá + hỏi đáp
@@ -231,10 +235,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::post('/defect-reports/{defectReport}/reject', [AdminDefectReportController::class, 'reject'])->name('defect-reports.reject');
         Route::post('/receipt-adjustments/{receiptAdjustment}/approve', [AdminReceiptAdjustmentController::class, 'approve'])->name('receipt-adjustments.approve');
         Route::post('/receipt-adjustments/{receiptAdjustment}/reject', [AdminReceiptAdjustmentController::class, 'reject'])->name('receipt-adjustments.reject');
-        // Phiếu kiểm kê (nghiệp vụ riêng, dạng báo cáo) là việc của quản trị viên; nhân viên lập phiếu báo lỗi (duyệt ở trên)
-        Route::resource('stock-counts', AdminStockCountController::class)->only(['index', 'store', 'show', 'update'])->parameters(['stock-counts' => 'stockCount']);
-        Route::post('/stock-counts/{stockCount}/cancel', [AdminStockCountController::class, 'cancel'])->name('stock-counts.cancel');
-        Route::post('/stock-counts/{stockCount}/scan', [AdminStockCountController::class, 'scan'])->name('stock-counts.scan');
+        // Phiếu kiểm kê: NV kho lập + quét (nhóm admin:inventory ở trên), CHỈ quản trị viên chốt (01/12: shop chỉ có 1 quản trị viên)
+        Route::put('/stock-counts/{stockCount}/complete', [AdminStockCountController::class, 'complete'])->name('stock-counts.complete');
         Route::post('/purchase-requests/{purchase_request}/approve', [AdminPurchaseRequestController::class, 'approve'])->name('purchase-requests.approve');
         Route::post('/purchase-requests/{purchase_request}/reject', [AdminPurchaseRequestController::class, 'reject'])->name('purchase-requests.reject');
         Route::post('/orders/{order}/confirm-transfer', [AdminOrderController::class, 'confirmTransfer'])->name('orders.confirm-transfer');

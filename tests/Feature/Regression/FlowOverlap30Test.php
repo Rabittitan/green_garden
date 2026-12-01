@@ -88,7 +88,7 @@ class FlowOverlap30Test extends TestCase
 
         // Kiểm kê: chậu đang chờ xử lý lỗi để riêng, không quét -> không bị ghi thất lạc; quét nhầm thì báo rõ
         $counts = app(StockCountService::class);
-        $count = $counts->create($this->admin(), Plant::find(1)->category_id, null);
+        $count = $counts->create($this->kho(), Plant::find(1)->category_id, null);
         foreach (PlantUnit::whereIn('plant_id', $count->items()->pluck('plant_id'))->where('status', 'in_stock')->where('id', '<>', $pot->id)->pluck('code') as $c) {
             $counts->scan($count, $this->admin(), $c);
         }
@@ -107,7 +107,7 @@ class FlowOverlap30Test extends TestCase
     public function test_damaged_return_is_held_in_a_defect_report_until_another_admin_decides(): void
     {
         $orders = app(OrderService::class);
-        $receiver = User::factory()->admin()->create();
+        $receiver = $this->kho();                                                        // 01/12: NV kho nhận hàng hoàn
         $order = $orders->confirm($this->place(cart: [1 => 2]), $this->admin());
         $orders->ship($order, 'GHN', 'R1', $this->admin());
         $orders->markReturning($order, ActorType::Staff, $this->admin(), 'Khách không nhận');
@@ -225,12 +225,14 @@ class FlowOverlap30Test extends TestCase
         };
         $cat = Plant::find(1)->category_id;
 
-        $small = $counts->create($this->admin(), $cat, null);
-        $scanAllBut($small, 1);                                                          // mất 1 chậu: người tạo tự chốt được
+        $small = $counts->create($this->kho(), $cat, null);
+        $scanAllBut($small, 1);
         $counts->complete($small, $this->admin());
 
-        $big = $counts->create($this->admin(), $cat, null);
-        $scanAllBut($big, 3);                                                            // mất 3 chậu: vượt mức 2 chậu
+        // Phiếu do chính quản trị viên lập (dữ liệu trước 01/12; nay quản trị viên không lập phiếu nữa) mà mất 3 chậu: vượt mức 2 chậu
+        $big = $counts->create($this->kho(), $cat, null);
+        $big->forceFill(['created_by' => $this->admin()->id])->save();
+        $scanAllBut($big, 3);
         try {
             $counts->complete($big, $this->admin());
             $this->fail('Thất lạc vượt mức: người tạo phiếu không được tự chốt.');

@@ -32,7 +32,7 @@
     </div>
     @if($secondAdmin)
         <div class="alert alert-info" data-testid="count-second-admin"><i class="fa fa-user-shield"></i> Nếu chốt như hiện tại, phiếu {{ $secondAdmin }}
-            @if($count->created_by === auth()->id())<br><strong>Bạn là người tạo phiếu</strong>: nhờ quản trị viên khác bấm "Chốt phiếu".@endif</div>
+            @if($count->created_by === auth()->id())<br><strong>Bạn là người tạo phiếu</strong>: người chốt phải khác người lập. Hủy phiếu và để NV kho lập + quét lại, quản trị viên chốt.@endif</div>
     @endif
     @if($shortfalls !== [])
         <div class="alert alert-warning" data-testid="count-shortfalls"><strong><i class="fa fa-triangle-exclamation"></i> Chưa chốt được nếu vẫn thiếu như hiện tại</strong>
@@ -82,7 +82,12 @@
 @if($draft)
     <div class="d-flex flex-wrap gap-2 no-print">
         <button class="btn btn-outline-green" name="action" value="save"><i class="fa fa-floppy-disk"></i> Lưu ghi chú</button>
-        <button class="btn btn-green" name="action" value="complete" onclick="return confirm('Chốt phiếu? Chậu chưa quét thấy sẽ ghi thất lạc, chậu tìm lại về kho. Không sửa lại được.')"><i class="fa fa-check-double"></i> Chốt phiếu</button>
+        @if(auth()->user()->isAdmin())
+            <button class="btn btn-green" formaction="{{ route('admin.stock-counts.complete', $count) }}" data-testid="count-complete"
+                    onclick="return confirm('Chốt phiếu? Chậu chưa quét thấy sẽ ghi thất lạc, chậu tìm lại về kho. Không sửa lại được.')"><i class="fa fa-check-double"></i> Chốt phiếu</button>
+        @else
+            <span class="small text-muted align-self-center" data-testid="count-wait-admin"><i class="fa fa-user-shield"></i> Quét xong thì báo quản trị viên kiểm và bấm "Chốt phiếu".</span>
+        @endif
     </div>
 @endif
 </form>

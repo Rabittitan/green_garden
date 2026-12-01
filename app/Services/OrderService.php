@@ -360,6 +360,12 @@ class OrderService
      */
     public function receiveReturn(Order $order, array $quantities, User $by, ?int $refundAmount = null, ?string $note = null, ?array $damagedCodes = null): Order
     {
+        // Chậu hỏng tự vào phiếu báo lỗi đứng tên người nhận, quản trị viên khác người đó duyệt. Shop chỉ có 1 quản trị viên (01/12):
+        // quản trị viên tự nhận hàng hoàn có chậu hỏng thì không ai duyệt được -> để NV kho nhận.
+        if ($by->isAdmin() && array_sum(array_column($quantities, 'damaged')) > 0) {
+            throw new BusinessException('Có chậu hỏng: để NV kho nhận hàng hoàn (phiếu báo lỗi tự lập cần quản trị viên duyệt, người duyệt phải khác người nhận).');
+        }
+
         return $this->locked($order, function (Order $o) use ($quantities, $by, $refundAmount, $note, $damagedCodes) {
             if ($o->status !== OrderStatus::Returning) {
                 throw new BusinessException("Đơn {$o->code} không ở trạng thái đang hoàn về.");

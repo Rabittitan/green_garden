@@ -235,6 +235,9 @@ class PurchaseService
         if (! $supplier->is_active) {
             throw new BusinessException('Nhà cung cấp đang ngừng hợp tác.');
         }
+        if ($pr === null && $by->isAdmin()) {                              // phiếu lẻ: quản trị viên khác người lập nhập kho; shop có 1 quản trị viên (01/12)
+            throw new BusinessException('Phiếu nhập lẻ do NV kho lập; quản trị viên kiểm hàng rồi bấm Nhập kho.');
+        }
         $lines = array_filter($lines, fn ($l) => $l['quantity_received'] + ($l['quantity_rejected'] ?? 0) > 0);
         if ($lines === []) {
             throw new BusinessException('Phiếu nhập phải có ít nhất 1 dòng có số lượng.');

@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Phiếu kiểm kê (chỉ quản trị viên), đếm bằng QUÉT MÃ TỪNG CHẬU.
+ * Phiếu kiểm kê, đếm bằng QUÉT MÃ TỪNG CHẬU. NV kho (quyền Kho) lập phiếu, quét, ghi chú, hủy; CHỈ quản trị viên chốt
+ * (shop chỉ có 1 quản trị viên, 01/12: quản trị viên không tự lập phiếu nên người chốt luôn khác người lập, không bao giờ kẹt).
  *  1. Lập phiếu: chụp lại TỒN TRÊN SỔ (chốt phiếu thì ghi lại số lúc chốt) + giá vốn của các cây đang bán, và cả cây ngừng bán / đã xóa nhưng còn chậu
  *     trong kho (tất cả hoặc 1 danh mục); mốc giờ mở phiếu.
  *  2. Quét tem từng chậu trên kệ (mỗi chậu tính 1 lần). Xem trước: chậu còn thiếu (chưa quét) và chậu tìm thấy lại.
@@ -37,7 +38,10 @@ class StockCountService
 
     public function create(User $admin, ?int $categoryId, ?string $note): StockCount
     {
-        $this->assertAdmin($admin);
+        $this->assertCounter($admin);
+        if ($admin->isAdmin()) {
+            throw new BusinessException('Quản trị viên chỉ chốt phiếu kiểm kê. NV kho lập phiếu và quét chậu, quản trị viên kiểm rồi chốt.');
+        }
         if (StockCount::where('status', 'draft')->exists()) {
             throw new BusinessException('Đang có phiếu kiểm kê chưa chốt. Hãy chốt hoặc hủy phiếu đó trước.');
         }
@@ -69,7 +73,7 @@ class StockCountService
      */
     public function saveNotes(StockCount $count, User $admin, array $notes): StockCount
     {
-        $this->assertAdmin($admin);
+        $this->assertCounter($admin);
 
         return DB::transaction(function () use ($count, $notes) {
             $count = $this->lockDraft($count);
@@ -88,7 +92,7 @@ class StockCountService
      */
     public function scan(StockCount $count, User $admin, string $raw): array
     {
-        $this->assertAdmin($admin);
+        $this->assertCounter($admin);
         $code = UnitCode::normalize($raw) ?? throw new BusinessException("\"{$raw}\" không phải mã chậu hợp lệ.");
 
         return DB::transaction(function () use ($count, $admin, $code) {
@@ -116,7 +120,7 @@ class StockCountService
     /** Bỏ 1 chậu đã quét nhầm. */
     public function unscan(StockCount $count, User $admin, string $raw): void
     {
-        $this->assertAdmin($admin);
+        $this->assertCounter($admin);
         $code = UnitCode::normalize($raw) ?? throw new BusinessException("\"{$raw}\" không phải mã chậu hợp lệ.");
         DB::transaction(function () use ($count, $code) {
             $count = $this->lockDraft($count);
@@ -310,7 +314,7 @@ class StockCountService
 
     public function cancel(StockCount $count, User $admin): StockCount
     {
-        $this->assertAdmin($admin);
+        $this->assertCounter($admin);
 
         return DB::transaction(function () use ($count) {
             $count = $this->lockDraft($count);
@@ -333,7 +337,15 @@ class StockCountService
     private function assertAdmin(User $user): void
     {
         if (! $user->isAdmin()) {
-            throw new BusinessException('Kiểm kê là việc của quản trị viên.');
+            throw new BusinessException('Chỉ quản trị viên chốt phiếu kiểm kê.');
+        }
+    }
+
+    /** Lập / quét / ghi chú / hủy phiếu: NV kho (quyền Kho) hoặc quản trị viên. */
+    private function assertCounter(User $user): void
+    {
+        if (! $user->hasPermission('inventory')) {
+            throw new BusinessException('Kiểm kê do NV kho (quyền Kho) làm.');
         }
     }
 }

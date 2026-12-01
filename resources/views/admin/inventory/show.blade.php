@@ -36,7 +36,7 @@
         <div class="card card-body shadow-sm h-100">
             <h6 class="fw-bold">Hàng lỗi / cây chết</h6>
             <p class="small text-muted mb-2">Lập <strong>phiếu báo lỗi</strong>: quét tem từng chậu lỗi, chọn loại lỗi, chụp ảnh. Quản trị viên duyệt thì chậu mới được xuất hủy khỏi kho.</p>
-            <a href="{{ route('admin.defect-reports.create') }}" class="btn btn-outline-danger align-self-start"><i class="fa fa-triangle-exclamation"></i> Lập phiếu báo lỗi</a>
+            @unless(auth()->user()->isAdmin())<a href="{{ route('admin.defect-reports.create') }}" class="btn btn-outline-danger align-self-start"><i class="fa fa-triangle-exclamation"></i> Lập phiếu báo lỗi</a>@endunless
         </div>
     </div>
 </div>

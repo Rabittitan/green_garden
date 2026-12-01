@@ -59,7 +59,7 @@ class InventoryReview30Test extends TestCase
         $plant = Plant::find(1);
         $order = $this->place(cart: [1 => $plant->stock]);                  // đặt hết: tồn bán được 0, 30 chậu vẫn trên kệ
         $this->assertSame(0, $this->stock(1));
-        $count = $this->counts()->create($this->admin(), $plant->category_id, null);
+        $count = $this->counts()->create($this->kho(), $plant->category_id, null);
         $lost = PlantUnit::where('plant_id', 1)->where('status', 'in_stock')->orderBy('id')->value('code');
         $this->scanAll($count, [$lost]);
 
@@ -94,7 +94,7 @@ class InventoryReview30Test extends TestCase
         $empty = $plants->create(['category_id' => 1, 'name' => 'Cây Chưa Về', 'price' => 50000, 'reorder_point' => 1,
             'light' => 'ua_bong', 'element' => 'moc'], 0, 0, false, $this->admin()->id);   // ngừng bán, không có chậu
 
-        $count = $this->counts()->create($this->admin(), null, null);
+        $count = $this->counts()->create($this->kho(), null, null);
         $ids = $count->items()->pluck('plant_id')->all();
         $this->assertContains(2, $ids);
         $this->assertContains(3, $ids);
@@ -146,10 +146,9 @@ class InventoryReview30Test extends TestCase
             ->assertSee('data-testid="receipt-needs-admin"', false)->assertDontSee(route('admin.goods-receipts.complete', $receipt), false);
         $this->assertSame($stock, $this->stock(3));
 
-        // Quản trị viên tự lập phiếu không theo yêu cầu cũng không tự nhập kho được
-        $admin2 = User::factory()->admin()->create();
-        $own = $this->purchases()->createReceipt($admin2, $supplier, null, [3 => ['quantity_received' => 2, 'unit_cost' => 80000]]);
-        $this->expectBusiness(fn () => $this->purchases()->completeReceipt($own, $admin2->id), '4 mắt');
+        // Quản trị viên không tự lập phiếu nhập lẻ (01/12: shop chỉ có 1 quản trị viên, người nhập kho phải khác người lập)
+        $this->expectBusiness(fn () => $this->purchases()->createReceipt($this->admin(), $supplier, null, [3 => ['quantity_received' => 2, 'unit_cost' => 80000]]), 'NV kho');
+        $this->actingAs($this->admin())->get(route('admin.goods-receipts.create'))->assertRedirect(route('admin.goods-receipts.index'))->assertSessionHas('error');
 
         // Quản trị viên khác người lập: được
         $this->actingAs($this->admin())->get(route('admin.goods-receipts.show', $receipt))->assertSee(route('admin.goods-receipts.complete', $receipt), false);

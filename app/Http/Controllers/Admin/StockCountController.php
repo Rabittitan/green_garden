@@ -52,22 +52,31 @@ class StockCountController extends Controller
         ]);
     }
 
-    /** Lưu ghi chú từng dòng, hoặc chốt phiếu (action=complete). Số đếm lấy từ các lần quét, không gõ tay. */
+    /** Lưu ghi chú từng dòng (NV kho / quản trị viên). Số đếm lấy từ các lần quét, không gõ tay. */
     public function update(Request $request, StockCount $stockCount): RedirectResponse
     {
         $data = $request->validate(['notes' => ['nullable', 'array'], 'notes.*' => ['nullable', 'string', 'max:255']]);
         try {
             $this->counts->saveNotes($stockCount, $request->user(), array_map(fn ($n) => $n === null ? null : (string) $n, $data['notes'] ?? []));
-            if ($request->input('action') === 'complete') {
-                $this->counts->complete($stockCount, $request->user());
-
-                return redirect()->route('admin.stock-counts.show', $stockCount)->with('success', 'Đã chốt phiếu: chậu không thấy đã ghi thất lạc, chậu tìm lại đã về kho.');
-            }
         } catch (BusinessException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
         return redirect()->route('admin.stock-counts.show', $stockCount)->with('success', 'Đã lưu ghi chú.');
+    }
+
+    /** Chốt phiếu (chỉ quản trị viên, route admin:admin): lưu ghi chú đang sửa rồi chốt. */
+    public function complete(Request $request, StockCount $stockCount): RedirectResponse
+    {
+        $data = $request->validate(['notes' => ['nullable', 'array'], 'notes.*' => ['nullable', 'string', 'max:255']]);
+        try {
+            $this->counts->saveNotes($stockCount, $request->user(), array_map(fn ($n) => $n === null ? null : (string) $n, $data['notes'] ?? []));
+            $this->counts->complete($stockCount, $request->user());
+        } catch (BusinessException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('admin.stock-counts.show', $stockCount)->with('success', 'Đã chốt phiếu: chậu không thấy đã ghi thất lạc, chậu tìm lại đã về kho.');
     }
 
     /** Quét 1 chậu (gọi từ trang phiếu sau mỗi lần quét). */

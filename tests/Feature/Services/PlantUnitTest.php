@@ -137,14 +137,14 @@ class PlantUnitTest extends TestCase
         $item = $o->items()->sole();
 
         try {                                                                  // khai 1 hỏng nhưng quét chậu không thuộc đơn
-            $this->orders()->receiveReturn($o, [$item->id => ['good' => 2, 'damaged' => 1]], $this->admin(), damagedCodes: [$this->shelf(1, 1)[0]]);
+            $this->orders()->receiveReturn($o, [$item->id => ['good' => 2, 'damaged' => 1]], $this->kho(), damagedCodes: [$this->shelf(1, 1)[0]]);
             $this->fail('Phải chặn chậu không thuộc đơn');
         } catch (BusinessException $e) {
             $this->assertStringContainsString('khai 1 chậu hỏng nhưng quét 0', $e->getMessage());
         }
         $this->assertSame(OrderStatus::Returning, $o->refresh()->status);
 
-        $this->orders()->receiveReturn($o, [$item->id => ['good' => 2, 'damaged' => 1]], $this->admin(), damagedCodes: [UnitCode::format($codes[1])]);
+        $this->orders()->receiveReturn($o, [$item->id => ['good' => 2, 'damaged' => 1]], $this->kho(), damagedCodes: [UnitCode::format($codes[1])]);
         $units = PlantUnit::whereIn('code', $codes)->get()->keyBy('code');
         // 30/11: chậu hỏng giữ lại (vẫn "đã giao", chưa cộng kho) trong phiếu báo lỗi chờ duyệt
         $this->assertSame([PlantUnitStatus::InStock, PlantUnitStatus::Sold, PlantUnitStatus::InStock],
