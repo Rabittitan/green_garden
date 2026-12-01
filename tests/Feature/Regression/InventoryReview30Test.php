@@ -158,22 +158,22 @@ class InventoryReview30Test extends TestCase
         $this->assertLedgerConsistent();
     }
 
-    public function test_opening_stock_is_admin_only_and_needs_a_cost(): void
+    public function test_only_admin_adds_plants_and_opening_stock_needs_a_cost(): void
     {
         $base = ['category_id' => 1, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000, 'price' => 99000, 'reorder_point' => 3, 'light' => 'ua_bong', 'element' => 'moc', 'is_active' => 1];
         $staff = User::factory()->staff()->create();
 
-        $this->actingAs($staff)->get(route('admin.plants.create'))->assertOk()->assertSee('data-testid="opening-admin-only"', false);
-        $this->actingAs($staff)->post(route('admin.plants.store'), $base + ['name' => 'Cây NV', 'opening_stock' => 50, 'cost_price' => 1])
-            ->assertSessionHas('error');
-        $this->assertFalse(Plant::where('name', 'Cây NV')->exists());
+        // 01/12: nhân viên không thêm cây (trước đó thêm được với tồn đầu kỳ 0)
+        $this->actingAs($staff)->get(route('admin.plants.create'))->assertNoAccess('admin.tasks');
         $this->actingAs($staff)->post(route('admin.plants.store'), $base + ['name' => 'Cây NV', 'opening_stock' => 0, 'cost_price' => 0])
-            ->assertSessionHasNoErrors()->assertRedirect();
-        $this->assertSame(0, Plant::where('name', 'Cây NV')->sole()->stock);
+            ->assertNoAccess('admin.tasks');
+        $this->assertFalse(Plant::where('name', 'Cây NV')->exists());
 
         $this->actingAs($this->admin())->post(route('admin.plants.store'), $base + ['name' => 'Cây QTV', 'opening_stock' => 5, 'cost_price' => 0])
             ->assertSessionHas('error');
         $this->assertFalse(Plant::where('name', 'Cây QTV')->exists());
+        $this->post(route('admin.plants.store'), $base + ['name' => 'Cây QTV', 'opening_stock' => 5, 'cost_price' => 40000])->assertSessionHas('success');
+        $this->assertSame(5, Plant::where('name', 'Cây QTV')->sole()->stock);
     }
 
     private function expectBusiness(callable $fn, string $needle): void

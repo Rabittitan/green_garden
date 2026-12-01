@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FlashSale;
 use App\Models\Plant;
 use App\Services\FlashSaleService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -17,10 +18,13 @@ class FlashSaleController extends Controller
 {
     public function __construct(private FlashSaleService $sales) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = Search::clean($request->query('q'));                           // 01/12: tìm theo tên đợt hoặc tên cây trong đợt
         $sales = FlashSale::with('creator')->withCount('items')
-            ->orderByRaw("FIELD(status, 'submitted', 'approved', 'draft', 'rejected', 'cancelled')")->latest('starts_at')->paginate(20);
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'like', Search::contains($q))
+                ->orWhereHas('items.plant', fn ($p) => $p->where('name', 'like', Search::contains($q)))))
+            ->orderByRaw("FIELD(status, 'submitted', 'approved', 'draft', 'rejected', 'cancelled')")->latest('starts_at')->paginate(20)->withQueryString();
 
         return view('admin.flash-sales.index', compact('sales'));
     }

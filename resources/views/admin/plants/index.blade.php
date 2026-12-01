@@ -4,7 +4,11 @@
 @section('content')
 <div class="d-flex justify-content-between mb-3">
     <h4 class="text-green fw-bold"><i class="fa fa-leaf"></i> Quản lý cây cảnh</h4>
-    <a href="{{ route('admin.plants.create') }}" class="btn btn-green"><i class="fa fa-plus"></i> Thêm cây mới</a>
+    @if(auth()->user()->isAdmin())
+        <a href="{{ route('admin.plants.create') }}" class="btn btn-green"><i class="fa fa-plus"></i> Thêm cây mới</a>
+    @else
+        <span class="small text-muted align-self-center" data-testid="plants-staff-note">Bạn sửa được thông tin mô tả; thêm / xóa cây, giá và phí ship do quản trị viên làm.</span>
+    @endif
 </div>
 
 <form class="mb-3 d-flex gap-2" method="GET">
@@ -34,13 +38,16 @@
                 <td>
                     @unless($plant->trashed())
                     <a href="{{ route('admin.plants.edit', $plant) }}" class="btn btn-sm btn-warning"><i class="fa fa-pen"></i></a>
-                    {{-- Form xóa: HTML chỉ có GET/POST nên dùng @method('DELETE') để giả lập --}}
+                    @if(auth()->user()->isAdmin())
+                    {{-- Form xóa: HTML chỉ có GET/POST nên dùng @method('DELETE') để giả lập. Tên cây đi qua data-* (đã escape),
+                         không chèn thẳng vào JS: tên do nhân viên nhập, chứa dấu nháy sẽ phá chuỗi JS (01/12) --}}
                     <form action="{{ route('admin.plants.destroy', $plant) }}" method="POST" class="d-inline"
-                          onsubmit="return confirm('Ngừng bán và ẩn cây {{ $plant->name }}? Đơn cũ vẫn giữ nguyên.')">
+                          data-confirm="Ngừng bán và ẩn cây {{ $plant->name }}? Đơn cũ vẫn giữ nguyên." onsubmit="return confirm(this.dataset.confirm)">
                         @csrf
                         @method('DELETE')
                         <button class="btn btn-sm btn-danger"><i class="fa fa-trash"></i></button>
                     </form>
+                    @endif
                     @endunless
                 </td>
             </tr>

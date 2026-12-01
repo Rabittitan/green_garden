@@ -7,6 +7,7 @@ use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\PlantReview;
 use App\Services\ReviewService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,12 @@ class ReviewController extends Controller
         // Đánh giá mới hiện ngay (đã duyệt sẵn): mặc định mở tab "Chờ duyệt" khi còn việc, không thì mở tab đánh giá đang hiển thị
         $status = $request->validate(['status' => ['nullable', Rule::enum(ReviewStatus::class)]])['status']
             ?? (($counts[ReviewStatus::Pending->value] ?? 0) > 0 ? ReviewStatus::Pending->value : ReviewStatus::Approved->value);
-        $reviews = PlantReview::with(['plant', 'user', 'orderItem.order'])->where('status', $status)->latest('id')->paginate(20)->withQueryString();
+        $q = Search::clean($request->query('q'));                           // 01/12: tìm theo nội dung, tiêu đề, tên khách, tên cây
+        $reviews = PlantReview::with(['plant', 'user', 'orderItem.order'])->where('status', $status)
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('content', 'like', Search::contains($q))->orWhere('title', 'like', Search::contains($q))
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', Search::contains($q)))
+                ->orWhereHas('plant', fn ($p) => $p->where('name', 'like', Search::contains($q)))))
+            ->latest('id')->paginate(20)->withQueryString();
 
         return view('admin.reviews.index', compact('reviews', 'counts', 'status'));
     }

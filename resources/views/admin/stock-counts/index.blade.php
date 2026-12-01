@@ -6,6 +6,7 @@
 <p class="small text-muted">Lập phiếu: hệ thống chốt <strong>tồn trên sổ</strong> của từng cây đang bán. NV kho quét tem từng chậu trên kệ (lưu nhiều lần được),
     xem báo cáo thiếu / thừa theo số lượng và giá trị. Bấm <strong>Chốt phiếu</strong> thì kho mới điều chỉnh theo chênh lệch (có ghi vào sổ kho, trỏ về phiếu).
     Hàng bán / nhập trong lúc đang đếm vẫn được tính đúng.</p>
+@include('admin.partials.list-search', ['placeholder' => 'Mã phiếu kiểm kê, ghi chú…'])
 @if(auth()->user()->isAdmin())
 <p class="alert alert-info small" data-testid="count-admin-hint"><i class="fa fa-user-shield"></i> NV kho lập phiếu và quét chậu; quản trị viên mở phiếu, kiểm rồi bấm <strong>Chốt phiếu</strong>
     (người chốt luôn khác người lập).</p>
@@ -32,7 +33,7 @@
                 <td data-label="Số cây">{{ $c->items_count }}</td>
                 <td data-label="Trạng thái"><span class="badge {{ ['draft' => 'bg-warning text-dark', 'completed' => 'bg-success', 'cancelled' => 'bg-secondary'][$c->status] }}">{{ $c->statusLabel() }}</span></td>
                 <td data-label="Lập bởi">{{ $c->creator->name }}</td>
-                <td data-label=""><a href="{{ route('admin.stock-counts.show', $c) }}" class="btn btn-sm btn-outline-success">{{ $c->status === 'draft' ? 'Nhập số đếm' : 'Xem báo cáo' }}</a></td>
+                <td data-label=""><a href="{{ route('admin.stock-counts.show', $c) }}" class="btn btn-sm btn-outline-success">{{ $c->status === 'draft' ? 'Quét chậu' : 'Xem báo cáo' }}</a></td>
             </tr>
         @empty
             <tr><td colspan="6" data-label="" class="text-center text-muted py-4">Chưa có phiếu kiểm kê nào.</td></tr>

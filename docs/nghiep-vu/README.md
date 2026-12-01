@@ -4,16 +4,16 @@ Bộ tài liệu này mô tả **shop vận hành thế nào**: ai làm bước 
 Đây là tài liệu nghiệp vụ, viết cho chủ shop, nhân viên và người mới vào dự án. Phần "vì sao thiết kế như vậy"
 nằm ở [ADR](../adr/README.md). Hướng dẫn thao tác từng vai trò nằm ở [sổ tay](../so-tay/).
 
-Cập nhật: 01/12/2026, khớp với code trên nhánh `main`.
+Cập nhật: 01/12/2026 (đợt 2: quyền cây cảnh, giao việc + thông báo, đơn tự cập nhật, voucher thu gọn, lọc thống kê), khớp với `main`.
 
 ## Bốn vai trò
 
 | Vai trò | Giá trị trong DB | Làm gì | Trang đầu sau đăng nhập |
 |---|---|---|---|
 | **Khách hàng** | `customer` | Mua cây, thanh toán, theo dõi đơn, trả hàng trong 7 ngày, đánh giá, hỏi đáp, dùng voucher | Trang chủ cửa hàng |
-| **NV bán hàng** | `staff` | Xác nhận đơn, hủy đơn, ghi nhận khách trả hàng, tặng mã cho khách (có hạn mức), cây cảnh, đánh giá & hỏi đáp, tin tức, slide, flash sale | **Việc cần làm** |
+| **NV bán hàng** | `staff` | Xác nhận đơn, hủy đơn, ghi nhận khách trả hàng, tặng mã cho khách (có hạn mức), sửa thông tin mô tả cây (không thêm / xóa cây, không đổi giá, phí ship), đánh giá & hỏi đáp, tin tức, slide, flash sale | **Việc cần làm** |
 | **NV kho** | `warehouse` | Đóng gói (quét tem từng chậu), giao, báo giao xong, nhận hàng hoàn, phiếu báo lỗi, kiểm kê, in tem, yêu cầu nhập, phiếu nhập, điều chỉnh nhập / trả NCC | **Việc cần làm** |
-| **Quản trị viên** | `admin` | Mọi quyền. Riêng các việc về **tiền và chính sách** thì chỉ quản trị viên làm: xác nhận chuyển khoản, hoàn tiền, duyệt chứng từ, mã giảm giá, hạng, khách hàng, nhân viên, phí vận chuyển, ngưỡng tồn | Thống kê (có khung "Chờ bạn duyệt") |
+| **Quản trị viên** | `admin` | Mọi quyền. Riêng các việc về **tiền và chính sách** thì chỉ quản trị viên làm: xác nhận chuyển khoản, hoàn tiền, duyệt chứng từ, mã giảm giá, hạng, khách hàng, nhân viên, phí vận chuyển, ngưỡng tồn, thêm / xóa cây và giá bán, phí ship của cây, **giao việc** cho nhân viên | Thống kê (có khung "Chờ bạn duyệt") |
 
 Mỗi nhân viên chỉ có các **nhóm quyền** thuộc vai trò của mình. Quản trị viên có thể bỏ bớt nhóm khi tạo hoặc sửa nhân viên
 (Quản trị → Nhân viên):
@@ -23,7 +23,7 @@ Mỗi nhân viên chỉ có các **nhóm quyền** thuộc vai trò của mình.
 | Thống kê | ✓ | |
 | Đơn hàng (xác nhận, hủy, khách trả hàng, tặng mã) | ✓ | |
 | Đóng gói & giao hàng (quét chậu, đã giao, nhận hàng hoàn) | | ✓ |
-| Cây cảnh | ✓ | |
+| Cây cảnh (chỉ sửa thông tin mô tả) | ✓ | |
 | Kho (tồn, tra cứu chậu, phiếu báo lỗi, kiểm kê) | | ✓ |
 | Nhập hàng (yêu cầu nhập, phiếu nhập, nhà cung cấp, điều chỉnh nhập) | | ✓ |
 | Đánh giá & hỏi đáp | ✓ | |
@@ -45,8 +45,10 @@ thuộc nhóm của người xem, và ghi rõ bước tiếp theo do ai làm.
    có mã 8 ký tự in trên tem QR. Muốn sửa tồn thì kiểm kê; không bao giờ sửa tay con số tồn.
 4. **Một cửa cho mỗi việc.** Chậu chỉ rời kho qua một trong các cửa: quét giao hàng, phiếu báo lỗi được duyệt, kiểm kê,
    phiếu điều chỉnh nhập được duyệt. Hàng hoàn bị hỏng cũng đi qua phiếu báo lỗi, không xuất hủy thẳng.
-5. **Hệ thống nhắc việc, không để quên.** Trang **Việc cần làm** gom việc đang chờ theo vai trò. Email tự động báo quản trị viên
-   khi có đơn chuyển khoản, nhắc trước giờ tự hủy, nhắc hàng sắp hết, báo khi đối soát phát hiện lệch.
+5. **Hệ thống nhắc việc, không để quên.** Trang **Việc cần làm** gom việc đang chờ theo vai trò. Quản trị viên **giao việc** cho nhân viên
+   (kiểm kê, tạo flash sale...), nhân viên thấy **chuông + thông báo nổi** ngay trên màn hình và bấm "Đã xong"; chứng từ của nhân viên
+   được duyệt / từ chối thì họ được báo tự động. Email tự động báo quản trị viên khi có đơn chuyển khoản, nhắc trước giờ tự hủy,
+   nhắc hàng sắp hết, báo khi đối soát phát hiện lệch. Trang đơn hàng tự cập nhật khi đơn đổi trạng thái, không cần tải lại.
 
 ## Bản đồ các luồng
 
@@ -87,7 +89,7 @@ flowchart LR
 | 5 | [Nhập hàng và nhà cung cấp](05-nhap-hang-va-nha-cung-cap.md) | Yêu cầu nhập, đặt NCC, phiếu nhập, phiếu nhập lẻ, điều chỉnh nhập / trả NCC |
 | 6 | [Voucher, flash sale, hạng thành viên](06-voucher-flash-sale-hang-thanh-vien.md) | Mã giảm giá, ví mã, tặng mã, luật tặng, flash sale, hạng và chi tiêu trọn đời |
 | 7 | [Đánh giá, hỏi đáp, nội dung](07-danh-gia-hoi-dap-noi-dung.md) | Đánh giá, hỏi đáp, tin tức, slide trang chủ, kênh liên hệ |
-| 8 | [Việc cần làm, email, tác vụ nền](08-viec-can-lam-email-tac-vu-nen.md) | Trang Việc cần làm theo vai trò, mọi email tự động, lịch chạy nền, đối soát |
+| 8 | [Việc cần làm, thông báo, email, tác vụ nền](08-viec-can-lam-email-tac-vu-nen.md) | Trang Việc cần làm theo vai trò, giao việc + chuông thông báo, mọi email tự động, lịch chạy nền, đối soát |
 
 ## Nơi đổi chính sách
 

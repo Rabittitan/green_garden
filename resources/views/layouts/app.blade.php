@@ -152,6 +152,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="{{ asset('js/toasts.js') }}?v={{ @filemtime(public_path('js/toasts.js')) }}"></script>
+@stack('scripts')
 <script src="{{ asset('js/search-suggest.js') }}?v={{ @filemtime(public_path('js/search-suggest.js')) }}"></script>
 <script>
     // Ô "Hiện mật khẩu": bật/tắt hiển thị mọi ô mật khẩu trong cùng form

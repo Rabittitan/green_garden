@@ -20,8 +20,13 @@
             <textarea name="reason" rows="2" class="form-control" placeholder="VD: Sắp Tết, Kim Ngân bán chạy">{{ old('reason', $pr->reason) }}</textarea></div>
     </div>
     <p class="small text-muted">Nhập số lượng cho các cây cần nhập (để trống = không nhập). Cây dưới ngưỡng tồn được đưa lên đầu.</p>
+<div class="d-flex align-items-center gap-2 mb-2" data-testid="table-filter">
+    <input type="search" class="form-control form-control-sm" style="max-width: 320px" data-table-filter="#pr-lines" data-table-filter-count="#pr-lines-count"
+           placeholder="Lọc cây theo tên / SKU…" aria-label="Lọc cây theo tên / SKU…">
+    <span class="small text-muted" id="pr-lines-count"></span>
+</div>
     <div class="table-responsive" style="max-height: 480px">
-    <table class="table table-sm align-middle">
+    <table class="table table-sm align-middle" id="pr-lines">
         <thead class="table-light"><tr><th>Cây</th><th class="text-end">Tồn / Ngưỡng</th><th style="width:130px">Số lượng</th><th style="width:160px">Đơn giá dự kiến</th><th>Ghi chú</th></tr></thead>
         <tbody>
             @foreach($plants as $p)
@@ -40,3 +45,7 @@
     <div><button class="btn btn-green">Lưu nháp</button> <a href="{{ route('admin.purchase-requests.index') }}" class="btn btn-outline-secondary">Hủy</a></div>
 </form>
 @endsection
+
+@push('scripts')
+<script src="{{ asset('js/table-filter.js') }}?v={{ @filemtime(public_path('js/table-filter.js')) }}"></script>
+@endpush

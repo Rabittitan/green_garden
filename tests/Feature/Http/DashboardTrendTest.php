@@ -147,11 +147,16 @@ class DashboardTrendTest extends TestCase
         $this->assertSame(1, $d['rates']['cancelled']);
         $this->assertGreaterThanOrEqual(1, $d['rates']['placed']);
 
-        // Đổi kỳ: 7 ngày vẫn chứa 2 đơn; "tháng này" bắt đầu từ 01/11
+        // Đổi kỳ (01/12: 7 ngày · 1 tháng · năm · tự chọn): 7 ngày vẫn chứa 2 đơn; tự chọn 01/11 -> hôm nay
         $this->assertSame(2, $this->dashboard(['ky' => '7'])['stats']['cur']['orders']);
-        $month = $this->dashboard(['ky' => 'thang'])['trend']['days'];
-        $this->assertSame(['2026-11-01', 22], [$month[0]['date'], count($month)]);
+        $month = $this->dashboard(['ky' => 'tuy-chon', 'tu' => '2026-11-01', 'den' => '2026-11-30'])['trend']['days'];
+        $this->assertSame(['2026-11-01', 22], [$month[0]['date'], count($month)]);   // đến ngày ở tương lai -> cắt tại hôm nay (22/11)
         $this->assertCount(DashboardController::TREND_DAYS, $this->dashboard(['ky' => 'bậy'])['trend']['days']);   // kỳ lạ -> mặc định
+        $this->assertCount(DashboardController::TREND_DAYS, $this->dashboard(['ky' => 'tuy-chon', 'tu' => '2026-11-20', 'den' => '2026-11-01'])['trend']['days']);
+        $year = $this->dashboard(['ky' => 'nam', 'nam' => '2026']);                    // cả năm: biểu đồ theo tháng 01 -> 11
+        $this->assertSame(['tháng', 11, '01/2026', 2], [$year['trend']['unit'], count($year['trend']['days']), $year['trend']['days'][0]['label'],
+            $year['stats']['cur']['orders']]);
+        $this->assertSame($year['stats']['cur']['revenue'], $year['trend']['total']);
     }
 
     public function test_no_previous_revenue_shows_no_percentage(): void

@@ -6,8 +6,9 @@ Tài liệu này để nhân viên trả lời khách, hoặc để đưa lên t
 
 1. Chọn cây → **Thêm vào giỏ** (trang giữ nguyên chỗ đang xem).
 2. **Giỏ hàng** → **Đặt hàng**. Chọn địa chỉ trong sổ địa chỉ hoặc điền mới: tỉnh / thành → phường / xã (địa giới mới từ 01/07/2025).
-3. **Voucher**: hệ thống tự chọn mã lợi nhất cho đơn. Bạn bấm "Dùng mã" để chọn mã khác, gõ mã vào ô "Nhập mã giảm giá khác",
-   hoặc "Bỏ mã". Đổi tỉnh nhận hàng thì phí ship và mã lợi nhất có thể thay đổi; trang tự tính lại.
+3. **Voucher**: hệ thống tự chọn mã lợi nhất cho đơn. Bấm **"Mã của tôi"** để mở danh sách mã (mã tốt nhất đứng đầu, có nhãn "Tốt nhất"),
+   chọn "Dùng mã" cho mã khác, gõ mã khác ở cuối danh sách, hoặc "Bỏ mã". Đổi tỉnh nhận hàng thì phí ship và mã lợi nhất có thể thay đổi;
+   trang tự tính lại.
 4. Chọn cách thanh toán và bấm **Đặt hàng**. Số tiền trên nút là số bạn trả; nếu giá đổi trong lúc bạn đặt, hệ thống báo để bạn xem lại.
 
 ## Thanh toán
@@ -23,7 +24,8 @@ Mỗi tài khoản giữ tối đa 3 đơn chờ thanh toán cùng lúc.
 
 ## Theo dõi đơn
 
-- **Đơn hàng của tôi**: trạng thái từng đơn; email báo ở mỗi bước (đã đặt, đã thanh toán, đang giao, đã giao, đã hủy, đã hoàn tiền).
+- **Đơn hàng của tôi**: trạng thái từng đơn (có ô tìm theo mã đơn / tên cây); email báo ở mỗi bước (đã đặt, đã thanh toán, đang giao,
+  đã giao, đã hủy, đã hoàn tiền). Trang đơn **tự cập nhật** khi shop xác nhận, giao hàng hoặc khi tiền về, không cần tải lại.
 - **Ghi chú cho shop** (giờ giao, lời nhắn): sửa được khi đơn còn chờ thanh toán / chờ xác nhận.
 - **Hủy đơn**: tự hủy được khi đơn còn chờ thanh toán / chờ xác nhận. Đã trả tiền thì shop hoàn lại.
 - **In hóa đơn bán lẻ** từ trang đơn.

@@ -34,15 +34,33 @@
         <span class="gg-eyebrow">Tổng quan</span>
         <h4 class="fw-bold mb-0">Thống kê kinh doanh</h4>
     </div>
-    <div class="d-flex flex-wrap align-items-center gap-2">
+    {{-- Chọn kỳ (01/12): 7 ngày · 1 tháng · theo năm · tự chọn từ ngày đến ngày. Kỳ dài hơn 62 ngày vẽ biểu đồ theo tháng. --}}
+    <div class="d-flex flex-wrap align-items-center gap-2" data-testid="period-picker">
         <div class="btn-group btn-group-sm" role="group" aria-label="Chọn kỳ thống kê">
             @foreach(DashboardController::PERIODS as $k => [$label])
                 <a href="{{ route('admin.dashboard', ['ky' => $k]) }}" class="btn {{ $period === (string) $k ? 'btn-success' : 'btn-outline-success' }}">{{ $label }}</a>
             @endforeach
         </div>
-        <span class="small text-muted">so với {{ $days }} ngày liền trước</span>
+        <form method="GET" class="d-flex gap-1" aria-label="Xem theo năm">
+            <input type="hidden" name="ky" value="nam">
+            <select name="nam" class="form-select form-select-sm {{ $period === 'nam' ? 'border-success' : '' }}" style="width:auto" aria-label="Năm">
+                @for($y = now(config('shop.display_timezone'))->year; $y >= now(config('shop.display_timezone'))->year - 4; $y--)
+                    <option value="{{ $y }}" @selected($period === 'nam' && $from->year === $y)>Năm {{ $y }}</option>
+                @endfor
+            </select>
+            <button class="btn btn-sm {{ $period === 'nam' ? 'btn-success' : 'btn-outline-success' }}">Xem</button>
+        </form>
+        <form method="GET" class="d-flex flex-wrap align-items-center gap-1" aria-label="Tự chọn khoảng ngày">
+            <input type="hidden" name="ky" value="tuy-chon">
+            <input type="date" name="tu" value="{{ $from->toDateString() }}" max="{{ now(config('shop.display_timezone'))->toDateString() }}" class="form-control form-control-sm" style="width:auto" aria-label="Từ ngày">
+            <span class="small text-muted">→</span>
+            <input type="date" name="den" value="{{ $to->toDateString() }}" max="{{ now(config('shop.display_timezone'))->toDateString() }}" class="form-control form-control-sm" style="width:auto" aria-label="Đến ngày">
+            <button class="btn btn-sm {{ $period === 'tuy-chon' ? 'btn-success' : 'btn-outline-success' }}">Xem khoảng ngày</button>
+        </form>
     </div>
 </div>
+<p class="small text-muted mt-n2 mb-3">Đang xem <strong>{{ $from->format('d/m/Y') }} – {{ $to->format('d/m/Y') }}</strong> ({{ $days }} ngày),
+    so với kỳ liền trước {{ $prevLabel }}.</p>
 
 {{-- ===== THẺ SỐ LIỆU KỲ NÀY ===== --}}
 <div class="row g-3 mb-3" data-testid="kpis">
@@ -68,19 +86,19 @@
         <div class="gg-panel gg-panel-body h-100">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                 <div>
-                    <div class="gg-stat-label">Doanh thu hàng hóa theo ngày · {{ $periodLabel }}</div>
+                    <div class="gg-stat-label">Doanh thu hàng hóa theo {{ $trend['unit'] }} · {{ $periodLabel }}</div>
                     <div class="gg-hero-value" data-testid="trend-total">@money($trend['total'])</div>
                 </div>
             </div>
             <div class="gg-chart" id="revenue-chart-wrap">
-                <canvas id="revenue-chart" role="img" aria-label="Biểu đồ doanh thu hàng hóa theo ngày, {{ $periodLabel }}"></canvas>
+                <canvas id="revenue-chart" role="img" aria-label="Biểu đồ doanh thu hàng hóa theo {{ $trend['unit'] }}, {{ $periodLabel }}"></canvas>
                 <div class="gg-chart-fallback small text-muted">Không tải được thư viện biểu đồ. Xem số liệu ở bảng bên dưới.</div>
             </div>
             <details class="mt-2 small">
-                <summary class="text-green">Xem bảng số liệu theo ngày</summary>
+                <summary class="text-green">Xem bảng số liệu theo {{ $trend['unit'] }}</summary>
                 <div class="table-responsive mt-2" style="max-height:260px">
                     <table class="table table-sm mb-0">
-                        <thead><tr><th>Ngày</th><th class="text-end">Đơn hoàn thành</th><th class="text-end">Doanh thu</th></tr></thead>
+                        <thead><tr><th>{{ $trend['unit'] === 'tháng' ? 'Tháng' : 'Ngày' }}</th><th class="text-end">Đơn hoàn thành</th><th class="text-end">Doanh thu</th></tr></thead>
                         <tbody>
                             @foreach(array_reverse($trend['days']) as $d)
                                 <tr><td>{{ $d['label'] }}</td><td class="text-end">{{ $d['orders'] }}</td><td class="text-end">@money($d['revenue'])</td></tr>

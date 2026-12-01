@@ -2,6 +2,8 @@
 @section('title', 'Đơn ' . $order->code)
 
 @section('content')
+{{-- Đơn đổi trạng thái (người khác vừa xác nhận / giao / khách vừa thanh toán): hiện thanh "Tải lại", không tự tải lại vì có thể đang quét chậu dở --}}
+<div hidden data-live-url="{{ route('admin.orders.live', $order) }}" data-live-token="{{ \App\Support\LiveToken::order($order) }}" data-live-mode="banner"></div>
 @use('App\Enums\OrderStatus', 'S')
 @use('App\Enums\PaymentMethod', 'PM')
 @php
@@ -279,4 +281,5 @@
 
 @push('scripts')
 <script src="{{ asset('js/packing.js') }}?v={{ @filemtime(public_path('js/packing.js')) }}"></script>
+<script src="{{ asset('js/live-status.js') }}?v={{ @filemtime(public_path('js/live-status.js')) }}"></script>
 @endpush

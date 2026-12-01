@@ -95,7 +95,8 @@ sequenceDiagram
     S->>S: Chậu Thất lạc được quét lại → về kệ (+n)
 ```
 
-- **NV kho** lập phiếu, quét, ghi chú, hủy phiếu. **Chỉ quản trị viên chốt.**
+- **NV kho** lập phiếu, quét, ghi chú, hủy phiếu. **Chỉ quản trị viên chốt.** Cảnh báo về việc chốt (thất lạc lớn, thiếu hàng do đơn giữ chậu)
+  hiện cho quản trị viên; NV kho chỉ thấy cảnh báo thiếu hàng khi đã bắt đầu quét. Bảng phiếu có ô lọc nhanh theo tên / SKU cây.
 - Chậu nhập / giao / hoàn **trong lúc đang kiểm** không bao giờ bị tính là thất lạc.
 - Phiếu bao gồm cả cây ngừng bán / đã xóa nhưng còn chậu trên kệ.
 - Nếu một cây thiếu nhiều chậu hơn tồn bán được (phần còn lại đều đang giữ cho đơn chưa giao), hệ thống **từ chối chốt** và nêu

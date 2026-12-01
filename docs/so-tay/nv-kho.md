@@ -9,6 +9,8 @@ máy in tem nhiệt 50×30 mm.
 
 ## Mỗi ngày
 
+0. Xem **chuông** (góc trên) và mục **"Việc quản trị viên giao cho bạn"** (vd lệnh kiểm kê): bấm để tới đúng trang, xong thì bấm **"Đã xong"**
+   ở trang Thông báo. Thông báo mới tự hiện lên, không cần tải lại trang; chứng từ của bạn được duyệt / từ chối cũng được báo ở đây.
 1. **Việc cần làm** → **Đơn chờ đóng gói & giao**, làm đơn cũ nhất trước.
 2. **Hàng hoàn chờ nhận về kho** khi có kiện quay về.
 3. **Đơn đang giao**: bên vận chuyển báo đã giao thì bấm "Giao thành công".
@@ -53,7 +55,8 @@ máy in tem nhiệt 50×30 mm.
 
 ## Nhập hàng
 
-1. **Yêu cầu nhập**: lập tay hoặc bấm **"Lập từ cây dưới ngưỡng"**; sửa số lượng, giá dự kiến; **Gửi duyệt**. Bạn không tự duyệt được.
+1. **Yêu cầu nhập**: lập tay hoặc bấm **"Lập từ cây dưới ngưỡng"** (đã trừ hàng đang đặt dở, không lập trùng); sửa số lượng, giá dự kiến
+   (ô **lọc nhanh** giúp tìm cây trong bảng dài); **Gửi duyệt**. Bạn không tự duyệt được.
 2. Quản trị viên duyệt xong: gửi đơn cho nhà cung cấp rồi bấm **"Đã đặt hàng với NCC"** (chọn nhà cung cấp một lần).
 3. Hàng về: **Lập phiếu nhập** từ yêu cầu (nhà cung cấp cố định), đếm số thực nhận, nhập **giá nhập > 0** từng dòng,
    **Lưu phiếu nháp** rồi bấm **"Nhập kho"**. Chậu được phát mã; in tem ngay.

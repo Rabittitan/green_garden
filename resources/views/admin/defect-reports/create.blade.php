@@ -47,7 +47,8 @@
                    class="form-control @error('photos') is-invalid @enderror @error('photos.*') is-invalid @enderror">
             @error('photos') <div class="invalid-feedback">{{ $message }}</div> @enderror
             @error('photos.*') <div class="invalid-feedback">{{ $message }}</div> @enderror
-            <button class="btn btn-danger w-100 mt-3"><i class="fa fa-paper-plane"></i> Gửi phiếu chờ duyệt</button>
+            <button class="btn btn-danger w-100 mt-3" data-defect-submit><i class="fa fa-paper-plane"></i> Gửi phiếu chờ duyệt</button>
+            <div class="small text-muted mt-1" data-defect-hint @if(old('lines')) hidden @endif>Quét tem ít nhất 1 chậu lỗi thì mới gửi được.</div>
         </div>
     </div>
 </form>
@@ -61,7 +62,10 @@
         var form = document.querySelector('[data-defect-form]'), scanner = document.getElementById('defect-scan');
         var rows = form.querySelector('[data-defect-rows]'), empty = form.querySelector('[data-defect-empty]');
         var options = document.querySelector('[data-type-options]').innerHTML, def = form.querySelector('[data-default-type]');
-        function refresh() { empty.hidden = rows.children.length > 0; }
+        var submit = form.querySelector('[data-defect-submit]'), hint = form.querySelector('[data-defect-hint]');
+        // Chưa quét chậu nào: khóa nút gửi (máy chủ vẫn kiểm "ít nhất 1 chậu") - rà soát 01/12
+        function refresh() { var has = rows.children.length > 0; empty.hidden = has; submit.disabled = !has; hint.hidden = has; }
+        refresh();
         rows.addEventListener('click', function (e) { if (e.target.matches('[data-remove]')) { e.target.closest('tr').remove(); refresh(); } });
         scanner.addEventListener('gg:scan', function (e) {
             if (!e.detail.ok) return;

@@ -12,6 +12,7 @@ use App\Models\GoodsReceiptItem;
 use App\Models\Plant;
 use App\Services\PlantService;
 use App\Support\Format;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,8 @@ use Illuminate\Validation\Rule;
  * CRUD cây. Tồn kho / giá vốn KHÔNG sửa ở đây:
  *  - lúc thêm cây: nhập tồn đầu kỳ + giá vốn -> bút toán 'opening'
  *  - sau đó: dùng màn hình Kho (kiểm kê, hư hỏng) hoặc phiếu nhập hàng
+ * Phân quyền (chủ shop, 01/12): chỉ quản trị viên thêm cây, xóa cây và sửa giá bán, phí ship, mã SKU, bật / tắt bán, ngưỡng tồn
+ * (PlantService::ADMIN_ONLY); nhân viên nhóm Cây cảnh chỉ sửa thông tin mô tả (tên, danh mục, ảnh, mô tả, chăm sóc...).
  */
 class PlantController extends Controller
 {
@@ -56,7 +59,8 @@ class PlantController extends Controller
     public function index(Request $request): View
     {
         $plants = Plant::withTrashed()->with('category')
-            ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.$request->q.'%')->orWhere('sku', 'like', '%'.$request->q.'%')))
+            ->when(Search::clean($request->query('q')) !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', Search::contains(Search::clean($request->query('q'))))
+                ->orWhere('sku', 'like', Search::contains(Search::clean($request->query('q'))))))
             ->orderByRaw('deleted_at IS NOT NULL')->latest('id')->paginate(15)->withQueryString();
 
         return view('admin.plants.index', compact('plants'));
@@ -95,9 +99,13 @@ class PlantController extends Controller
 
     public function update(Request $request, Plant $plant, PlantService $plants): RedirectResponse
     {
-        $data = $request->validate($this->rules($plant));
-        $data['sku'] = ($data['sku'] ?? null) ?: $plant->sku;
-        $data['is_active'] = $request->boolean('is_active');
+        $isAdmin = $request->user()->isAdmin();
+        // Nhân viên: chỉ kiểm / nhận các ô mô tả; form của họ hiện giá, phí ship, SKU, bật / tắt bán ở dạng chỉ đọc
+        $data = $request->validate($isAdmin ? $this->rules($plant) : Arr::except($this->rules($plant), PlantService::ADMIN_ONLY));
+        if ($isAdmin) {
+            $data['sku'] = ($data['sku'] ?? null) ?: $plant->sku;
+            $data['is_active'] = $request->boolean('is_active');
+        }
         $plants->update($plant, $data, $request->user());               // stock / cost_price không có trong $data
 
         // Cây đang / sắp có flash sale đã duyệt mà giá mới không còn cao hơn giá sale: đợt sale đó thôi tác dụng với cây này
@@ -111,9 +119,13 @@ class PlantController extends Controller
     }
 
     /** Xóa mềm: đơn cũ, sổ kho, đánh giá vẫn giữ nguyên tham chiếu. */
-    public function destroy(Plant $plant, PlantService $plants): RedirectResponse
+    public function destroy(Request $request, Plant $plant, PlantService $plants): RedirectResponse
     {
-        $plants->delete($plant);
+        try {
+            $plants->delete($plant, $request->user());
+        } catch (BusinessException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return back()->with('success', "Đã ngừng bán và ẩn cây \"{$plant->name}\".");
     }

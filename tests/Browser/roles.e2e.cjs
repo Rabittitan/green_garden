@@ -205,8 +205,10 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     await admin.goto(B + '/admin/coupons/create'); await admin.fill('input[name=code]', 'E2E15'); await admin.fill('input[name=name]', 'E2E');
     await admin.fill('input[name=value]', '15'); await click(admin, 'button:has-text("Lưu")'); await expect(admin, 'E2E15');
     await customer.goto(B + '/cay-canh/5'); await click(customer, 'form[action*="gio-hang/them"] button');
-    await customer.goto(B + '/dat-hang'); await customer.fill('#f-address_line', '99 Đường E2E'); await customer.fill('input[name=coupon_code]', 'e2e15');
-    await customer.click('form[action$="ap-ma"] button');                         // JS gửi tại chỗ, không tải lại trang
+    await customer.goto(B + '/dat-hang'); await customer.fill('#f-address_line', '99 Đường E2E');
+    await customer.click('[data-testid="voucher-open"]');                         // 01/12: danh sách mã chỉ mở khi bấm "Mã của tôi"
+    await customer.fill('input[name=coupon_code][type=text]', 'e2e15');
+    await customer.click('form.input-group[action$="ap-ma"] button');            // JS gửi tại chỗ, không tải lại trang
     await customer.waitForFunction(() => document.querySelector('[data-checkout-summary]').textContent.replace(/\s+/g, ' ').includes('Đang dùng mã E2E15'), null, { timeout: 5000 });
     if ((await customer.inputValue('#f-address_line')) !== '99 Đường E2E') throw new Error('mất địa chỉ đang gõ');
     await Promise.all([customer.waitForResponse(r => r.url().includes('/dat-hang/phi-ship') && r.ok()), customer.selectOption('#f-province', 'Thành phố Hà Nội')]);

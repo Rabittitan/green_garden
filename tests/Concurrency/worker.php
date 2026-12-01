@@ -91,6 +91,7 @@ try {
         'issue-gifts' => app(CouponGiftService::class)->issueDueGifts(),
         'review' => app(ReviewService::class)->submit(User::findOrFail((int) $args[0]), (int) $args[1], 5, null, 'Song song')->id,
         'draft-pr' => app(PurchaseService::class)->draftFromLowStock(User::findOrFail((int) $args[0]))?->code,
+        'create-pr' => app(PurchaseService::class)->createRequest(User::findOrFail((int) $args[0]), [1 => ['quantity' => 3, 'estimated_unit_cost' => 1000]])->code,
         'ipn' => (function () use ($args) {
             $p = Payment::where('txn_ref', $args[0])->firstOrFail();
             parse_str(app(PaymentGateway::class)->sign([

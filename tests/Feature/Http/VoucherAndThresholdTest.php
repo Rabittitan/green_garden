@@ -131,10 +131,10 @@ class VoucherAndThresholdTest extends TestCase
         $form = ['category_id' => 1, 'name' => 'Cây Thử NV', 'price' => 99000, 'reorder_point' => 77, 'ship_base_fee' => 30000, 'ship_extra_fee' => 5000,
             'light' => 'ua_bong', 'element' => 'moc', 'opening_stock' => 0, 'cost_price' => 0];
         $this->actingAs($catalog)->get(route('admin.plants.edit', 1))->assertOk()->assertSee('data-testid="threshold-readonly"', false);
-        $this->post(route('admin.plants.store'), $form)->assertRedirect(route('admin.plants.index'));
-        $this->assertSame((int) config('shop.inventory.default_reorder_point'), Plant::where('name', 'Cây Thử NV')->sole()->reorder_point);
         $this->put(route('admin.plants.update', 1), ['name' => Plant::find(1)->name, 'reorder_point' => 99] + $form)->assertRedirect();
         $this->assertSame($before, Plant::findOrFail(1)->reorder_point);                   // nhân viên gửi lên cũng không đổi
+        $this->actingAs($this->admin())->post(route('admin.plants.store'), ['reorder_point' => '', 'opening_stock' => 0] + $form)
+            ->assertSessionHasErrors('reorder_point');                                    // quản trị viên thêm cây: phải tự nhập ngưỡng
 
         $this->actingAs($this->admin())->get(route('admin.inventory.index'))->assertOk()->assertSee('data-testid="threshold-form"', false);
         $this->post(route('admin.inventory.thresholds'), ['thresholds' => [1 => 12, 3 => Plant::find(3)->reorder_point]])

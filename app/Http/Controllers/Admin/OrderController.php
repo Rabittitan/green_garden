@@ -14,7 +14,9 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Support\LiveToken;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -42,7 +44,20 @@ class OrderController extends Controller
 
         $counts = Order::selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
 
-        return view('admin.orders.index', compact('orders', 'counts'));
+        return view('admin.orders.index', ['orders' => $orders, 'counts' => $counts, 'liveToken' => LiveToken::orders(Order::query())]);
+    }
+
+    /** Trang đơn (quản trị) tự báo khi đơn đổi trạng thái (01/12). Chỉ đọc. */
+    public function live(Order $order): JsonResponse
+    {
+        return response()->json(['token' => LiveToken::order($order),
+            'message' => "Đơn {$order->code} vừa cập nhật: {$order->status->label()}."]);
+    }
+
+    /** Danh sách đơn (quản trị) tự báo khi có đơn mới / đơn đổi trạng thái. Chỉ đọc. */
+    public function liveList(): JsonResponse
+    {
+        return response()->json(['token' => LiveToken::orders(Order::query()), 'message' => 'Có đơn mới hoặc đơn vừa đổi trạng thái.']);
     }
 
     public function show(Order $order): View

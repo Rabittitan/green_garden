@@ -25,6 +25,10 @@ use Illuminate\Support\Facades\DB;
  */
 class PurchaseService
 {
+    /** Yêu cầu nhập còn "mở" (hàng có thể còn về): dùng chung cho email hàng sắp hết và lập yêu cầu từ cây dưới ngưỡng. */
+    public const OPEN_REQUEST_STATUSES = [PurchaseRequestStatus::Draft, PurchaseRequestStatus::Submitted, PurchaseRequestStatus::Approved,
+        PurchaseRequestStatus::Ordered, PurchaseRequestStatus::PartiallyReceived];
+
     public function __construct(private InventoryService $inventory) {}
 
     // ================================================================ YÊU CẦU NHẬP
@@ -111,8 +115,7 @@ class PurchaseService
             return [];
         }
         $open = DB::table('purchase_request_items as i')->join('purchase_requests as r', 'r.id', '=', 'i.purchase_request_id')
-            ->whereIn('r.status', array_map(fn (PurchaseRequestStatus $s) => $s->value, [PurchaseRequestStatus::Draft, PurchaseRequestStatus::Submitted,
-                PurchaseRequestStatus::Approved, PurchaseRequestStatus::Ordered, PurchaseRequestStatus::PartiallyReceived]))
+            ->whereIn('r.status', array_map(fn (PurchaseRequestStatus $s) => $s->value, self::OPEN_REQUEST_STATUSES))
             ->whereIn('i.plant_id', $plants->modelKeys())
             ->whereRaw('i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested)')
             ->orderBy('r.id')->get(['i.plant_id', 'r.code']);
@@ -121,22 +124,52 @@ class PurchaseService
             'requests' => $open->where('plant_id', $p->id)->pluck('code')->map(fn ($c) => (string) $c)->values()->all()])->values()->all();
     }
 
-    /** Gợi ý tạo yêu cầu nhập từ các cây đang dưới ngưỡng reorder_point. */
+    /**
+     * Gợi ý tạo yêu cầu nhập từ các cây đang dưới ngưỡng reorder_point: nhắm tới ngưỡng × $targetMultiplier.
+     * Rà soát 01/12 (sửa lỗi): trừ phần ĐANG ĐẶT DỞ của các yêu cầu nhập còn mở (nháp / chờ duyệt / đã duyệt / đã đặt NCC /
+     * nhận một phần, phần chưa nhận); cây đã được đặt đủ thì bỏ qua. Trước đây bấm 2 lần (hoặc khi yêu cầu cũ còn chờ duyệt)
+     * là lập thêm yêu cầu trùng cây, dễ nhập gấp đôi. Mọi cây đều đã có yêu cầu đủ -> BusinessException nêu mã yêu cầu.
+     */
     public function draftFromLowStock(User $user, int $targetMultiplier = 3): ?PurchaseRequest
     {
         if ($user->isAdmin()) {
             throw new BusinessException('Quản trị viên chỉ duyệt yêu cầu nhập. Yêu cầu nhập do nhân viên lập.');
         }
-        $plants = Plant::active()->needsReorder()->get();
+        $lowIds = Plant::active()->needsReorder()->pluck('id')->all();
+        if ($lowIds === []) {
+            return null;
+        }
+
+        // Khóa các cây dưới ngưỡng (id tăng dần) rồi mới đọc hàng đang đặt dở: 2 người bấm cùng lúc thì người sau chờ, thấy yêu cầu
+        // vừa lập và không lập trùng. Thứ tự plants -> (thêm) purchase_requests -> items; không luồng nào khóa ngược lại.
+        return DB::transaction(fn () => $this->draftFromLowStockLocked($user, $lowIds, $targetMultiplier), 3);
+    }
+
+    /** @param list<int> $lowIds */
+    private function draftFromLowStockLocked(User $user, array $lowIds, int $targetMultiplier): ?PurchaseRequest
+    {
+        $plants = $this->inventory->lockPlants($lowIds)->filter(fn (Plant $p) => $p->is_active && ! $p->trashed() && $p->stock <= $p->reorder_point);
         if ($plants->isEmpty()) {
             return null;
         }
+        $open = DB::table('purchase_request_items as i')->join('purchase_requests as r', 'r.id', '=', 'i.purchase_request_id')
+            ->whereIn('r.status', array_map(fn (PurchaseRequestStatus $s) => $s->value, self::OPEN_REQUEST_STATUSES))
+            ->whereIn('i.plant_id', $plants->keys()->all())
+            ->selectRaw('i.plant_id, SUM(GREATEST(0, CAST(COALESCE(i.quantity_approved, i.quantity_requested) AS SIGNED) - CAST(i.quantity_received AS SIGNED))) AS pending, GROUP_CONCAT(DISTINCT r.code) AS codes')
+            ->groupBy('i.plant_id')->get()->keyBy('plant_id');
         $items = [];
         foreach ($plants as $p) {
-            $items[$p->id] = ['quantity' => max(1, $p->reorder_point * $targetMultiplier - $p->stock), 'estimated_unit_cost' => $p->cost_price];
+            $need = $p->reorder_point * $targetMultiplier - $p->stock - (int) ($open->get($p->id)->pending ?? 0);
+            if ($need > 0) {
+                $items[$p->id] = ['quantity' => $need, 'estimated_unit_cost' => $p->cost_price];
+            }
+        }
+        if ($items === []) {
+            $codes = $open->pluck('codes')->flatMap(fn ($c) => explode(',', (string) $c))->unique()->implode(', ');
+            throw new BusinessException("Các cây dưới ngưỡng đều đã có yêu cầu nhập đang mở đủ số lượng ({$codes}): theo dõi các yêu cầu đó thay vì lập thêm.");
         }
 
-        return $this->createRequest($user, $items, ['reason' => 'Tự động đề xuất từ cây dưới ngưỡng tồn kho']);
+        return $this->createRequest($user, $items, ['reason' => 'Tự động đề xuất từ cây dưới ngưỡng tồn kho (đã trừ hàng đang đặt dở)']);
     }
 
     /**
@@ -165,6 +198,8 @@ class PurchaseService
                 throw new BusinessException('Không duyệt dòng nào: hãy dùng "Từ chối" thay vì duyệt 0.');
             }
             $pr->update(['status' => PurchaseRequestStatus::Approved, 'approved_by' => $by->id, 'approved_at' => now(), 'estimated_total' => $total]);
+            app(StaffNoticeService::class)->notify($pr->requested_by, 'purchase', "Yêu cầu nhập {$pr->code} đã được duyệt",   // báo người lập (sau commit)
+                'Bước tiếp: gửi đơn cho nhà cung cấp rồi bấm "Đã đặt hàng với NCC".', route('admin.purchase-requests.show', $pr, false));
         }, 3);
     }
 
@@ -210,6 +245,10 @@ class PurchaseService
                 throw new BusinessException('Còn phiếu nhập nháp của yêu cầu này: hãy hủy phiếu trước.');
             }
             $pr->update($data);
+            if ($to === PurchaseRequestStatus::Rejected) {                  // báo người lập (sau commit)
+                app(StaffNoticeService::class)->notify($pr->requested_by, 'purchase', "Yêu cầu nhập {$pr->code} bị từ chối",
+                    'Lý do: '.$data['rejected_reason'], route('admin.purchase-requests.show', $pr, false));
+            }
         }, 3);
     }
 
@@ -335,6 +374,10 @@ class PurchaseService
             if ($pr) {
                 $done = $pr->items()->get()->every(fn ($i) => $i->remaining === 0);
                 $pr->update(['status' => $done ? PurchaseRequestStatus::Received : PurchaseRequestStatus::PartiallyReceived]);
+            }
+            if ($by !== null && $by !== $receipt->received_by) {            // người khác (quản trị viên) nhập kho hộ phiếu lẻ: báo người lập
+                app(StaffNoticeService::class)->notify($receipt->received_by, 'receipt', "Phiếu nhập {$receipt->code} đã được nhập kho",
+                    'Hàng đã vào kho, chậu đã được phát mã: in tem rồi dán lên chậu.', route('admin.goods-receipts.show', $receipt, false));
             }
         }, 3);
     }

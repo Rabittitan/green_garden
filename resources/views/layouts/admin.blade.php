@@ -44,12 +44,16 @@
             ['admin.tiers.index', 'admin.tiers.*', 'fa-crown', 'Hạng thành viên', 'admin'],
             ['admin.shipping-zones.index', 'admin.shipping-zones.*', 'fa-truck-fast', 'Phí vận chuyển', 'admin'],
             ['admin.staff.index', 'admin.staff.*', 'fa-id-badge', 'Nhân viên', 'admin'],
+            ['admin.assignments.index', 'admin.assignments.*', 'fa-list-check', 'Giao việc', 'admin'],
         ],
     ];
     $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items,
         fn ($i) => $i[4] === 'admin' ? $isAdmin : $me->hasAnyPermission(...(array) $i[4]))), $groups));
-    // Việc cần làm (01/12): quản trị viên = số việc chờ duyệt; nhân viên = số việc trong nhóm quyền của mình
-    $todoCount = app(\App\Services\WorkQueueService::class)->badge($me);
+    // Việc cần làm (01/12): quản trị viên = số việc chờ duyệt; nhân viên = số việc trong nhóm quyền của mình.
+    // Chuông = thông báo chưa xem (cùng 1 câu đếm). Hai số này tự cập nhật bằng js/notices.js, không cần tải lại trang.
+    $workQueue = app(\App\Services\WorkQueueService::class);
+    $todoCount = $workQueue->badge($me);
+    $unreadNotices = $workQueue->unreadNotices($me);
 @endphp
 <div class="gg-admin-shell">
     {{-- ===== MENU TRÁI (điện thoại: trượt ra khi bấm nút menu) ===== --}}
@@ -57,7 +61,7 @@
         <a href="{{ route(\App\Support\NoAccessRedirect::adminLanding($me)) }}" class="gg-admin-brand"><span class="gg-logo"><i class="fa-solid fa-seedling"></i></span> GreenGarden Admin</a>
         <a href="{{ route('admin.tasks') }}" class="gg-admin-link mt-2 {{ request()->routeIs('admin.tasks') ? 'active' : '' }}" data-testid="menu-tasks">
             <i class="fa fa-list-check"></i> Việc cần làm
-            @if($todoCount > 0)<span class="badge rounded-pill bg-danger ms-auto" data-testid="menu-tasks-count">{{ $todoCount }}</span>@endif</a>
+            <span class="badge rounded-pill bg-danger ms-auto {{ $todoCount > 0 ? '' : 'd-none' }}" data-todo-count data-testid="menu-tasks-count">{{ $todoCount }}</span></a>
         {{-- request()->routeIs(...) để tô sáng menu đang mở --}}
         @foreach($groups as $group => $items)
             <div class="gg-admin-group">{{ $group }}</div>
@@ -75,12 +79,16 @@
 
     {{-- ===== NỘI DUNG ===== --}}
     <div class="gg-admin-main">
-        <header class="gg-admin-top d-flex align-items-center justify-content-between gap-2">
+        <header class="gg-admin-top d-flex align-items-center justify-content-between gap-2"
+                data-notice-poll="{{ route('admin.notices.poll') }}" data-notice-list="{{ route('admin.notices.index') }}" data-notice-user="{{ $me->id }}">
             <div class="d-flex align-items-center gap-2">
                 <button type="button" class="btn btn-light d-lg-none" id="admin-menu-toggle" aria-label="Mở menu"><i class="fa fa-bars"></i></button>
                 <span class="fw-bold">@yield('title', 'Quản trị')</span>
             </div>
             <div class="d-flex align-items-center gap-2 small">
+                <a href="{{ route('admin.notices.index') }}" class="btn btn-light btn-sm gg-bell" aria-label="Thông báo ({{ $unreadNotices }} chưa xem)" data-testid="notice-bell">
+                    <i class="fa fa-bell"></i>
+                    <span class="badge rounded-pill bg-danger gg-bell-count {{ $unreadNotices > 0 ? '' : 'd-none' }}" data-notice-count>{{ $unreadNotices }}</span></a>
                 <span class="gg-avatar">{{ mb_strtoupper(mb_substr(trim(auth()->user()->name), 0, 1)) }}</span>
                 <span class="d-none d-sm-inline">{{ auth()->user()->name }}</span>
                 <span class="badge gg-role">{{ auth()->user()->role->label() }}</span>
@@ -103,6 +111,7 @@
     })();
 </script>
 <script src="{{ asset('js/toasts.js') }}?v={{ @filemtime(public_path('js/toasts.js')) }}"></script>
+<script src="{{ asset('js/notices.js') }}?v={{ @filemtime(public_path('js/notices.js')) }}"></script>
 @stack('scripts')
 </body>
 </html>

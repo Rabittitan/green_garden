@@ -25,7 +25,7 @@ enum StaffPermission: string
             self::Reports => 'Thống kê',
             self::Orders => 'Đơn hàng (xác nhận, hủy, khách trả hàng, tặng mã cho khách)',
             self::Fulfillment => 'Đóng gói & giao hàng (quét chậu, đã giao, nhận hàng hoàn)',
-            self::Catalog => 'Cây cảnh',
+            self::Catalog => 'Cây cảnh (sửa thông tin mô tả; thêm / xóa cây, giá, phí ship do quản trị viên)',
             self::Inventory => 'Kho (xem tồn, ghi cây chết)',
             self::Purchasing => 'Nhập hàng (yêu cầu nhập, phiếu nhập, nhà cung cấp)',
             self::Reviews => 'Đánh giá & hỏi đáp',

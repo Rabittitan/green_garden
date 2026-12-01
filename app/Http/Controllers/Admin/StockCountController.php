@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\StockCount;
 use App\Services\StockCountService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -18,10 +19,14 @@ class StockCountController extends Controller
 {
     public function __construct(private StockCountService $counts) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = Search::clean($request->query('q'));                           // 01/12: tìm theo mã phiếu / ghi chú
+
         return view('admin.stock-counts.index', [
-            'counts' => StockCount::with(['creator', 'category'])->withCount('items')->latest('id')->paginate(20),
+            'counts' => StockCount::with(['creator', 'category'])->withCount('items')
+                ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))->orWhere('note', 'like', Search::contains($q))))
+                ->latest('id')->paginate(20)->withQueryString(),
             'categories' => Category::orderBy('sort_order')->get(['id', 'name']),
         ]);
     }
@@ -35,7 +40,7 @@ class StockCountController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('admin.stock-counts.show', $count)->with('success', "Đã lập phiếu {$count->code}. Nhập số đếm thực tế rồi bấm Lưu.");
+        return redirect()->route('admin.stock-counts.show', $count)->with('success', "Đã lập phiếu {$count->code}. Quét tem từng chậu trên kệ; quét xong thì báo quản trị viên chốt phiếu.");
     }
 
     public function show(StockCount $stockCount): View

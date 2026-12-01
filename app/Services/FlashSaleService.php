@@ -185,6 +185,8 @@ class FlashSaleService
             $s->approved_by = $admin->id;
             $s->approved_at = now();
             $s->save();
+            app(StaffNoticeService::class)->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" đã được duyệt",   // báo người lập
+                'Đợt sale tự chạy theo giờ đã đặt.', route('admin.flash-sales.show', $s, false));
 
             return $s;
         });
@@ -202,6 +204,8 @@ class FlashSaleService
             $s->status = FlashSaleStatus::Rejected;
             $s->reject_reason = mb_substr($reason, 0, 255);
             $s->save();
+            app(StaffNoticeService::class)->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" bị từ chối",
+                'Lý do: '.$s->reject_reason.'. Sửa rồi gửi duyệt lại.', route('admin.flash-sales.edit', $s, false));
 
             return $s;
         });
@@ -219,8 +223,13 @@ class FlashSaleService
             if (! $ok) {
                 throw new BusinessException('Bạn không hủy được đợt sale này.');
             }
+            $wasApproved = $s->status === FlashSaleStatus::Approved;
             $s->status = FlashSaleStatus::Cancelled;
             $s->save();
+            if ($by->id !== $s->created_by) {                                // quản trị viên hủy đợt của nhân viên: báo người lập
+                app(StaffNoticeService::class)->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" đã bị hủy",
+                    $wasApproved ? 'Quản trị viên dừng đợt sale; đơn đã đặt vẫn giữ giá sale.' : null, route('admin.flash-sales.show', $s, false));
+            }
 
             return $s;
         });

@@ -5,8 +5,10 @@ Quản trị viên có thể bỏ bớt nhóm quyền của bạn; mục nào kh
 
 ## Mỗi ngày
 
-1. Mở **Việc cần làm**, làm từ trên xuống: đơn chờ xác nhận → khách yêu cầu trả hàng → câu hỏi chưa trả lời → đánh giá cần xử lý.
-2. Trong ngày, khi số trên menu tăng thì quay lại trang này.
+1. Mở **Việc cần làm**, làm từ trên xuống: việc quản trị viên giao → đơn chờ xác nhận → khách yêu cầu trả hàng → câu hỏi chưa trả lời →
+   đánh giá cần xử lý.
+2. Trong ngày, số trên menu và **chuông** (góc trên) tự tăng khi có việc / thông báo mới, không cần tải lại trang.
+3. Việc quản trị viên giao (vd "tạo flash sale cuối tuần"): bấm thông báo để tới đúng trang, làm xong vào trang **Thông báo** bấm **"Đã xong"**.
 
 ## Xác nhận đơn
 
@@ -51,8 +53,8 @@ Mã vào ví "Mã của tôi" của khách, khách nhận email.
 
 ## Cây cảnh
 
-Thêm / sửa cây (giá, mô tả, ảnh, phí ship). Cây bạn thêm có tồn ban đầu 0 (hàng vào kho qua phiếu nhập) và ngưỡng tồn mặc định;
-quản trị viên đặt ngưỡng.
+Sửa **thông tin mô tả** của cây: tên, danh mục, ảnh, mô tả, kích thước, cách chăm sóc. **Thêm / xóa cây, giá bán, phí ship, mã SKU,
+bật / tắt bán** và ngưỡng tồn do quản trị viên làm (form hiện các ô này ở dạng chỉ đọc); cần đổi thì báo quản trị viên.
 
 Chi tiết luồng: [Xử lý đơn](../nghiep-vu/02-xu-ly-don-va-giao-hang.md) · [Trả hàng](../nghiep-vu/03-tra-hang-va-hoan-tien.md) ·
 [Voucher, flash sale](../nghiep-vu/06-voucher-flash-sale-hang-thanh-vien.md) · [Đánh giá, nội dung](../nghiep-vu/07-danh-gia-hoi-dap-noi-dung.md)

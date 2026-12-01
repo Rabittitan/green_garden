@@ -1,7 +1,7 @@
 /*
  * Thông báo nổi (partials/toasts) + giữ chỗ cuộn.
  *  - Toast: tự ẩn sau data-ttl ms, dừng đếm khi rê chuột / đang focus; nút × đóng ngay.
- *    window.ggToast(type, text) để script khác hiện thông báo không cần tải lại trang.
+ *    window.ggToast(type, text[, {href, label}]) để script khác hiện thông báo không cần tải lại trang.
  *  - Giữ chỗ cuộn: gửi form POST rồi được đưa về CHÍNH trang đó (VD "Thêm vào giỏ", lưu trong trang quản trị)
  *    thì cuộn lại đúng chỗ cũ thay vì nhảy lên đầu trang.
  */
@@ -22,13 +22,20 @@
 
     if (box) {
         box.querySelectorAll('[data-toast]').forEach(arm);
-        window.ggToast = function (type, text) {
+        // link (không bắt buộc): {href, label} -> thêm 1 liên kết sau nội dung (vd "Xem" của thông báo mới)
+        window.ggToast = function (type, text, link) {
             var t = document.createElement('div'), icon = { success: 'fa-circle-check', warning: 'fa-circle-info', error: 'fa-triangle-exclamation' }[type] || 'fa-circle-info';
             t.className = 'gg-toast ' + type; t.setAttribute('role', type === 'success' ? 'status' : 'alert');
             t.dataset.toast = ''; t.dataset.ttl = type === 'success' ? '4000' : '8000';
             t.innerHTML = '<i class="fa ' + icon + '" aria-hidden="true"></i><div class="gg-toast-text"></div>'
                 + '<button type="button" class="gg-toast-close" data-toast-close aria-label="Đóng thông báo">&times;</button>';
             t.querySelector('.gg-toast-text').textContent = text;
+            if (link && link.href) {
+                var a = document.createElement('a');
+                a.href = link.href; a.textContent = link.label || 'Xem'; a.className = 'gg-toast-link';
+                t.querySelector('.gg-toast-text').appendChild(document.createTextNode(' '));
+                t.querySelector('.gg-toast-text').appendChild(a);
+            }
             box.appendChild(t); arm(t);
         };
     }

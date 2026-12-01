@@ -53,9 +53,10 @@ Tiền giảm được chia xuống từng dòng hàng theo phương pháp "dư 
 
 ## Voucher ở trang đặt hàng
 
-- Khung **"Voucher dùng được cho bạn"** liệt kê mã trong ví của khách (mã được tặng riêng) và các mã chung shop cho hiện
-  công khai (tối đa 30 mã). Mỗi mã ghi số tiền tiết kiệm thêm, hoặc lý do chưa dùng được (chưa đủ giá trị tối thiểu, hết hạn,
-  không áp cho cây trong giỏ, ưu đãi hạng đang lợi hơn...).
+- Khung voucher **thu gọn** (01/12): chỉ hiện mã đang dùng và số tiền được giảm, cùng nút **"Mã của tôi"**. Bấm nút mới mở danh sách:
+  mã trong ví của khách (mã được tặng riêng) và các mã chung shop cho hiện công khai (tối đa 30 mã), **mã tốt nhất đứng đầu, có nhãn
+  "Tốt nhất"**, mỗi mã ghi số tiền tiết kiệm thêm. Mã chưa dùng được gom vào mục "Chưa dùng được" (kèm lý do: chưa đủ giá trị tối thiểu,
+  hết hạn, không áp cho cây trong giỏ, ưu đãi hạng đang lợi hơn...). Ô gõ mã khác nằm cuối danh sách.
 - Khi khách **chưa tự chọn hay tự bỏ mã**, hệ thống **tự áp mã tốt nhất** (tổng thanh toán thấp nhất).
 - **Đổi tỉnh nhận hàng** thì phí ship đổi, nên mã tốt nhất có thể đổi theo (ví dụ ship xa thì mã miễn ship lợi hơn mã giảm 20.000đ).
   Từ 01/12 trang tự tính lại cả danh sách voucher và tự đổi sang mã tốt nhất mới, kèm thông báo.
@@ -95,6 +96,8 @@ flowchart LR
   tác vụ `orders:remind-bank-transfers` chạy 15 phút một lần).
 - Hàng đợi gửi chậm mà tới lúc gửi đơn đã được xác nhận hoặc đã hủy thì email không gửi nữa.
 - Trang **Việc cần làm** của quản trị viên luôn có mục "Chuyển khoản chờ xác nhận", tô đỏ đơn sắp tự hủy.
+- Trang đơn của khách **tự cập nhật** (01/12): hỏi máy chủ mỗi 20 giây, khi tiền về / shop xác nhận / đơn đổi trạng thái thì tự tải lại
+  (nếu khách đang gõ thì hiện thanh "Tải lại" để không mất chữ).
 
 ## Tiền đến sau khi đơn đã hủy
 
@@ -112,4 +115,4 @@ Hệ thống ghi nhận khoản thu, tạo ngay một **khoản hoàn chờ chuy
 
 Đặt hàng thành công (kèm chi tiết đơn) · đã nhận thanh toán · đơn bị hủy · đang giao · giao thành công · hướng dẫn trả hàng ·
 đã hoàn tiền · tiền đến sau khi đơn đã hủy · lên hạng · được tặng mã. Xem bảng đầy đủ ở
-[Việc cần làm, email, tác vụ nền](08-viec-can-lam-email-tac-vu-nen.md).
+[Việc cần làm, thông báo, email, tác vụ nền](08-viec-can-lam-email-tac-vu-nen.md).
