@@ -8,11 +8,11 @@
 
 | Chỉ số | Kết quả |
 |---|---|
-| Test tự động (MySQL thật) | **587 test qua**, 48.474 assertion, ~5–6 phút (lúc nghiệm thu 17/11: 370 test) |
+| Test tự động (MySQL thật) | **597 test qua**, 48.731 assertion, ~6 phút (lúc nghiệm thu 17/11: 370 test) |
 | Larastan level 6 | 0 lỗi |
 | Pint (định dạng) | sạch |
 | `composer audit` | 0 lỗ hổng |
-| Kịch bản trình duyệt 4 vai trò | **22/22 bước đạt** (lúc nghiệm thu: 12 bước, 3 vai trò; nay thêm NV kho, quét tem đóng gói, phiếu báo lỗi, in tem QR, trang Việc cần làm, áp mã tại chỗ và đổi tỉnh, quản trị trên điện thoại); không có lỗi JS, lỗi 5xx hay vi phạm CSP |
+| Kịch bản trình duyệt 4 vai trò | **23/23 bước đạt** (lúc nghiệm thu: 12 bước, 3 vai trò; nay thêm NV kho, quét tem đóng gói, phiếu báo lỗi, in tem QR, trang Việc cần làm, áp mã tại chỗ và đổi tỉnh, ô tìm nhanh trên đầu trang, quản trị trên điện thoại); không có lỗi JS, lỗi 5xx hay vi phạm CSP |
 | `shop:reconcile` sau kịch bản trình duyệt | **10/10 ✓** (gồm suất flash sale và số chậu trên kệ) |
 
 ---
