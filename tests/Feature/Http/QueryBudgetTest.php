@@ -51,6 +51,7 @@ class QueryBudgetTest extends TestCase
             'chi tiết đơn (khách)' => ['customer', 'orders.show'],
             'dashboard' => ['admin', 'admin.dashboard'],
             'việc cần làm' => ['admin', 'admin.tasks'],
+            'tìm nhanh (đơn, cây, phiếu)' => ['admin', 'admin.search'],
             'danh sách đơn' => ['admin', 'admin.orders.index'],
             'chi tiết đơn (admin)' => ['admin', 'admin.orders.show'],
             'kho' => ['admin', 'admin.inventory.index'],
@@ -73,6 +74,7 @@ class QueryBudgetTest extends TestCase
             $params = match ($route) {
                 'orders.show', 'admin.orders.show' => [$order],
                 'admin.inventory.show', 'plants.show', 'news.show' => [1],
+                'admin.search' => ['q' => '0'],                                  // "0" khớp SĐT mọi đơn, SKU, mã phiếu
                 default => [],
             };
             $user = match ($role) {

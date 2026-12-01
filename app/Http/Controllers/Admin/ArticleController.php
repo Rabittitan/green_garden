@@ -9,6 +9,7 @@ use App\Models\Plant;
 use App\Services\ArticleService;
 use App\Services\ImageStorage;
 use App\Support\Format;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -29,7 +30,7 @@ class ArticleController extends Controller
             ->when(($filter['status'] ?? null) === 'draft', fn ($q) => $q->where('status', 'draft'))
             ->when(($filter['status'] ?? null) === 'published', fn ($q) => $q->published())
             ->when(($filter['status'] ?? null) === 'scheduled', fn ($q) => $q->where('status', 'published')->where('published_at', '>', now()))
-            ->when(filled($filter['q'] ?? null), fn ($q) => $q->where('title', 'like', '%'.$filter['q'].'%'))
+            ->when(filled($filter['q'] ?? null), fn ($q) => $q->where('title', 'like', Search::contains((string) $filter['q'])))
             ->orderByRaw("status = 'draft' DESC")->latest('published_at')->latest('id')
             ->paginate(15)->withQueryString();
 

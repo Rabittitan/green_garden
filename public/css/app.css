@@ -578,3 +578,26 @@ a { text-underline-offset: 3px; }
 .gg-suggest-badge { font-size: .72rem; font-weight: 700; padding: .05rem .45rem; border-radius: 999px; background: #fff4d6; color: #8a5a00; }
 .gg-suggest-all { justify-content: center; font-weight: 600; color: var(--gg-green, #2e7d32); border-top: 1px solid var(--gg-line, #e3e8e3); border-radius: 0 0 8px 8px; margin-top: .25rem; }
 .gg-suggest-empty { padding: .75rem .6rem; color: var(--gg-muted, #6b776b); font-size: .9rem; }
+
+/* ================================================================ Ô tìm nhanh trên đầu trang quản trị (01/12) */
+/* Thanh đầu trang tự xếp (không dựa vào .d-flex của CDN): tiêu đề | ô tìm | chuông + người dùng; điện thoại: ô tìm xuống dòng, rộng hết */
+.gg-admin-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.gg-admin-top-title, .gg-admin-top-user { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.gg-admin-search { position: relative; flex: 1 1 280px; max-width: 520px; margin: 0; }
+.gg-admin-search > .fa-magnifying-glass { position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: var(--gg-muted); font-size: .85rem; pointer-events: none; }
+.gg-admin-search input { width: 100%; height: 38px; padding: .35rem .9rem .35rem 2.25rem; border: 1px solid var(--gg-line); border-radius: 999px; background: #f6f8f5; color: var(--gg-ink); font-size: .92rem; }
+.gg-admin-search input:focus { outline: 0; background: #fff; border-color: var(--gg-green); box-shadow: 0 0 0 .2rem rgba(46, 125, 50, .15); }
+@media (max-width: 991.98px) {
+    .gg-admin-top { padding: .6rem 1rem; }
+    .gg-admin-search { order: 3; flex: 1 0 100%; max-width: none; }
+}
+/* Trang kết quả: mỗi kết quả 1 dòng (ảnh | tên + mô tả | trạng thái + số) */
+.gg-search-hit { display: flex; align-items: center; gap: .75rem; padding: .65rem 1rem; color: var(--gg-ink); text-decoration: none; }
+.gg-search-hit + .gg-search-hit { border-top: 1px solid var(--gg-line); }
+.gg-search-hit:hover, .gg-search-hit:focus-visible { background: var(--gg-green-50, #eef7ef); color: var(--gg-green-dark, #1b5e20); }
+.gg-search-hit img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: 0 0 44px; background: #f1f4f1; }
+.gg-search-hit-body { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.gg-search-hit-name { font-weight: 600; overflow-wrap: anywhere; }
+.gg-search-hit-meta { font-size: .82rem; color: var(--gg-muted); overflow-wrap: anywhere; }
+.gg-search-hit-right { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; white-space: nowrap; font-size: .88rem; }
+.gg-search-hit-right strong { color: var(--gg-green); }

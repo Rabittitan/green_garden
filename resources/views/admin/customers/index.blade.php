@@ -4,7 +4,7 @@
 @section('content')
 <h4 class="text-green fw-bold mb-3"><i class="fa fa-users"></i> Khách hàng</h4>
 <form class="mb-3 d-flex gap-2" method="GET">
-    <input name="q" value="{{ request('q') }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Tên / email / SĐT">
+    <input name="q" value="{{ \App\Support\Search::clean(request('q')) }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Tên / email / SĐT">
     <select name="tier" class="form-select form-select-sm" style="max-width:180px">
         <option value="">Mọi hạng</option>
         @foreach($tiers as $t)<option value="{{ $t->id }}" @selected((int) request('tier') === $t->id)>{{ $t->name }}</option>@endforeach

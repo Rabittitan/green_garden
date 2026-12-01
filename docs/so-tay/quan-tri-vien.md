@@ -15,6 +15,12 @@ bạn duyệt; trang đó cũng cho bạn theo dõi việc của nhân viên.
    điều chỉnh nhập / trả NCC, flash sale.
 4. Xem email **Hàng sắp hết** (07:47) và email **Đối soát** nếu có (02:17, chỉ gửi khi lệch).
 
+## Tìm nhanh
+
+Ô tìm trên đầu mọi trang quản trị: đơn (mã, số điện thoại, tên người nhận), cây (tên, SKU), mã chậu, mã phiếu (YCN-, PN-, DC-, KK-, BL-).
+Gợi ý hiện ngay khi gõ; **Enter** ra trang kết quả đầy đủ, mã khớp đúng đứng đầu; nhóm nhiều hơn 20 kết quả có link mở danh sách đã lọc sẵn.
+Nhân viên dùng cùng ô này nhưng chỉ thấy phần thuộc nhóm quyền của họ (NV bán hàng: đơn, cây; NV kho: thêm chậu, phiếu).
+
 ## Duyệt chứng từ
 
 | Chứng từ | Bạn làm | Kết quả |
@@ -67,4 +73,4 @@ Các việc bán hàng / kho khác (xác nhận đơn, đóng gói, giao) bạn 
 - Nhân viên nghỉ việc: Nhân viên → khóa tài khoản (không xóa, để giữ lịch sử).
 
 Chi tiết luồng: [Tổng quan](../nghiep-vu/README.md) · [Thanh toán](../nghiep-vu/01-dat-hang-va-thanh-toan.md) ·
-[Hoàn tiền](../nghiep-vu/03-tra-hang-va-hoan-tien.md) · [Việc cần làm, email](../nghiep-vu/08-viec-can-lam-email-tac-vu-nen.md)
+[Hoàn tiền](../nghiep-vu/03-tra-hang-va-hoan-tien.md) · [Việc cần làm, tìm nhanh, email](../nghiep-vu/08-viec-can-lam-email-tac-vu-nen.md)

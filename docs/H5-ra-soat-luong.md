@@ -28,6 +28,8 @@ bị chặn ở route tiền / mã / hạng / duyệt chứng từ (`admin:admin
 Tài nguyên của khách (đơn, địa chỉ, bình luận): người khác → bị chặn / 404.
 Từ 26/11/2026 "bị chặn" trên trang web = chuyển về trang đầu của vai trò kèm thông báo (App\Support\NoAccessRedirect);
 gọi JSON vẫn nhận 403. Từ 01/12 trang đầu của nhân viên là **Việc cần làm**, của quản trị viên là **Thống kê**.
+Ô tìm nhanh trên đầu trang (01/12) mở cho mọi nhân viên nhưng lọc **kết quả** theo đúng quyền của trang đích (đơn, cây, chậu, từng loại
+phiếu): `AdminQuickSearchTest` kiểm từng vai trò và từng nhóm quyền bị bớt, cả gợi ý (JSON) lẫn trang kết quả.
 
 Luật "người duyệt khác người lập" (shop chỉ có 1 quản trị viên, 01/12): service từ chối quản trị viên lập phiếu kiểm kê,
 phiếu báo lỗi, phiếu điều chỉnh nhập, phiếu nhập lẻ, yêu cầu nhập, flash sale; CHECK ở tầng DB chặn tự duyệt
@@ -47,10 +49,11 @@ duyệt bớt nhập thừa vs phiếu nhập khác của cùng yêu cầu · NV
 2 quản trị viên xác nhận cùng khoản hoàn · 3 quản trị viên xác nhận cùng đơn · 3 người cùng bấm "Lập từ cây dưới ngưỡng" (chỉ ra 1 yêu cầu).
 
 ## 5. Trình duyệt 4 vai trò — `tests/Browser/roles.e2e.cjs`
-22 bước, chạy tay (hướng dẫn ở đầu file). Khách (COD, VNPay, thanh toán lại, hủy, ghi chú, hóa đơn, sổ địa chỉ, đánh giá, hỏi đáp,
+23 bước, chạy tay (hướng dẫn ở đầu file). Khách (COD, VNPay, thanh toán lại, hủy, ghi chú, hóa đơn, sổ địa chỉ, đánh giá, hỏi đáp,
 áp mã tại chỗ, đổi tỉnh tính lại tiền) · NV bán hàng (xác nhận đơn, gỡ đánh giá, trả lời hỏi đáp, slide, tin tức có ảnh,
-không vào được chức năng quản trị) · NV kho (đăng nhập vào Việc cần làm, quét tem đóng gói, phiếu báo lỗi, in tem QR,
-yêu cầu nhập, đặt NCC, nhập kho) · quản trị (duyệt phiếu lỗi, duyệt nhập, hoàn tiền, tạo mã, trang quản trị trên điện thoại 390px).
+không vào được chức năng quản trị, tìm đơn ở ô tìm nhanh, không thấy mã chậu) · NV kho (đăng nhập vào Việc cần làm, quét tem đóng gói,
+phiếu báo lỗi, in tem QR, yêu cầu nhập, đặt NCC, nhập kho, gõ / quét mã chậu vào ô tìm nhanh) · quản trị (duyệt phiếu lỗi, duyệt nhập,
+hoàn tiền, tạo mã, trang quản trị và ô tìm nhanh trên điện thoại 390px).
 Kiểm cả lỗi JS, lỗi 5xx và vi phạm CSP. Kết thúc `shop:reconcile` 10/10 ✓.
 
 ## Lỗi tìm được và đã sửa (mỗi lỗi có test đỏ -> xanh)

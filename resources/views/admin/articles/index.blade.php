@@ -15,7 +15,7 @@
 </div>
 <form class="mb-3 d-flex flex-wrap gap-2" method="GET">
     @if(request('status'))<input type="hidden" name="status" value="{{ request('status') }}">@endif
-    <input name="q" value="{{ request('q') }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Tìm theo tiêu đề">
+    <input name="q" value="{{ \App\Support\Search::clean(request('q')) }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Tìm theo tiêu đề">
     <button class="btn btn-sm btn-outline-secondary">Tìm</button>
 </form>
 

@@ -10,6 +10,7 @@ use App\Models\MembershipTier;
 use App\Models\User;
 use App\Services\CustomerService;
 use App\Services\MembershipService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -20,9 +21,10 @@ class CustomerController extends Controller
 {
     public function index(Request $request): View
     {
+        $term = Search::clean($request->query('q'));
         $customers = $this->withPurchaseTotals(User::where('role', UserRole::Customer->value)->with('tier'))
-            ->when($request->filled('q'), fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.$request->q.'%')
-                ->orWhere('email', 'like', '%'.$request->q.'%')->orWhere('phone', 'like', '%'.$request->q.'%')))
+            ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', Search::contains($term))
+                ->orWhere('email', 'like', Search::contains($term))->orWhere('phone', 'like', Search::contains($term))))
             ->when($request->filled('tier'), fn ($q) => $q->where('membership_tier_id', $request->integer('tier')))
             ->orderByDesc('completed_paid_sum')->orderByDesc('id')->paginate(20)->withQueryString();
 

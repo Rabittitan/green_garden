@@ -89,7 +89,7 @@ flowchart LR
 | 5 | [Nhập hàng và nhà cung cấp](05-nhap-hang-va-nha-cung-cap.md) | Yêu cầu nhập, đặt NCC, phiếu nhập, phiếu nhập lẻ, điều chỉnh nhập / trả NCC |
 | 6 | [Voucher, flash sale, hạng thành viên](06-voucher-flash-sale-hang-thanh-vien.md) | Mã giảm giá, ví mã, tặng mã, luật tặng, flash sale, hạng và chi tiêu trọn đời |
 | 7 | [Đánh giá, hỏi đáp, nội dung](07-danh-gia-hoi-dap-noi-dung.md) | Đánh giá, hỏi đáp, tin tức, slide trang chủ, kênh liên hệ |
-| 8 | [Việc cần làm, thông báo, email, tác vụ nền](08-viec-can-lam-email-tac-vu-nen.md) | Trang Việc cần làm theo vai trò, giao việc + chuông thông báo, mọi email tự động, lịch chạy nền, đối soát |
+| 8 | [Việc cần làm, tìm nhanh, thông báo, email, tác vụ nền](08-viec-can-lam-email-tac-vu-nen.md) | Trang Việc cần làm theo vai trò, ô tìm nhanh trên đầu trang (theo quyền), giao việc + chuông thông báo, mọi email tự động, lịch chạy nền, đối soát |
 
 ## Nơi đổi chính sách
 

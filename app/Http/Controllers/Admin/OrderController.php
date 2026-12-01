@@ -15,6 +15,7 @@ use App\Models\Payment;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Support\LiveToken;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -34,12 +35,13 @@ class OrderController extends Controller
             'payment_method' => ['nullable', Rule::enum(PaymentMethod::class)],   // vd đơn chuyển khoản chờ xác nhận (trang Việc cần làm)
             'q' => ['nullable', 'string', 'max:50'],
         ]);
+        $term = Search::clean($filters['q'] ?? null);
         $orders = Order::with('user')
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filters['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
             ->when($filters['payment_method'] ?? null, fn ($q, $v) => $q->where('payment_method', $v))
-            ->when($filters['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('code', 'like', "%{$v}%")
-                ->orWhere('phone', 'like', "%{$v}%")->orWhere('recipient_name', 'like', "%{$v}%")))
+            ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('code', 'like', Search::contains($term))   // "%" / "_" gõ vào không khớp mọi đơn
+                ->orWhere('phone', 'like', Search::contains($term))->orWhere('recipient_name', 'like', Search::contains($term))))
             ->latest('id')->paginate(15)->withQueryString();
 
         $counts = Order::selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');

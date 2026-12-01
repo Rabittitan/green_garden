@@ -7,9 +7,10 @@ final class Search
 {
     public const MAX = 50;
 
+    /** Mảng (?q[]=...) hay giá trị lạ = không có từ khóa (trước 01/12: lỗi 500 "Array to string conversion"). */
     public static function clean(mixed $raw): string
     {
-        return trim(mb_substr(trim((string) $raw), 0, self::MAX));
+        return is_scalar($raw) ? trim(mb_substr(trim((string) $raw), 0, self::MAX)) : '';
     }
 
     /** Mẫu LIKE "chứa": %từ khóa% (collation utf8mb4_unicode_ci: không phân biệt hoa thường, phần lớn dấu tiếng Việt). */

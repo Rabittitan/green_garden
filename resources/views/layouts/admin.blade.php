@@ -54,6 +54,10 @@
     $workQueue = app(\App\Services\WorkQueueService::class);
     $todoCount = $workQueue->badge($me);
     $unreadNotices = $workQueue->unreadNotices($me);
+    // Ô tìm nhanh (01/12): chỉ hiện khi người xem có nhóm quyền tìm được (đơn / cây / chậu / phiếu); không chạy SQL
+    $quickSearch = app(\App\Services\AdminSearchService::class);
+    $searchPlaceholder = $quickSearch->scopes($me) !== [] ? $quickSearch->placeholder($me) : null;
+    $searchValue = request()->routeIs('admin.search') ? \App\Support\Search::clean(request()->query('q')) : '';
 @endphp
 <div class="gg-admin-shell">
     {{-- ===== MENU TRÁI (điện thoại: trượt ra khi bấm nút menu) ===== --}}
@@ -81,11 +85,20 @@
     <div class="gg-admin-main">
         <header class="gg-admin-top d-flex align-items-center justify-content-between gap-2"
                 data-notice-poll="{{ route('admin.notices.poll') }}" data-notice-list="{{ route('admin.notices.index') }}" data-notice-user="{{ $me->id }}">
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 gg-admin-top-title">
                 <button type="button" class="btn btn-light d-lg-none" id="admin-menu-toggle" aria-label="Mở menu"><i class="fa fa-bars"></i></button>
                 <span class="fw-bold">@yield('title', 'Quản trị')</span>
             </div>
-            <div class="d-flex align-items-center gap-2 small">
+            @if($searchPlaceholder)
+                {{-- Ô tìm nhanh (01/12): gõ là gợi ý (js/search-suggest.js, nhóm theo loại); Enter = trang kết quả đầy đủ. Máy quét tem gõ mã + Enter cũng được --}}
+                <form action="{{ route('admin.search') }}" method="GET" role="search" class="gg-admin-search" data-testid="admin-search">
+                    <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
+                    <input type="search" name="q" id="admin-search-input" value="{{ $searchValue }}" maxlength="{{ \App\Support\Search::MAX }}"
+                           placeholder="{{ $searchPlaceholder }}" aria-label="Tìm nhanh: {{ $searchPlaceholder }}" enterkeyhint="search"
+                           data-suggest data-suggest-url="{{ route('admin.search.suggest') }}" data-suggest-min="2" data-testid="admin-search-input">
+                </form>
+            @endif
+            <div class="d-flex align-items-center gap-2 small gg-admin-top-user">
                 <a href="{{ route('admin.notices.index') }}" class="btn btn-light btn-sm gg-bell" aria-label="Thông báo ({{ $unreadNotices }} chưa xem)" data-testid="notice-bell">
                     <i class="fa fa-bell"></i>
                     <span class="badge rounded-pill bg-danger gg-bell-count {{ $unreadNotices > 0 ? '' : 'd-none' }}" data-notice-count>{{ $unreadNotices }}</span></a>
@@ -112,6 +125,9 @@
 </script>
 <script src="{{ asset('js/toasts.js') }}?v={{ @filemtime(public_path('js/toasts.js')) }}"></script>
 <script src="{{ asset('js/notices.js') }}?v={{ @filemtime(public_path('js/notices.js')) }}"></script>
+@if($searchPlaceholder)
+<script src="{{ asset('js/search-suggest.js') }}?v={{ @filemtime(public_path('js/search-suggest.js')) }}"></script>
+@endif
 @stack('scripts')
 </body>
 </html>

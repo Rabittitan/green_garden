@@ -12,7 +12,7 @@
 </div>
 
 <form class="mb-3 d-flex gap-2" method="GET">
-    <input name="q" value="{{ request('q') }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Tên / SKU">
+    <input name="q" value="{{ \App\Support\Search::clean(request('q')) }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Tên / SKU">
     <button class="btn btn-sm btn-outline-secondary">Tìm</button>
 </form>
 <table class="table bg-white shadow-sm align-middle">
