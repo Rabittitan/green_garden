@@ -383,7 +383,7 @@ class ConcurrencyTest extends TestCase
         $results = $this->race([['defect-approve-by', (string) $report->id, (string) $a->id], ['defect-reject-by', (string) $report->id, (string) $b->id]]);
 
         $this->assertSame(1, collect($results)->where('ok', true)->count(), json_encode($results));
-        $approved = $report->refresh()->status === 'approved';
+        $approved = $report->refresh()->status->value === 'approved';
         $unit = PlantUnit::where('order_item_id', $o->items()->sole()->id)->sole();
         $this->assertSame($approved ? 'damaged' : 'in_stock', $unit->status->value);
         $this->assertSame($approved ? 29 : 30, $this->stock(1));
