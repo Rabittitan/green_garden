@@ -4,7 +4,7 @@
 @section('content')
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
     <h4 class="text-green fw-bold mb-0"><i class="fa fa-triangle-exclamation"></i> Phiếu báo lỗi</h4>
-    <a href="{{ route('admin.defect-reports.create') }}" class="btn btn-green"><i class="fa fa-plus"></i> Lập phiếu báo lỗi</a>
+    @unless(auth()->user()->isAdmin())<a href="{{ route('admin.defect-reports.create') }}" class="btn btn-green"><i class="fa fa-plus"></i> Lập phiếu báo lỗi</a>@endunless
 </div>
 <p class="small text-muted">Nhân viên quét tem từng chậu lỗi (chết, dập, sâu bệnh, nhà cung cấp giao lỗi...), chọn loại lỗi, chụp ảnh.
     Quản trị viên (khác người lập) duyệt thì chậu mới được xuất hủy khỏi kho.</p>

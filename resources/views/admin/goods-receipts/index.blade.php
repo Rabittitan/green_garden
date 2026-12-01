@@ -4,7 +4,7 @@
 @section('content')
 <div class="d-flex justify-content-between mb-3">
     <h4 class="text-green fw-bold"><i class="fa fa-truck-ramp-box"></i> Phiếu nhập kho</h4>
-    <a href="{{ route('admin.goods-receipts.create') }}" class="btn btn-green"><i class="fa fa-plus"></i> Phiếu nhập lẻ (không theo yêu cầu)</a>
+    @unless(auth()->user()->isAdmin())<a href="{{ route('admin.goods-receipts.create') }}" class="btn btn-green"><i class="fa fa-plus"></i> Phiếu nhập lẻ (không theo yêu cầu)</a>@endunless
 </div>
 @include('admin.partials.list-search', ['placeholder' => 'Mã phiếu, số hóa đơn NCC, tên NCC, mã yêu cầu…'])
 <table class="table bg-white shadow-sm align-middle">

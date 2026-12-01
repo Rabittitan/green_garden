@@ -45,7 +45,7 @@ class StockCountTest extends TestCase
     public function test_unscanned_steady_pots_become_lost_and_scanned_lost_pots_come_back(): void
     {
         $cat = Plant::find(1)->category_id;
-        $count = $this->svc()->create($this->admin(), $cat, 'Cuối tháng');
+        $count = $this->svc()->create($this->kho(), $cat, 'Cuối tháng');
         $this->assertSame(30, $count->items()->where('plant_id', 1)->value('system_qty'));
         $lost = PlantUnit::where('plant_id', 1)->orderBy('id')->take(2)->pluck('code')->all();
 
@@ -73,7 +73,7 @@ class StockCountTest extends TestCase
         $this->assertLedgerConsistent();
 
         // Lần kiểm sau: tìm thấy 2 chậu thất lạc -> về kho
-        $again = $this->svc()->create($this->admin(), $cat, null);
+        $again = $this->svc()->create($this->kho(), $cat, null);
         $this->scanShelf($again);
         $this->svc()->complete($again, $this->admin());
         $this->assertSame(30 - 3 + 4, $this->stock(1));
@@ -85,7 +85,7 @@ class StockCountTest extends TestCase
     {
         $cat = Plant::find(1)->category_id;
         $outside = Plant::where('category_id', '<>', $cat)->value('id');
-        $count = $this->svc()->create($this->admin(), $cat, null);
+        $count = $this->svc()->create($this->kho(), $cat, null);
         $o = app(OrderService::class)->confirm($this->place(cart: [1 => 1]), $this->admin());
         $sold = PlantUnit::where('plant_id', 1)->orderBy('id')->value('code');
         app(OrderService::class)->ship($o, 'GHN', 'T', $this->admin(), [$sold]);
@@ -109,16 +109,25 @@ class StockCountTest extends TestCase
         $this->svc()->scan($count, $this->admin(), $ok);                                        // bỏ quét nhầm rồi quét lại được
     }
 
+    /** 01/12 (shop chỉ có 1 quản trị viên): NV kho lập + quét, quản trị viên chỉ chốt; NV bán hàng không kiểm kê. */
     public function test_only_admins_one_open_sheet_and_cancel_leaves_stock_untouched(): void
     {
-        try {
-            $this->svc()->create(User::factory()->staff()->create(), null, null);
-            $this->fail('Nhân viên không lập được phiếu kiểm kê');
-        } catch (BusinessException) {
+        foreach ([User::factory()->staff()->create(), $this->admin()] as $who) {
+            try {
+                $this->svc()->create($who, null, null);
+                $this->fail('NV bán hàng / quản trị viên không lập phiếu kiểm kê');
+            } catch (BusinessException) {
+            }
         }
-        $count = $this->svc()->create($this->admin(), null, null);
+        $count = $this->svc()->create($this->kho(), null, null);
         try {
-            $this->svc()->create($this->admin(), null, null);
+            $this->svc()->complete($count, $this->kho());
+            $this->fail('NV kho không tự chốt phiếu');
+        } catch (BusinessException $e) {
+            $this->assertStringContainsString('quản trị viên', $e->getMessage());
+        }
+        try {
+            $this->svc()->create($this->kho(), null, null);
             $this->fail('Chỉ 1 phiếu đang mở');
         } catch (BusinessException $e) {
             $this->assertStringContainsString('chưa chốt', $e->getMessage());
@@ -133,7 +142,8 @@ class StockCountTest extends TestCase
     public function test_admin_pages_scan_and_show_the_variance_report(): void
     {
         $cat = Plant::find(1)->category_id;
-        $this->actingAs($this->admin())->post(route('admin.stock-counts.store'), ['category_id' => $cat])->assertRedirect();
+        $this->actingAs($this->admin())->post(route('admin.stock-counts.store'), ['category_id' => $cat])->assertSessionHas('error');   // quản trị viên chỉ chốt
+        $this->actingAs($this->kho())->post(route('admin.stock-counts.store'), ['category_id' => $cat])->assertRedirect();
         $count = StockCount::sole();
         $item = $count->items()->where('plant_id', 1)->sole();
         $missing = PlantUnit::where('plant_id', 1)->orderBy('id')->take(5)->pluck('code')->all();
@@ -147,12 +157,12 @@ class StockCountTest extends TestCase
         $this->scanShelf($count, $missing);
 
         $this->get(route('admin.stock-counts.show', $count))->assertSee(UnitCode::format($missing[0]))->assertSee('5</span> chậu · '.Format::money(5 * $item->unit_cost), false);
-        // 30/11: thất lạc 5 chậu vượt mức tự chốt (2 chậu) -> người tạo phiếu không tự chốt được
-        $this->get(route('admin.stock-counts.show', $count))->assertSee('data-testid="count-second-admin"', false);
-        $this->put(route('admin.stock-counts.update', $count), ['notes' => [$item->id => 'Mất 5'], 'action' => 'complete'])->assertSessionHas('error');
+        // 01/12: NV kho quét xong không tự chốt (không thấy nút, gọi thẳng cũng bị chặn); quản trị viên kiểm rồi chốt
+        $this->get(route('admin.stock-counts.show', $count))->assertSee('data-testid="count-wait-admin"', false)->assertDontSee('data-testid="count-complete"', false);
+        $this->put(route('admin.stock-counts.complete', $count), ['notes' => [$item->id => 'Mất 5']])->assertNoAccess('admin.orders.index');
         $this->assertSame(30, $this->stock(1));
-        $this->actingAs(User::factory()->admin()->create())
-            ->put(route('admin.stock-counts.update', $count), ['notes' => [$item->id => 'Mất 5'], 'action' => 'complete'])->assertSessionHas('success');
+        $this->actingAs($this->admin())->get(route('admin.stock-counts.show', $count))->assertSee('data-testid="count-complete"', false);
+        $this->put(route('admin.stock-counts.complete', $count), ['notes' => [$item->id => 'Mất 5']])->assertSessionHas('success');
         $this->assertSame(25, $this->stock(1));
         $this->get(route('admin.stock-counts.show', $count))->assertSee('Đã chốt')->assertSee('5 cây · '.Format::money(5 * $item->unit_cost))
             ->assertSee('Mất 5')->assertDontSee('Chốt phiếu</button>', false);

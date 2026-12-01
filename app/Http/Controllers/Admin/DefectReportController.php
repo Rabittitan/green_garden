@@ -43,8 +43,12 @@ class DefectReportController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View|RedirectResponse
     {
+        if ($request->user()->isAdmin()) {                                   // shop có 1 quản trị viên: người duyệt khác người lập
+            return redirect()->route('admin.defect-reports.index')->with('error', 'Quản trị viên chỉ duyệt phiếu báo lỗi. NV kho quét chậu lỗi và lập phiếu.');
+        }
+
         return view('admin.defect-reports.create');
     }
 

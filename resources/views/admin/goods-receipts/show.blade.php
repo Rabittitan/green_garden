@@ -51,7 +51,7 @@
         <div class="d-flex flex-wrap align-items-center gap-3">
             <div class="flex-grow-1"><strong>Điều chỉnh nhập / trả nhà cung cấp</strong>
                 <div class="small text-muted">Trả chậu cho NCC, bớt chậu ghi thừa, sửa giá nhập hoặc nhà cung cấp ghi nhầm. Quản trị viên khác người lập duyệt.</div></div>
-            @if($receipt->adjustments->where('status', 'submitted')->isEmpty())
+            @if($receipt->adjustments->where('status', 'submitted')->isEmpty() && ! auth()->user()->isAdmin())
                 <a href="{{ route('admin.receipt-adjustments.create', $receipt) }}" class="btn btn-outline-success"><i class="fa fa-right-left"></i> Lập phiếu điều chỉnh</a>
             @endif
         </div>

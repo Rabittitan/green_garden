@@ -128,7 +128,7 @@ class OrderLifecycleTest extends TestCase
         $this->assertSame(27, $this->stock(1));                            // đang hoàn về: vẫn chưa cộng
 
         $item = $order->items()->sole();
-        $order = $this->orders->receiveReturn($order, [$item->id => ['good' => 2, 'damaged' => 1]], $this->admin())->refresh();
+        $order = $this->orders->receiveReturn($order, [$item->id => ['good' => 2, 'damaged' => 1]], $this->kho())->refresh();
 
         $this->assertSame(OrderStatus::Returned, $order->status);
         $this->assertSame(29, $this->stock(1));                            // 27 + 2 chậu tốt; chậu hỏng giữ lại, chưa cộng kho
@@ -152,7 +152,7 @@ class OrderLifecycleTest extends TestCase
         $this->orders->ship($order, 'GHN', 'GHN9', $this->admin());
         $this->orders->markReturning($order, ActorType::Staff, $this->admin(), 'x');
         $this->expectExceptionMessage('phải bằng 3');
-        $this->orders->receiveReturn($order, [$order->items()->sole()->id => ['good' => 1, 'damaged' => 1]], $this->admin());
+        $this->orders->receiveReturn($order, [$order->items()->sole()->id => ['good' => 1, 'damaged' => 1]], $this->kho());
     }
 
     public function test_completed_order_returned_within_window_is_refunded(): void
@@ -160,7 +160,7 @@ class OrderLifecycleTest extends TestCase
         $order = $this->deliver($this->place(cart: [1 => 1]));
         $order = $this->orders->markReturning($order, ActorType::Customer, $this->customer(), 'Cây héo')->refresh();
         $item = $order->items()->sole();
-        $order = $this->orders->receiveReturn($order, [$item->id => ['good' => 0, 'damaged' => 1]], $this->admin(),
+        $order = $this->orders->receiveReturn($order, [$item->id => ['good' => 0, 'damaged' => 1]], $this->kho(),
             refundAmount: 250000, note: 'Không hoàn phí ship')->refresh();
 
         $this->assertSame(PaymentStatus::RefundPending, $order->payment_status);

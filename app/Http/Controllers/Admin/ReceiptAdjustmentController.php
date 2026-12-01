@@ -44,8 +44,11 @@ class ReceiptAdjustmentController extends Controller
         ]);
     }
 
-    public function create(GoodsReceipt $goodsReceipt): RedirectResponse|View
+    public function create(Request $request, GoodsReceipt $goodsReceipt): RedirectResponse|View
     {
+        if ($request->user()->isAdmin()) {                                   // shop có 1 quản trị viên: người duyệt khác người lập
+            return redirect()->route('admin.goods-receipts.show', $goodsReceipt)->with('error', 'Quản trị viên chỉ duyệt phiếu điều chỉnh nhập. NV kho lập phiếu.');
+        }
         if ($goodsReceipt->status !== GoodsReceiptStatus::Completed) {
             return redirect()->route('admin.goods-receipts.show', $goodsReceipt)->with('error', 'Chỉ điều chỉnh / trả NCC cho phiếu nhập đã nhập kho.');
         }

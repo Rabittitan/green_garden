@@ -32,7 +32,7 @@
             ['admin.inventory.index', 'admin.inventory.*', 'fa-warehouse', 'Kho', 'inventory'],
             ['admin.units.index', 'admin.units.index', 'fa-qrcode', 'Tra cứu chậu', 'inventory'],
             ['admin.defect-reports.index', 'admin.defect-reports.*', 'fa-triangle-exclamation', 'Phiếu báo lỗi', 'inventory'],
-            ['admin.stock-counts.index', 'admin.stock-counts.*', 'fa-clipboard-check', 'Phiếu kiểm kê', 'admin'],
+            ['admin.stock-counts.index', 'admin.stock-counts.*', 'fa-clipboard-check', 'Phiếu kiểm kê', 'inventory'],
             ['admin.purchase-requests.index', 'admin.purchase-requests.*', 'fa-clipboard-list', 'Yêu cầu nhập', 'purchasing'],
             ['admin.goods-receipts.index', 'admin.goods-receipts.*', 'fa-truck-ramp-box', 'Phiếu nhập kho', 'purchasing'],
             ['admin.receipt-adjustments.index', 'admin.receipt-adjustments.*', 'fa-right-left', 'Điều chỉnh nhập / trả NCC', 'purchasing'],

@@ -117,11 +117,12 @@ class AdminFlowTest extends TestCase
 
     public function test_defect_report_flow_and_stock_count_link(): void
     {
-        // Nhân viên: lập phiếu báo lỗi được, không thấy / không vào được phiếu kiểm kê (việc của quản trị viên)
+        // NV kho: lập phiếu báo lỗi được; từ 01/12 cũng lập + quét phiếu kiểm kê (quản trị viên chỉ chốt)
         $staff = User::factory()->warehouse()->create();
-        $this->actingAs($staff)->get(route('admin.inventory.show', 1))->assertOk()
-            ->assertSee('Lập phiếu báo lỗi')->assertDontSee(route('admin.stock-counts.index'), false);
-        $this->get(route('admin.stock-counts.index'))->assertNoAccess();
+        $this->actingAs($staff)->get(route('admin.inventory.show', 1))->assertOk()->assertSee('Lập phiếu báo lỗi');
+        $this->get(route('admin.stock-counts.index'))->assertOk()->assertSee(route('admin.stock-counts.store'), false);
+        $this->actingAs(User::factory()->staff()->create())->get(route('admin.stock-counts.index'))->assertNoAccess();   // NV bán hàng: không
+        $this->actingAs($staff);
         $codes = PlantUnit::where('plant_id', 1)->where('status', 'in_stock')->orderBy('id')->take(2)->pluck('code');
         $this->post(route('admin.defect-reports.store'), ['lines' => [$codes[0] => ['type' => 'dead'], $codes[1] => ['type' => 'pest', 'note' => 'Rệp']]])
             ->assertRedirect();

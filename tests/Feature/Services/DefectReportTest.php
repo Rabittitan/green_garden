@@ -80,15 +80,21 @@ class DefectReportTest extends TestCase
     public function test_four_eyes_reject_and_double_processing(): void
     {
         $admin2 = User::factory()->create(['role' => 'admin']);
-        $report = $this->defects()->create($this->admin(), [$this->shelf(1, 1)[0] => ['type' => 'pest']], null);
+        try {                                                                  // 01/12: quản trị viên không tự lập phiếu báo lỗi
+            $this->defects()->create($this->admin(), [$this->shelf(1, 1)[0] => ['type' => 'pest']], null);
+            $this->fail('Quản trị viên chỉ duyệt phiếu báo lỗi');
+        } catch (BusinessException $e) {
+            $this->assertStringContainsString('chỉ duyệt', $e->getMessage());
+        }
+        $report = $this->defects()->create($this->kho(), [$this->shelf(1, 1)[0] => ['type' => 'pest']], null);
         try {
-            $this->defects()->approve($report, $this->admin());
+            $this->defects()->approve($report, $this->kho());
             $this->fail('Người lập không được tự duyệt');
         } catch (BusinessException $e) {
-            $this->assertStringContainsString('không được tự duyệt', $e->getMessage());
+            $this->assertStringContainsString('quản trị viên', $e->getMessage());
         }
-        try {                                                                  // chặn cả ở tầng DB
-            DB::table('defect_reports')->where('id', $report->id)->update(['status' => 'approved', 'decided_by' => $this->admin()->id, 'decided_at' => now()]);
+        try {                                                                  // chặn cả ở tầng DB: người duyệt = người lập
+            DB::table('defect_reports')->where('id', $report->id)->update(['status' => 'approved', 'decided_by' => $this->kho()->id, 'decided_at' => now()]);
             $this->fail('CHECK 4 mắt phải chặn');
         } catch (QueryException $e) {
             $this->assertStringContainsString('chk_dr_four_eyes', $e->getMessage());
@@ -171,7 +177,7 @@ class DefectReportTest extends TestCase
         $o = $orders->confirm($this->place(cart: [3 => 1]), $this->admin());
         $orders->ship($o, 'GHN', 'T', $this->admin());
         $orders->markReturning($o, ActorType::Staff, $this->admin(), 'Khách trả');
-        $orders->receiveReturn($o, [$o->items()->sole()->id => ['good' => 0, 'damaged' => 1]], $this->admin());
+        $orders->receiveReturn($o, [$o->items()->sole()->id => ['good' => 0, 'damaged' => 1]], $this->kho());
         $fromReturn = DefectReport::where('status', 'submitted')->sole();      // 30/11: hàng hoàn hỏng tự thành phiếu chờ duyệt
         $this->defects()->approve($fromReturn, User::factory()->admin()->create());
         $pending = $this->defects()->create($staff, [$this->shelf(1, 1)[0] => ['type' => 'dead']], null);   // chưa duyệt: không tính

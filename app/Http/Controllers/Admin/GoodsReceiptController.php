@@ -37,6 +37,9 @@ class GoodsReceiptController extends Controller
     public function create(Request $request): RedirectResponse|View
     {
         $pr = $request->filled('purchase_request') ? PurchaseRequest::with(['items.plant', 'supplier'])->findOrFail($request->integer('purchase_request')) : null;
+        if ($pr === null && $request->user()->isAdmin()) {                   // phiếu lẻ: quản trị viên khác người lập nhập kho (shop có 1 quản trị viên)
+            return redirect()->route('admin.goods-receipts.index')->with('error', 'Phiếu nhập lẻ do NV kho lập; quản trị viên kiểm hàng rồi bấm Nhập kho.');
+        }
         if ($pr && ! $pr->status->isReceivable()) {
             return redirect()->route('admin.purchase-requests.show', $pr)->with('error', "Yêu cầu {$pr->code} chưa đặt hàng nhà cung cấp hoặc đã đóng.");
         }

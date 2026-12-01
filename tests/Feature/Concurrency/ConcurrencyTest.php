@@ -244,8 +244,8 @@ class ConcurrencyTest extends TestCase
     /** Chốt phiếu kiểm kê (quét mã) đúng lúc khách đặt hàng cùng cây -> không deadlock, áp chênh lệch, sổ kho + chậu khớp. */
     public function test_completing_stock_count_while_customers_order_the_same_plants(): void
     {
-        // Thiếu 4 chậu > ngưỡng tự chốt (30/11): phiếu do quản trị viên khác lập, quản trị viên của worker chốt
-        $count = app(StockCountService::class)->create(User::factory()->admin()->create(), null, 'Đua');
+        // NV kho lập + quét (01/12), quản trị viên của worker chốt
+        $count = app(StockCountService::class)->create($this->kho(), null, 'Đua');
         $missing = [...PlantUnit::where('plant_id', 1)->orderBy('id')->take(2)->pluck('code'), ...PlantUnit::where('plant_id', 3)->orderBy('id')->take(2)->pluck('code')];
         foreach (PlantUnit::where('status', 'in_stock')->whereNotIn('code', $missing)->pluck('code') as $code) {   // quét đủ kệ, thiếu 2 chậu #1, #3
             app(StockCountService::class)->scan($count, $this->admin(), $code);
@@ -366,7 +366,7 @@ class ConcurrencyTest extends TestCase
         $o = $orders->confirm($this->place(cart: [1 => 1]), $this->admin());
         $orders->ship($o, 'GHN', 'R', $this->admin());
         $orders->markReturning($o, ActorType::Staff, $this->admin(), 'Hoàn');
-        $orders->receiveReturn($o->refresh(), [$o->items()->sole()->id => ['good' => 0, 'damaged' => 1]], $this->admin());
+        $orders->receiveReturn($o->refresh(), [$o->items()->sole()->id => ['good' => 0, 'damaged' => 1]], $this->kho());
         $report = DefectReport::where('status', 'submitted')->sole();
         [$a, $b] = [User::factory()->admin()->create(), User::factory()->admin()->create()];
         $results = $this->race([['defect-approve-by', (string) $report->id, (string) $a->id], ['defect-reject-by', (string) $report->id, (string) $b->id]]);

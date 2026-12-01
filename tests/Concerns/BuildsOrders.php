@@ -28,6 +28,13 @@ trait BuildsOrders
         return User::where('email', 'admin@greenlife.test')->firstOrFail();
     }
 
+    /** NV kho dùng chung trong 1 test (01/12: kiểm kê, phiếu báo lỗi, phiếu điều chỉnh, phiếu nhập lẻ, nhận hàng hoàn có chậu hỏng do NV kho làm). */
+    protected function kho(): User
+    {
+        return User::where('email', 'kho-test@greenlife.test')->first()
+            ?? User::factory()->warehouse()->create(['email' => 'kho-test@greenlife.test', 'name' => 'NV kho test']);
+    }
+
     protected function withTier(User $user, string $code): User
     {
         $user->forceFill(['membership_tier_id' => MembershipTier::where('code', $code)->value('id')])->save();

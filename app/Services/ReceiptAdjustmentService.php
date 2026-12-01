@@ -51,6 +51,9 @@ class ReceiptAdjustmentService
      */
     public function create(User $by, GoodsReceipt $receipt, array $pots, array $prices, ?int $newSupplierId, string $reason): ReceiptAdjustment
     {
+        if ($by->isAdmin()) {                                               // 1 quản trị viên (01/12): người duyệt phải khác người lập
+            throw new BusinessException('Quản trị viên chỉ duyệt phiếu điều chỉnh nhập. NV kho lập phiếu từ trang phiếu nhập.');
+        }
         $reason = trim($reason);
         if ($reason === '') {
             throw new BusinessException('Ghi lý do điều chỉnh (vd: NCC giao thiếu 2 chậu, hóa đơn ghi giá khác).');

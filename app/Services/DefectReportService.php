@@ -49,6 +49,9 @@ class DefectReportService
      */
     public function create(User $by, array $lines, ?string $note, array $photos = []): DefectReport
     {
+        if ($by->isAdmin()) {                                               // 1 quản trị viên (01/12): người duyệt phải khác người lập
+            throw new BusinessException('Quản trị viên chỉ duyệt phiếu báo lỗi. NV kho quét chậu lỗi và lập phiếu.');
+        }
         if ($lines === []) {
             throw new BusinessException('Phiếu báo lỗi cần ít nhất 1 chậu: quét tem của chậu lỗi.');
         }
