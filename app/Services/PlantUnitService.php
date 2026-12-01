@@ -214,7 +214,7 @@ class PlantUnitService
             $units = PlantUnit::where('order_item_id', $item->id)->where('status', PlantUnitStatus::Sold->value)
                 ->orderBy('id')->limit($quantity)->lockForUpdate()->get();
         }
-        $this->setStatus($units, PlantUnitStatus::InStock, 'returned', $movement->id, $item->id, $by, null);
+        $this->setStatus($units, PlantUnitStatus::InStock, 'returned', $movement->id, $by, orderItemId: $item->id);
         $missing = $quantity - $units->count();
         if ($missing > 0) {
             $ids = self::insert($item->plant_id, $missing, $movement->id, null, $by, 'Hàng hoàn của đơn giao trước khi có mã từng chậu: in tem dán lại');
@@ -239,17 +239,22 @@ class PlantUnitService
                 throw new BusinessException('Chậu '.$u->displayCode().' đang ở trạng thái "'.$u->status->label().'".');
             }
         }
-        $this->setStatus($units, $to, $event, $movement->id, null, $by, $note);
+        $this->setStatus($units, $to, $event, $movement->id, $by, $note);
     }
 
     /** @param Collection<int, PlantUnit> $units */
     private function markShipped(Collection $units, OrderItem $item, ?int $by): void
     {
-        $this->setStatus($units, PlantUnitStatus::Sold, 'shipped', null, $item->id, $by, null, $item->id);
+        $this->setStatus($units, PlantUnitStatus::Sold, 'shipped', null, $by, orderItemId: $item->id);
     }
 
-    /** @param Collection<int, PlantUnit> $units */
-    private function setStatus(Collection $units, PlantUnitStatus $to, string $event, ?int $movementId, ?int $eventOrderItemId, ?int $by, ?string $note, ?int $orderItemId = null): void
+    /**
+     * Đổi trạng thái chậu ĐÃ KHÓA + ghi 1 sự kiện mỗi chậu. $orderItemId: dòng đơn của sự kiện (giao / hoàn hàng);
+     * khi chậu thành "đã giao" thì chậu cũng được gắn vào dòng đơn đó.
+     *
+     * @param  Collection<int, PlantUnit>  $units
+     */
+    private function setStatus(Collection $units, PlantUnitStatus $to, string $event, ?int $movementId, ?int $by, ?string $note = null, ?int $orderItemId = null): void
     {
         if ($units->isEmpty()) {
             return;
@@ -261,7 +266,7 @@ class PlantUnitService
         }
         PlantUnit::whereIn('id', $units->modelKeys())->update($update);
         DB::table('plant_unit_events')->insert($units->map(fn (PlantUnit $u) => ['plant_unit_id' => $u->id, 'type' => $event,
-            'stock_movement_id' => $movementId, 'order_item_id' => $eventOrderItemId, 'note' => $note, 'created_by' => $by, 'created_at' => $now])->all());
+            'stock_movement_id' => $movementId, 'order_item_id' => $orderItemId, 'note' => $note, 'created_by' => $by, 'created_at' => $now])->all());
         foreach ($units as $u) {
             $u->status = $to;
             if ($to === PlantUnitStatus::Sold) {

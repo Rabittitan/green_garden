@@ -43,7 +43,7 @@ class OrderController extends Controller
      *
      * @return Collection<int, OrderItem>
      */
-    private function awaitingReview(int $userId)
+    private function awaitingReview(int $userId): Collection
     {
         return OrderItem::with(['plant', 'order'])
             ->whereHas('order', fn ($q) => $q->where('user_id', $userId)->where('status', OrderStatus::Completed->value))
@@ -114,7 +114,7 @@ class OrderController extends Controller
     public function updateNote(Request $request, Order $order): RedirectResponse
     {
         Gate::authorize('view', $order);
-        $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']], [], ['note' => 'ghi chú']);
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:'.OrderService::NOTE_MAX]], [], ['note' => 'ghi chú']);
         try {
             $this->orders->updateNote($order, $request->user(), $data['note'] ?? null);
         } catch (BusinessException $e) {

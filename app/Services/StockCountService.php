@@ -34,22 +34,26 @@ use Illuminate\Support\Facades\DB;
  */
 class StockCountService
 {
-    public function __construct(private InventoryService $inventory, private PurchaseService $purchases) {}
+    public function __construct(
+        private InventoryService $inventory,
+        private DocumentCodeService $codes,
+        private StaffNoticeService $notices,
+    ) {}
 
-    public function create(User $admin, ?int $categoryId, ?string $note): StockCount
+    public function create(User $by, ?int $categoryId, ?string $note): StockCount
     {
-        $this->assertCounter($admin);
-        if ($admin->isAdmin()) {
+        $this->assertCounter($by);
+        if ($by->isAdmin()) {
             throw new BusinessException('Quản trị viên chỉ chốt phiếu kiểm kê. NV kho lập phiếu và quét chậu, quản trị viên kiểm rồi chốt.');
         }
         if (StockCount::where('status', 'draft')->exists()) {
             throw new BusinessException('Đang có phiếu kiểm kê chưa chốt. Hãy chốt hoặc hủy phiếu đó trước.');
         }
 
-        return DB::transaction(function () use ($admin, $categoryId, $note) {
+        return DB::transaction(function () use ($by, $categoryId, $note) {
             $mark = (int) DB::table('plant_unit_events')->max('id');           // chậu có sự kiện sau mốc này = không nằm yên
-            $count = $this->purchases->createWithCode('KK', 'stock_counts', fn (string $code) => tap(new StockCount(['code' => $code, 'category_id' => $categoryId, 'note' => $note]),
-                fn (StockCount $c) => $c->forceFill(['created_by' => $admin->id, 'status' => 'draft', 'unit_event_mark' => $mark])->save()));
+            $count = $this->codes->create('KK', 'stock_counts', fn (string $code) => tap(new StockCount(['code' => $code, 'category_id' => $categoryId, 'note' => $note]),
+                fn (StockCount $c) => $c->forceFill(['created_by' => $by->id, 'status' => 'draft', 'unit_event_mark' => $mark])->save()));
             // Cây đang bán + cây ngừng bán / đã xóa mà còn chậu trong kho (góp ý 30/11): chậu nào trên kệ cũng phải được đếm
             $plants = Plant::withTrashed()
                 ->where(fn ($q) => $q->where(fn ($a) => $a->where('is_active', true)->whereNull('deleted_at'))
@@ -71,9 +75,9 @@ class StockCountService
      *
      * @param  array<int, string|null>  $notes  item_id => ghi chú
      */
-    public function saveNotes(StockCount $count, User $admin, array $notes): StockCount
+    public function saveNotes(StockCount $count, User $by, array $notes): StockCount
     {
-        $this->assertCounter($admin);
+        $this->assertCounter($by);
 
         return DB::transaction(function () use ($count, $notes) {
             $count = $this->lockDraft($count);
@@ -90,12 +94,12 @@ class StockCountService
      *
      * @return array{unit: PlantUnit, item: StockCountItem}
      */
-    public function scan(StockCount $count, User $admin, string $raw): array
+    public function scan(StockCount $count, User $by, string $raw): array
     {
-        $this->assertCounter($admin);
+        $this->assertCounter($by);
         $code = UnitCode::normalize($raw) ?? throw new BusinessException("\"{$raw}\" không phải mã chậu hợp lệ.");
 
-        return DB::transaction(function () use ($count, $admin, $code) {
+        return DB::transaction(function () use ($count, $by, $code) {
             $count = $this->lockDraft($count);
             $unit = PlantUnit::with('plant')->firstWhere('code', $code) ?? throw new BusinessException('Không có chậu nào mang mã '.UnitCode::format($code).'.');
             $item = $count->items()->where('plant_id', $unit->plant_id)->first()
@@ -111,16 +115,16 @@ class StockCountService
                 throw new BusinessException('Chậu '.$unit->displayCode().' đã quét rồi.');
             }
             DB::table('stock_count_scans')->insert(['stock_count_id' => $count->id, 'plant_unit_id' => $unit->id,
-                'created_by' => $admin->id, 'created_at' => now()]);
+                'created_by' => $by->id, 'created_at' => now()]);
 
             return ['unit' => $unit, 'item' => $item];
         }, 3);
     }
 
     /** Bỏ 1 chậu đã quét nhầm. */
-    public function unscan(StockCount $count, User $admin, string $raw): void
+    public function unscan(StockCount $count, User $by, string $raw): void
     {
-        $this->assertCounter($admin);
+        $this->assertCounter($by);
         $code = UnitCode::normalize($raw) ?? throw new BusinessException("\"{$raw}\" không phải mã chậu hợp lệ.");
         DB::transaction(function () use ($count, $code) {
             $count = $this->lockDraft($count);
@@ -209,7 +213,7 @@ class StockCountService
                 $item->update(['system_qty' => $system, 'counted_qty' => $system + $found->count() - $missing->count()]);
             }
             $count->forceFill(['status' => 'completed', 'completed_by' => $admin->id, 'completed_at' => now()])->save();
-            app(StaffNoticeService::class)->notify($count->created_by, 'stock_count', "Phiếu kiểm kê {$count->code} đã được chốt",   // báo người lập
+            $this->notices->notify($count->created_by, 'stock_count', "Phiếu kiểm kê {$count->code} đã được chốt",   // báo người lập
                 'Tồn kho đã được điều chỉnh theo số chậu quét được.', route('admin.stock-counts.show', $count, false));
 
             return $count;
@@ -296,9 +300,9 @@ class StockCountService
         if ($short === []) {
             return [];
         }
-        $holding = [OrderStatus::PendingPayment->value, OrderStatus::Pending->value, OrderStatus::Confirmed->value];
         $orders = OrderItem::query()->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->whereIn('order_items.plant_id', array_keys($short))->whereIn('orders.status', $holding)
+            ->whereIn('order_items.plant_id', array_keys($short))
+            ->whereIn('orders.status', array_map(fn (OrderStatus $s) => $s->value, OrderStatus::beforeShipping()))
             ->orderBy('orders.id')->get(['order_items.plant_id', 'orders.code'])
             ->groupBy('plant_id')->map(fn ($g) => $g->pluck('code')->unique()->values()->all());
 
@@ -314,9 +318,9 @@ class StockCountService
         return $out;
     }
 
-    public function cancel(StockCount $count, User $admin): StockCount
+    public function cancel(StockCount $count, User $by): StockCount
     {
-        $this->assertCounter($admin);
+        $this->assertCounter($by);
 
         return DB::transaction(function () use ($count) {
             $count = $this->lockDraft($count);

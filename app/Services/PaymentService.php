@@ -81,7 +81,7 @@ class PaymentService
             if ($order->isPaymentExpired()) {
                 throw new BusinessException('Đơn hàng đã hết hạn thanh toán.');
             }
-            $charge = Payment::where('order_id', $order->id)->where('type', PaymentType::Charge->value)
+            $charge = Payment::ofOrder($order->id, PaymentType::Charge)
                 ->pending()->lockForUpdate()->first();
 
             return $charge ?? $this->openCharge($order, $clientIp);   // lần trước thất bại -> giao dịch mới
@@ -165,7 +165,7 @@ class PaymentService
             if ($order->payment_method !== PaymentMethod::BankTransfer) {
                 throw new BusinessException('Đơn không thanh toán bằng chuyển khoản.');
             }
-            $charge = Payment::where('order_id', $order->id)->where('type', PaymentType::Charge->value)
+            $charge = Payment::ofOrder($order->id, PaymentType::Charge)
                 ->whereIn('status', [PaymentState::Pending->value, PaymentState::Cancelled->value])
                 ->orderByDesc('id')->lockForUpdate()->first();
             if (! $charge) {
@@ -185,7 +185,7 @@ class PaymentService
     /** Charge thành công (đơn + payment đã khóa). */
     private function applySucceededCharge(Order $order, Payment $charge, ActorType $actor, ?int $by): void
     {
-        $charge->forceFill(['status' => PaymentState::Succeeded, 'paid_at' => now()])->save();
+        $this->markSucceeded($charge);
 
         if ($order->status === OrderStatus::PendingPayment) {
             $this->state->transition($order, OrderStatus::Pending, $actor, $by, 'Đã thanh toán',
@@ -205,17 +205,22 @@ class PaymentService
     /** Hoàn tất thu COD khi giao thành công (đơn đã khóa). */
     public function settleCod(Order $order): void
     {
-        $charge = Payment::where('order_id', $order->id)->where('type', PaymentType::Charge->value)
+        $charge = Payment::ofOrder($order->id, PaymentType::Charge)
             ->pending()->lockForUpdate()->first();
         if ($charge && $charge->method === PaymentMethod::Cod) {
-            $charge->forceFill(['status' => PaymentState::Succeeded, 'paid_at' => now()])->save();
+            $this->markSucceeded($charge);
         }
+    }
+
+    private function markSucceeded(Payment $charge): void
+    {
+        $charge->forceFill(['status' => PaymentState::Succeeded, 'paid_at' => now()])->save();
     }
 
     /** Hủy các charge đang chờ (đơn đã khóa). */
     public function cancelPendingCharges(Order $order): void
     {
-        Payment::where('order_id', $order->id)->where('type', PaymentType::Charge->value)
+        Payment::ofOrder($order->id, PaymentType::Charge)
             ->pending()->lockForUpdate()->get()
             ->each(fn (Payment $p) => $p->forceFill(['status' => PaymentState::Cancelled])->save());
     }
@@ -225,7 +230,7 @@ class PaymentService
     /** Số tiền còn có thể hoàn = đã thu − đã hoàn − đang chờ hoàn. */
     public function refundableAmount(Order $order): int
     {
-        $pendingRefunds = (int) Payment::where('order_id', $order->id)->where('type', PaymentType::Refund->value)
+        $pendingRefunds = (int) Payment::ofOrder($order->id, PaymentType::Refund)
             ->pending()->sum('amount');
 
         return $this->sumSucceeded($order, PaymentType::Charge) - $this->sumSucceeded($order, PaymentType::Refund) - $pendingRefunds;
@@ -254,13 +259,13 @@ class PaymentService
         if ($amount < 1 || $amount > $refundable) {
             throw new BusinessException('Số tiền hoàn phải từ 1đ đến '.Format::money($refundable).'.');
         }
-        $charge = Payment::where('order_id', $order->id)->where('type', PaymentType::Charge->value)
+        $charge = Payment::ofOrder($order->id, PaymentType::Charge)
             ->succeeded()->firstOrFail();
 
         return $order->payments()->create([
             'parent_payment_id' => $charge->id, 'type' => PaymentType::Refund, 'method' => $charge->method,
             'amount' => $amount, 'status' => PaymentState::Pending, 'txn_ref' => $this->nextTxnRef($order, PaymentType::Refund),
-            'created_by' => $by, 'note' => mb_substr($note, 0, 255),
+            'created_by' => $by, 'note' => mb_substr($note, 0, Payment::NOTE_MAX),
         ]);
     }
 
@@ -286,10 +291,10 @@ class PaymentService
                 $decision .= ' | Đề xuất '.Format::money($refund->amount).', chốt '.Format::money($amount);
                 $refund->amount = $amount;
             }
-            // Cột note 255 ký tự: ghi chú cũ dài thì cắt phần ghi chú, không cắt mất người xác nhận / số tiền đã chốt
-            $note = trim(mb_substr($refund->note ?? '', 0, max(0, 255 - mb_strlen($decision))).$decision);
+            // Ghi chú có giới hạn độ dài: ghi chú cũ dài thì cắt phần ghi chú, không cắt mất người xác nhận / số tiền đã chốt
+            $note = trim(mb_substr($refund->note ?? '', 0, max(0, Payment::NOTE_MAX - mb_strlen($decision))).$decision);
             $refund->forceFill(['status' => PaymentState::Succeeded, 'paid_at' => now(), 'provider_txn_no' => $providerRef,
-                'note' => mb_substr($note, 0, 255)])->save();
+                'note' => mb_substr($note, 0, Payment::NOTE_MAX)])->save();
             $this->recalc($order);
             Notifier::send($order->user, new RefundCompleted($order, $refund));
 
@@ -315,7 +320,7 @@ class PaymentService
     {
         $paid = $this->sumSucceeded($order, PaymentType::Charge);
         $refunded = $this->sumSucceeded($order, PaymentType::Refund);
-        $pendingRefund = Payment::where('order_id', $order->id)->where('type', PaymentType::Refund->value)
+        $pendingRefund = Payment::ofOrder($order->id, PaymentType::Refund)
             ->pending()->exists();
         if ($paid > $order->total) {
             throw new LogicException("Đơn {$order->code} thu vượt tổng tiền.");
@@ -337,13 +342,13 @@ class PaymentService
 
     private function sumSucceeded(Order $order, PaymentType $type): int
     {
-        return (int) Payment::where('order_id', $order->id)->where('type', $type->value)
+        return (int) Payment::ofOrder($order->id, $type)
             ->succeeded()->sum('amount');
     }
 
     private function nextTxnRef(Order $order, PaymentType $type): string
     {
-        $n = Payment::where('order_id', $order->id)->where('type', $type->value)->count() + 1;
+        $n = Payment::ofOrder($order->id, $type)->count() + 1;
 
         return ($type === PaymentType::Refund ? 'RF' : '').$order->code.'-'.$n;
     }

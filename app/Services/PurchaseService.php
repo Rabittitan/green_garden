@@ -12,7 +12,6 @@ use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
 use App\Models\Supplier;
 use App\Models\User;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,7 +28,11 @@ class PurchaseService
     public const OPEN_REQUEST_STATUSES = [PurchaseRequestStatus::Draft, PurchaseRequestStatus::Submitted, PurchaseRequestStatus::Approved,
         PurchaseRequestStatus::Ordered, PurchaseRequestStatus::PartiallyReceived];
 
-    public function __construct(private InventoryService $inventory) {}
+    public function __construct(
+        private InventoryService $inventory,
+        private DocumentCodeService $codes,
+        private StaffNoticeService $notices,
+    ) {}
 
     // ================================================================ YÊU CẦU NHẬP
 
@@ -45,7 +48,7 @@ class PurchaseService
         }
 
         return DB::transaction(function () use ($by, $items, $meta) {
-            $pr = $this->createWithCode('YCN', 'purchase_requests', fn (string $code) => PurchaseRequest::create([
+            $pr = $this->codes->create('YCN', 'purchase_requests', fn (string $code) => PurchaseRequest::create([
                 'code' => $code, 'requested_by' => $by->id, 'status' => PurchaseRequestStatus::Draft,
                 'reason' => $meta['reason'] ?? null, 'needed_by' => $meta['needed_by'] ?? null,
                 'priority' => $meta['priority'] ?? 'normal', 'supplier_id' => $meta['supplier_id'] ?? null,
@@ -198,7 +201,7 @@ class PurchaseService
                 throw new BusinessException('Không duyệt dòng nào: hãy dùng "Từ chối" thay vì duyệt 0.');
             }
             $pr->update(['status' => PurchaseRequestStatus::Approved, 'approved_by' => $by->id, 'approved_at' => now(), 'estimated_total' => $total]);
-            app(StaffNoticeService::class)->notify($pr->requested_by, 'purchase', "Yêu cầu nhập {$pr->code} đã được duyệt",   // báo người lập (sau commit)
+            $this->notices->notify($pr->requested_by, 'purchase', "Yêu cầu nhập {$pr->code} đã được duyệt",   // báo người lập (sau commit)
                 'Bước tiếp: gửi đơn cho nhà cung cấp rồi bấm "Đã đặt hàng với NCC".', route('admin.purchase-requests.show', $pr, false));
         }, 3);
     }
@@ -246,7 +249,7 @@ class PurchaseService
             }
             $pr->update($data);
             if ($to === PurchaseRequestStatus::Rejected) {                  // báo người lập (sau commit)
-                app(StaffNoticeService::class)->notify($pr->requested_by, 'purchase', "Yêu cầu nhập {$pr->code} bị từ chối",
+                $this->notices->notify($pr->requested_by, 'purchase', "Yêu cầu nhập {$pr->code} bị từ chối",
                     'Lý do: '.$data['rejected_reason'], route('admin.purchase-requests.show', $pr, false));
             }
         }, 3);
@@ -315,7 +318,7 @@ class PurchaseService
                 }
             }
 
-            $receipt = $this->createWithCode('PN', 'goods_receipts', fn (string $code) => GoodsReceipt::create([
+            $receipt = $this->codes->create('PN', 'goods_receipts', fn (string $code) => GoodsReceipt::create([
                 'code' => $code, 'purchase_request_id' => $pr?->id, 'supplier_id' => $supplier->id,
                 'status' => GoodsReceiptStatus::Draft, 'supplier_invoice_no' => $invoiceNo, 'received_by' => $by->id, 'note' => $note,
             ]));
@@ -376,7 +379,7 @@ class PurchaseService
                 $pr->update(['status' => $done ? PurchaseRequestStatus::Received : PurchaseRequestStatus::PartiallyReceived]);
             }
             if ($by !== null && $by !== $receipt->received_by) {            // người khác (quản trị viên) nhập kho hộ phiếu lẻ: báo người lập
-                app(StaffNoticeService::class)->notify($receipt->received_by, 'receipt', "Phiếu nhập {$receipt->code} đã được nhập kho",
+                $this->notices->notify($receipt->received_by, 'receipt', "Phiếu nhập {$receipt->code} đã được nhập kho",
                     'Hàng đã vào kho, chậu đã được phát mã: in tem rồi dán lên chậu.', route('admin.goods-receipts.show', $receipt, false));
             }
         }, 3);
@@ -415,44 +418,9 @@ class PurchaseService
         DB::transaction(function () use ($receipt) {
             $receipt = GoodsReceipt::lockForUpdate()->findOrFail($receipt->id);
             if ($receipt->status !== GoodsReceiptStatus::Draft) {
-                throw new BusinessException('Chỉ hủy được phiếu nhập nháp (phiếu đã nhập kho thì điều chỉnh bằng kiểm kê).');
+                throw new BusinessException('Chỉ hủy được phiếu nhập nháp. Phiếu đã nhập kho thì lập "Điều chỉnh nhập / trả NCC" từ trang phiếu.');
             }
             $receipt->update(['status' => GoodsReceiptStatus::Cancelled]);
         }, 3);
-    }
-
-    // ================================================================ mã chứng từ
-
-    /**
-     * Tạo chứng từ với mã tăng dần dạng YCN-2611-0001 (đánh số lại theo tháng, giờ VN).
-     * Hai giao dịch song song có thể đọc cùng số lớn nhất -> trùng UNIQUE: thử lại với số kế tiếp.
-     * (MySQL chỉ rollback câu INSERT lỗi, transaction bên ngoài vẫn tiếp tục.)
-     *
-     * @template T of \Illuminate\Database\Eloquent\Model
-     *
-     * @param  callable(string): T  $create
-     * @return T
-     */
-    public function createWithCode(string $prefix, string $table, callable $create)
-    {
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                return $create($this->nextCode($prefix, $table));
-            } catch (UniqueConstraintViolationException $e) {
-                if ($attempt >= 10 || ! str_contains($e->getMessage(), "{$table}_code_unique")) {
-                    throw $e;
-                }
-                usleep(random_int(1000, 20000));
-            }
-        }
-    }
-
-    public function nextCode(string $prefix, string $table): string
-    {
-        $base = $prefix.'-'.now(config('shop.display_timezone'))->format('ym').'-';
-        $last = DB::table($table)->where('code', 'like', $base.'%')->max('code');
-        $seq = $last ? ((int) substr($last, -4)) + 1 : 1;
-
-        return $base.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
     }
 }

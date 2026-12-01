@@ -75,10 +75,20 @@ enum OrderStatus: string
         return in_array($this, [self::PendingPayment, self::Pending], true);
     }
 
-    /** Hàng còn trong kho (chưa giao): hủy thì hoàn kho ngay bằng sale_cancel. */
+    /**
+     * Đơn chưa giao: tồn bán được đã trừ lúc đặt nhưng chậu vẫn nằm trên kệ (chỉ rời kho khi quét giao), nên
+     * chậu trong kho = tồn + số lượng của các đơn này (đối soát #10, kiểm kê). Hủy thì hoàn kho ngay bằng sale_cancel.
+     *
+     * @return list<self>
+     */
+    public static function beforeShipping(): array
+    {
+        return [self::PendingPayment, self::Pending, self::Confirmed];
+    }
+
     public function isBeforeShipping(): bool
     {
-        return in_array($this, [self::PendingPayment, self::Pending, self::Confirmed], true);
+        return in_array($this, self::beforeShipping(), true);
     }
 
     /** @return array<string,string> value => label, dùng cho bộ lọc ở view */

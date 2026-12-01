@@ -26,6 +26,8 @@ class FlashSaleService
     /** Giá sale chỉ có hiệu lực khi THẤP HƠN giá thường hiện tại của cây (giá thường có thể bị hạ sau khi duyệt đợt sale). */
     public const CHEAPER_THAN_LIST = 'flash_sale_items.sale_price < (SELECT p.price FROM plants p WHERE p.id = flash_sale_items.plant_id)';
 
+    public function __construct(private InventoryService $inventory, private StaffNoticeService $notices) {}
+
     /**
      * Dòng sale ĐANG CHẠY cho các cây, theo plant_id. Có $lock: khóa dòng (theo id) — chỉ gọi trong transaction đặt / hủy đơn.
      * Bỏ qua dòng có giá sale không còn thấp hơn giá thường (đã hạ giá thường sau khi duyệt): khách trả giá thường, không ăn suất.
@@ -166,7 +168,7 @@ class FlashSaleService
             $items = $s->items()->get();
             // Khóa các cây của đợt (id tăng dần) TRƯỚC khi kiểm trùng giờ: 2 admin duyệt cùng lúc 2 đợt có chung cây thì
             // người sau phải chờ, rồi thấy đợt kia đã duyệt. Thứ tự flash_sales -> plants; đặt hàng không khóa flash_sales nên không vòng.
-            $plants = Plant::withTrashed()->whereIn('id', $items->pluck('plant_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $plants = $this->inventory->lockPlants($items->pluck('plant_id')->all());
             foreach ($items as $it) {
                 $plant = $plants[$it->plant_id];
                 if ($it->sale_price >= $plant->price) {
@@ -185,7 +187,7 @@ class FlashSaleService
             $s->approved_by = $admin->id;
             $s->approved_at = now();
             $s->save();
-            app(StaffNoticeService::class)->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" đã được duyệt",   // báo người lập
+            $this->notices->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" đã được duyệt",   // báo người lập
                 'Đợt sale tự chạy theo giờ đã đặt.', route('admin.flash-sales.show', $s, false));
 
             return $s;
@@ -204,7 +206,7 @@ class FlashSaleService
             $s->status = FlashSaleStatus::Rejected;
             $s->reject_reason = mb_substr($reason, 0, 255);
             $s->save();
-            app(StaffNoticeService::class)->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" bị từ chối",
+            $this->notices->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" bị từ chối",
                 'Lý do: '.$s->reject_reason.'. Sửa rồi gửi duyệt lại.', route('admin.flash-sales.edit', $s, false));
 
             return $s;
@@ -227,7 +229,7 @@ class FlashSaleService
             $s->status = FlashSaleStatus::Cancelled;
             $s->save();
             if ($by->id !== $s->created_by) {                                // quản trị viên hủy đợt của nhân viên: báo người lập
-                app(StaffNoticeService::class)->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" đã bị hủy",
+                $this->notices->notify($s->created_by, 'flash_sale', "Đợt flash sale \"{$s->name}\" đã bị hủy",
                     $wasApproved ? 'Quản trị viên dừng đợt sale; đơn đã đặt vẫn giữ giá sale.' : null, route('admin.flash-sales.show', $s, false));
             }
 
