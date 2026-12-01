@@ -1,6 +1,6 @@
 # H8 — Báo cáo nghiệm thu GreenGarden Shop
 
-**Ngày:** 17/11/2026, cập nhật số liệu 23/11/2026 · **Nhánh:** `claude/sweet-archimedes-sb7rwp` · **Môi trường chuẩn:** PHP 8.4 + MySQL 8.0 (CI GitHub Actions) · Laravel 12.71
+**Ngày:** 17/11/2026, cập nhật số liệu 01/12/2026 · **Nhánh:** `claude/sweet-archimedes-sb7rwp` · **Môi trường chuẩn:** PHP 8.4 + MySQL 8.0 (CI GitHub Actions) · Laravel 12.71
 
 ## Kết luận
 
@@ -8,12 +8,12 @@
 
 | Chỉ số | Kết quả |
 |---|---|
-| Test tự động (MySQL thật) | **544 test qua**, 47.468 assertion, ~3,5 phút (lúc nghiệm thu 17/11: 370 test) |
+| Test tự động (MySQL thật) | **579 test qua**, 48.221 assertion, ~5 phút (lúc nghiệm thu 17/11: 370 test) |
 | Larastan level 6 | 0 lỗi |
 | Pint (định dạng) | sạch |
 | `composer audit` | 0 lỗ hổng |
-| Kịch bản trình duyệt 3 vai trò | **15/15 bước đạt** (lúc nghiệm thu: 12 bước; thêm sổ địa chỉ, đăng tin có ảnh, admin trên điện thoại); không có lỗi JS, lỗi 5xx hay vi phạm CSP |
-| `shop:reconcile` sau kịch bản trình duyệt | **8/8 ✓** (3 đơn, 5 giao dịch, 21 bút toán kho) |
+| Kịch bản trình duyệt 4 vai trò | **22/22 bước đạt** (lúc nghiệm thu: 12 bước, 3 vai trò; nay thêm NV kho, quét tem đóng gói, phiếu báo lỗi, in tem QR, trang Việc cần làm, áp mã tại chỗ và đổi tỉnh, quản trị trên điện thoại); không có lỗi JS, lỗi 5xx hay vi phạm CSP |
+| `shop:reconcile` sau kịch bản trình duyệt | **10/10 ✓** (gồm suất flash sale và số chậu trên kệ) |
 
 ---
 
