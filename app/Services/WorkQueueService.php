@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentState;
 use App\Enums\PaymentType;
+use App\Enums\PurchaseRequestStatus;
 use App\Enums\StaffPermission;
 use App\Models\Order;
 use App\Models\Payment;
@@ -153,7 +154,9 @@ class WorkQueueService
         }
         $soon = now()->addMinutes((int) config('shop.payment.bank_transfer_remind_before_minutes'));
         $order = fn (string $status) => "SELECT COUNT(*) FROM orders WHERE status = '{$status}'";
-        $openRequest = "'draft','submitted','approved','ordered','partially_received'";
+        $transfers = $order(OrderStatus::PendingPayment->value)." AND payment_method = '".PaymentMethod::BankTransfer->value."'";
+        // Yêu cầu nhập "đang mở": dùng đúng danh sách của PurchaseService (lập từ cây dưới ngưỡng), không chép tay để khỏi lệch
+        $openRequest = implode(',', array_map(fn (PurchaseRequestStatus $s) => "'{$s->value}'", PurchaseService::OPEN_REQUEST_STATUSES));
         $lowStock = 'SELECT COUNT(*) FROM plants WHERE is_active = 1 AND deleted_at IS NULL AND stock <= reorder_point';
 
         return $this->definitions = [
@@ -161,8 +164,8 @@ class WorkQueueService
             'transfers' => ['section' => 'admin', 'icon' => 'fa-building-columns', 'title' => 'Chuyển khoản chờ xác nhận',
                 'hint' => 'Đối chiếu sao kê ngân hàng (đúng số tiền, nội dung là mã đơn) rồi bấm "Xác nhận chuyển khoản". Quá hạn giữ hàng thì đơn tự hủy.',
                 'url' => route('admin.orders.index', ['status' => OrderStatus::PendingPayment->value, 'payment_method' => PaymentMethod::BankTransfer->value]),
-                'sql' => "SELECT COUNT(*) FROM orders WHERE status = 'pending_payment' AND payment_method = 'bank_transfer'",
-                'urgent' => ["SELECT COUNT(*) FROM orders WHERE status = 'pending_payment' AND payment_method = 'bank_transfer' AND payment_expires_at <= ?", [$soon]],
+                'sql' => $transfers,
+                'urgent' => ["{$transfers} AND payment_expires_at <= ?", [$soon]],
                 'rows' => fn () => $this->orderRows(fn ($q) => $q->where('orders.status', OrderStatus::PendingPayment->value)
                     ->where('orders.payment_method', PaymentMethod::BankTransfer->value), 'orders.payment_expires_at',
                     fn (Order $o) => [Format::money($o->total).' · tự hủy lúc '.Format::datetime($o->payment_expires_at), $o->payment_expires_at !== null && $o->payment_expires_at->lte($soon)])],

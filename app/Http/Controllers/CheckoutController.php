@@ -37,6 +37,9 @@ class CheckoutController extends Controller
 
     private const TOKEN_KEY = 'checkout.token';
 
+    /** Tỉnh nhận hàng gửi kèm khi đổi tỉnh / áp / bỏ mã (tính phí ship theo vùng). */
+    private const PROVINCE_RULE = ['nullable', 'string', 'max:100'];
+
     public function __construct(private CartService $cart, private PricingService $pricing) {}
 
     public function form(Request $request): RedirectResponse|View
@@ -81,14 +84,14 @@ class CheckoutController extends Controller
      */
     public function shippingQuote(Request $request): JsonResponse
     {
-        $province = $request->validate(['province' => ['nullable', 'string', 'max:100']])['province'] ?? null;
+        $province = $request->validate(['province' => self::PROVINCE_RULE])['province'] ?? null;
 
         return $this->summaryJson($request, $province);
     }
 
     public function applyCoupon(Request $request): RedirectResponse|JsonResponse
     {
-        $data = $request->validate(['coupon_code' => ['required', 'string', 'max:40'], 'province' => ['nullable', 'string', 'max:100']]);
+        $data = $request->validate(['coupon_code' => ['required', 'string', 'max:40'], 'province' => self::PROVINCE_RULE]);
         try {
             $quote = $this->pricing->quoteCart($request->user(), $this->cart->items(), $data['coupon_code'], $data['province'] ?? null);
         } catch (BusinessException $e) {
@@ -110,10 +113,12 @@ class CheckoutController extends Controller
     {
         session()->forget(self::COUPON_KEY);
         session([self::CHOICE_KEY => true]);                        // khách tự bỏ mã: không tự áp lại
+        if (! $request->expectsJson()) {
+            return back()->with('success', 'Đã bỏ mã giảm giá.');
+        }
+        $province = $request->validate(['province' => self::PROVINCE_RULE])['province'] ?? null;
 
-        return $request->expectsJson()
-            ? $this->summaryJson($request, $request->validate(['province' => ['nullable', 'string', 'max:100']])['province'] ?? null, 'Đã bỏ mã giảm giá.')
-            : back()->with('success', 'Đã bỏ mã giảm giá.');
+        return $this->summaryJson($request, $province, 'Đã bỏ mã giảm giá.');
     }
 
     /**
@@ -187,7 +192,7 @@ class CheckoutController extends Controller
         ]);
     }
 
-    public function store(PlaceOrderRequest $request, OrderService $orders, PaymentService $payments): RedirectResponse
+    public function store(PlaceOrderRequest $request, OrderService $orders, PaymentService $payments, AddressService $addresses): RedirectResponse
     {
         if ($this->cart->isEmpty()) {
             return redirect()->route('cart.index')->with('error', 'Giỏ hàng đang trống!');
@@ -212,7 +217,8 @@ class CheckoutController extends Controller
 
         if ($isNew) {
             if ($request->boolean('save_address') || ! $user->addresses()->exists()) {
-                $this->rememberAddress($user->id, $request);
+                $addresses->rememberFromOrder($user->id,
+                    $request->safe()->only(['recipient_name', 'phone', 'province', 'district', 'ward', 'address_line']));
             }
             Notifier::send($user, new OrderReceived($order));        // sau commit, qua hàng đợi; lỗi gửi mail không làm hỏng đơn
         }
@@ -226,11 +232,5 @@ class CheckoutController extends Controller
         }
 
         return redirect()->route('orders.show', $order)->with('success', "Đặt hàng thành công! Mã đơn: {$order->code}.");
-    }
-
-    private function rememberAddress(int $userId, PlaceOrderRequest $request): void
-    {
-        app(AddressService::class)->rememberFromOrder($userId,
-            $request->safe()->only(['recipient_name', 'phone', 'province', 'district', 'ward', 'address_line']));
     }
 }

@@ -12,6 +12,7 @@ use App\Services\Pricing\CouponOffer;
 use App\Services\Pricing\Quote;
 use App\Services\Pricing\QuoteLine;
 use App\Support\Allocator;
+use Illuminate\Support\Arr;
 
 /**
  * Báo giá — MỘT công thức duy nhất cho cả xem trước và đặt hàng:
@@ -73,7 +74,7 @@ class PricingService
                 try {
                     $q = $this->quote($user, $items, $coupon, $province);
                     $offers[] = $q->coupon === null                              // không cộng dồn hạng, ưu đãi hạng lợi hơn
-                        ? new CouponOffer($coupon, null, 0, $q->notices[array_key_last($q->notices) ?? 0] ?? 'Ưu đãi hạng thành viên đang lợi hơn mã này.')
+                        ? new CouponOffer($coupon, null, 0, Arr::last($q->notices) ?? 'Ưu đãi hạng thành viên đang lợi hơn mã này.')
                         : new CouponOffer($coupon, $q, $base->total() - $q->total(), null);
                 } catch (CouponNotApplicableException $e) {
                     $offers[] = new CouponOffer($coupon, null, 0, $e->getMessage());

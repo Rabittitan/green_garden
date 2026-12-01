@@ -39,8 +39,9 @@ class DefectReportService
 
     public function __construct(
         private InventoryService $inventory,
-        private PurchaseService $purchases,
+        private DocumentCodeService $codes,
         private ImageStorage $images,
+        private StaffNoticeService $notices,
     ) {}
 
     /**
@@ -78,7 +79,7 @@ class DefectReportService
                 // Khóa cây -> chậu rồi kiểm LẠI: quét giao / phiếu khác chạy song song không lọt
                 $units = $this->lockReportable(array_keys($byCode), true);
 
-                return $this->purchases->createWithCode('BL', 'defect_reports', function (string $code) use ($by, $note, $stored, $units, $byCode) {
+                return $this->codes->create('BL', 'defect_reports', function (string $code) use ($by, $note, $stored, $units, $byCode) {
                     $report = new DefectReport(['code' => $code, 'note' => $note, 'photos' => $stored ?: null]);
                     $report->created_by = $by->id;
                     $report->status = 'submitted';
@@ -140,7 +141,7 @@ class DefectReportService
      */
     public function holdFromReturn(Order $order, Collection $units, User $by): DefectReport
     {
-        return $this->purchases->createWithCode('BL', 'defect_reports', function (string $code) use ($order, $units, $by) {
+        return $this->codes->create('BL', 'defect_reports', function (string $code) use ($order, $units, $by) {
             $report = new DefectReport(['code' => $code, 'note' => "Tự lập khi nhận hàng hoàn đơn {$order->code}: chậu khách trả về bị hỏng / chết."]);
             $report->created_by = $by->id;
             $report->status = 'submitted';
@@ -194,7 +195,7 @@ class DefectReportService
                 $item->forceFill(['unit_cost' => $movement->unit_cost])->save();
             }
             $r->forceFill(['status' => 'approved', 'decided_by' => $admin->id, 'decided_at' => now()])->save();
-            app(StaffNoticeService::class)->notify($r->created_by, 'defect', "Phiếu báo lỗi {$r->code} đã được duyệt",   // báo người lập (sau commit)
+            $this->notices->notify($r->created_by, 'defect', "Phiếu báo lỗi {$r->code} đã được duyệt",   // báo người lập (sau commit)
                 'Các chậu trong phiếu đã được xuất hủy khỏi kho.', route('admin.defect-reports.show', $r, false));
 
             return $r;
@@ -226,7 +227,7 @@ class DefectReportService
                 }
             }
             $r->forceFill(['status' => 'rejected', 'decided_by' => $admin->id, 'decided_at' => now(), 'reject_reason' => $reason])->save();
-            app(StaffNoticeService::class)->notify($r->created_by, 'defect', "Phiếu báo lỗi {$r->code} bị từ chối",
+            $this->notices->notify($r->created_by, 'defect', "Phiếu báo lỗi {$r->code} bị từ chối",
                 'Lý do: '.$reason.'. Các chậu đã được thả về kệ.', route('admin.defect-reports.show', $r, false));
 
             return $r;

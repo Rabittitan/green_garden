@@ -77,50 +77,14 @@ class InventoryService
         if (! $type->acceptsQuantity($quantity)) {
             throw new LogicException("Số lượng {$quantity} sai dấu cho bút toán {$type->value}.");
         }
-        if ($type->requiresOrderItem() !== ($orderItem !== null) && $type !== StockMovementType::Damage) {
-            throw new LogicException("Bút toán {$type->value} ".($type->requiresOrderItem() ? 'bắt buộc' : 'không được').' gắn dòng đơn hàng.');
-        }
-        if ($countItem !== null && $type !== StockMovementType::Adjustment) {
-            throw new LogicException('Chỉ bút toán kiểm kê mới gắn dòng phiếu kiểm kê.');
-        }
-        if ($defectItem !== null && $type !== StockMovementType::Damage) {
-            throw new LogicException('Chỉ bút toán xuất hủy mới gắn dòng phiếu báo lỗi.');
-        }
-        if ($type->requiresReceiptItem() !== ($receiptItem !== null)) {
-            throw new LogicException("Bút toán {$type->value} ".($type->requiresReceiptItem() ? 'bắt buộc' : 'không được').' gắn dòng phiếu nhập.');
-        }
-        if ($type->requiresAdjustmentItem() !== ($adjustmentItem !== null)) {
-            throw new LogicException("Bút toán {$type->value} ".($type->requiresAdjustmentItem() ? 'bắt buộc' : 'không được').' gắn dòng phiếu điều chỉnh nhập.');
-        }
+        $this->assertSourceDocuments($type, $orderItem, $receiptItem, $countItem, $defectItem, $adjustmentItem);
 
         $newStock = $plant->stock + $quantity;
         if ($newStock < 0) {
             throw new BusinessException("Cây \"{$plant->name}\" không đủ hàng (còn {$plant->stock}).");
         }
-
-        // Giá vốn bình quân gia quyền khi nhập hàng (hoặc tồn đầu kỳ)
-        if (in_array($type, [StockMovementType::PurchaseReceipt, StockMovementType::Opening], true) && $unitCost !== null) {
-            $plant->cost_price = $newStock > 0
-                ? intdiv($plant->stock * $plant->cost_price + $quantity * $unitCost, $newStock)
-                : $unitCost;
-        }
-        // Trả NCC / bớt nhập thừa: rút ra theo giá nhập của lô (đảo phần đã cộng khi nhập); hết hàng thì giữ giá cũ
-        if ($type->requiresAdjustmentItem()) {
-            if ($unitCost === null) {
-                throw new LogicException("Bút toán {$type->value} phải kèm giá nhập của lô.");
-            }
-            if ($newStock > 0) {
-                $plant->cost_price = intdiv(max(0, $plant->stock * $plant->cost_price + $quantity * $unitCost), $newStock);
-            }
-        }
-
-        $needsUnits = in_array($type, [StockMovementType::Damage, StockMovementType::Adjustment], true) || $type->requiresAdjustmentItem();
-        $mayPickUnits = $type === StockMovementType::SaleReturn;                       // hoàn hàng: chỉ định đúng chậu nào về kho
-        $badUnits = $needsUnits ? ($units === null || $units->count() !== abs($quantity))
-            : ($units !== null && (! $mayPickUnits || $units->count() > $quantity));
-        if ($badUnits) {
-            throw new LogicException("Bút toán {$type->value} ".($needsUnits ? 'phải kèm đúng '.abs($quantity).' chậu' : 'kèm chậu không hợp lệ').'.');
-        }
+        $this->applyCost($plant, $type, $quantity, $unitCost, $newStock);
+        $this->assertUnits($type, $quantity, $units);
 
         $plant->stock = $newStock;
         Plant::writingLedger(fn () => $plant->save());
@@ -139,32 +103,102 @@ class InventoryService
             'created_by' => $by,
             'note' => $note,
         ]);
+        $this->syncUnits($movement, $type, $quantity, $orderItem, $receiptItem, $units, $by, $note);
 
+        return $movement;
+    }
+
+    /** Mỗi loại bút toán gắn đúng loại chứng từ gốc của nó (dòng đơn, dòng phiếu nhập, kiểm kê, phiếu lỗi, điều chỉnh nhập). */
+    private function assertSourceDocuments(StockMovementType $type, ?OrderItem $orderItem, ?GoodsReceiptItem $receiptItem,
+        ?StockCountItem $countItem, ?DefectReportItem $defectItem, ?ReceiptAdjustmentItem $adjustmentItem): void
+    {
+        if ($type->requiresOrderItem() !== ($orderItem !== null) && $type !== StockMovementType::Damage) {
+            throw new LogicException("Bút toán {$type->value} ".($type->requiresOrderItem() ? 'bắt buộc' : 'không được').' gắn dòng đơn hàng.');
+        }
+        if ($countItem !== null && $type !== StockMovementType::Adjustment) {
+            throw new LogicException('Chỉ bút toán kiểm kê mới gắn dòng phiếu kiểm kê.');
+        }
+        if ($defectItem !== null && $type !== StockMovementType::Damage) {
+            throw new LogicException('Chỉ bút toán xuất hủy mới gắn dòng phiếu báo lỗi.');
+        }
+        if ($type->requiresReceiptItem() !== ($receiptItem !== null)) {
+            throw new LogicException("Bút toán {$type->value} ".($type->requiresReceiptItem() ? 'bắt buộc' : 'không được').' gắn dòng phiếu nhập.');
+        }
+        if ($type->requiresAdjustmentItem() !== ($adjustmentItem !== null)) {
+            throw new LogicException("Bút toán {$type->value} ".($type->requiresAdjustmentItem() ? 'bắt buộc' : 'không được').' gắn dòng phiếu điều chỉnh nhập.');
+        }
+    }
+
+    /**
+     * Giá vốn bình quân gia quyền: nhập hàng / tồn đầu kỳ cộng lô mới vào; trả NCC / bớt nhập thừa rút ra theo giá nhập của lô
+     * (đảo phần đã cộng khi nhập; hết hàng thì giữ giá cũ). Các bút toán khác không đổi giá vốn.
+     */
+    private function applyCost(Plant $plant, StockMovementType $type, int $quantity, ?int $unitCost, int $newStock): void
+    {
+        if (in_array($type, [StockMovementType::PurchaseReceipt, StockMovementType::Opening], true) && $unitCost !== null) {
+            $plant->cost_price = $newStock > 0
+                ? intdiv($plant->stock * $plant->cost_price + $quantity * $unitCost, $newStock)
+                : $unitCost;
+        }
+        if ($type->requiresAdjustmentItem()) {
+            if ($unitCost === null) {
+                throw new LogicException("Bút toán {$type->value} phải kèm giá nhập của lô.");
+            }
+            if ($newStock > 0) {
+                $plant->cost_price = intdiv(max(0, $plant->stock * $plant->cost_price + $quantity * $unitCost), $newStock);
+            }
+        }
+    }
+
+    /**
+     * Xuất hủy / kiểm kê / trả NCC / bớt nhập thừa: bắt buộc kèm ĐÚNG số chậu; hoàn hàng: được chỉ định tối đa n chậu;
+     * các bút toán khác không kèm chậu.
+     *
+     * @param  Collection<int, PlantUnit>|null  $units
+     */
+    private function assertUnits(StockMovementType $type, int $quantity, ?Collection $units): void
+    {
+        $needsUnits = in_array($type, [StockMovementType::Damage, StockMovementType::Adjustment], true) || $type->requiresAdjustmentItem();
+        $mayPickUnits = $type === StockMovementType::SaleReturn;                       // hoàn hàng: chỉ định đúng chậu nào về kho
+        $badUnits = $needsUnits ? ($units === null || $units->count() !== abs($quantity))
+            : ($units !== null && (! $mayPickUnits || $units->count() > $quantity));
+        if ($badUnits) {
+            throw new LogicException("Bút toán {$type->value} ".($needsUnits ? 'phải kèm đúng '.abs($quantity).' chậu' : 'kèm chậu không hợp lệ').'.');
+        }
+    }
+
+    /**
+     * Cho từng chậu đi theo bút toán (chậu "trong kho" luôn = tồn + số đã đặt chưa giao).
+     *
+     * @param  Collection<int, PlantUnit>|null  $units
+     */
+    private function syncUnits(StockMovement $movement, StockMovementType $type, int $quantity, ?OrderItem $orderItem,
+        ?GoodsReceiptItem $receiptItem, ?Collection $units, ?int $by, ?string $note): void
+    {
+        $locked = $units ?? new Collection;                                   // xuất hủy / kiểm kê / trả NCC: assertUnits đã bắt kèm đủ chậu
         switch ($type) {
             case StockMovementType::Opening:
             case StockMovementType::PurchaseReceipt:
-                PlantUnitService::insert($plant->id, $quantity, $movement->id, $receiptItem?->id, $by, $note ?? $type->value);
+                PlantUnitService::insert($movement->plant_id, $quantity, $movement->id, $receiptItem?->id, $by, $note ?? $type->value);
                 break;
-            case StockMovementType::SaleReturn:
+            case StockMovementType::SaleReturn:                               // $units = null: lấy các chậu đã giao đầu tiên của dòng đơn
                 $this->units->returnItem($orderItem ?? throw new LogicException('Thiếu dòng đơn.'), $quantity, $movement, $by, $units);
                 break;
             case StockMovementType::Damage:
-                $this->units->change($units ?? new Collection, PlantUnitStatus::InStock, PlantUnitStatus::Damaged, 'damaged', $movement, $by, $note);
+                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::Damaged, 'damaged', $movement, $by, $note);
                 break;
             case StockMovementType::Adjustment:
                 [$from, $to, $event] = $quantity < 0 ? [PlantUnitStatus::InStock, PlantUnitStatus::Lost, 'lost'] : [PlantUnitStatus::Lost, PlantUnitStatus::InStock, 'found'];
-                $this->units->change($units ?? new Collection, $from, $to, $event, $movement, $by, $note);
+                $this->units->change($locked, $from, $to, $event, $movement, $by, $note);
                 break;
             case StockMovementType::SupplierReturn:
-                $this->units->change($units ?? new Collection, PlantUnitStatus::InStock, PlantUnitStatus::ToSupplier, 'to_supplier', $movement, $by, $note);
+                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::ToSupplier, 'to_supplier', $movement, $by, $note);
                 break;
             case StockMovementType::ReceiptCorrection:
-                $this->units->change($units ?? new Collection, PlantUnitStatus::InStock, PlantUnitStatus::Void, 'voided', $movement, $by, $note);
+                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::Void, 'voided', $movement, $by, $note);
                 break;
             default:                                                          // bán / hủy trước khi giao: chậu vẫn trên kệ
         }
-
-        return $movement;
     }
 
     /**

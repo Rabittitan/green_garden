@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\BusinessException;
 use App\Models\Article;
 use App\Models\User;
+use App\Support\Search;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -146,7 +147,7 @@ class ArticleService
     {
         foreach ($paths as $path) {
             $inUse = $path === $article->image || Article::where('id', '<>', $article->id)
-                ->where(fn ($q) => $q->where('content', 'like', '%'.$path.'%')->orWhere('image', $path))->exists();
+                ->where(fn ($q) => $q->where('content', 'like', Search::contains($path))->orWhere('image', $path))->exists();
             if (! $inUse) {
                 $this->deleteStored($path);
             }

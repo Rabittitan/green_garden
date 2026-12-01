@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\OrderStatus;
 use App\Enums\StaffPermission;
 use App\Enums\UserRole;
 use App\Models\PaymentWebhookLog;
@@ -109,6 +110,8 @@ Artisan::command('reviews:rebuild', function (ReviewService $reviews) {
 })->purpose('Sửa lệch điểm đánh giá khi shop:reconcile báo lỗi');
 
 Artisan::command('shop:reconcile', function () {
+    // Đơn chưa giao (chậu còn trên kệ): cùng danh sách với kiểm kê (OrderStatus::beforeShipping)
+    $beforeShipping = implode(',', array_map(fn (OrderStatus $s) => "'{$s->value}'", OrderStatus::beforeShipping()));
     $checks = [
         'Tồn kho lệch sổ kho' => 'SELECT p.id FROM plants p WHERE p.stock <> (SELECT COALESCE(SUM(s.quantity),0) FROM stock_movements s WHERE s.plant_id = p.id)',
         'Giảm giá dòng lệch đơn' => 'SELECT o.id FROM orders o JOIN order_items i ON i.order_id = o.id GROUP BY o.id, o.member_discount, o.coupon_discount, o.subtotal
@@ -128,7 +131,7 @@ Artisan::command('shop:reconcile', function () {
         // Chậu trên kệ = tồn + số đã đặt mà chưa quét giao (tồn trừ lúc đặt, chậu chỉ rời kho lúc giao)
         'Số chậu trong kho lệch tồn' => "SELECT p.id FROM plants p WHERE (SELECT COUNT(*) FROM plant_units u WHERE u.plant_id = p.id AND u.status = 'in_stock')
                                       <> p.stock + (SELECT COALESCE(SUM(i.quantity),0) FROM order_items i JOIN orders o ON o.id = i.order_id
-                                      WHERE i.plant_id = p.id AND o.status IN ('pending_payment','pending','confirmed'))",
+                                      WHERE i.plant_id = p.id AND o.status IN ({$beforeShipping}))",
     ];
     $failures = [];
     foreach ($checks as $label => $sql) {

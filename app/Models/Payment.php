@@ -36,6 +36,9 @@ use Illuminate\Support\Carbon;
  */
 class Payment extends Model
 {
+    /** Cột note VARCHAR(255): ghi chú dài hơn bị cắt (xác nhận hoàn tiền cắt phần ghi chú cũ, giữ phần quyết định). */
+    public const NOTE_MAX = 255;
+
     protected $guarded = ['id', 'pending_charge_key', 'success_charge_key'];
 
     protected $hidden = ['pending_charge_key', 'success_charge_key'];
@@ -74,6 +77,17 @@ class Payment extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Các khoản thu (charge) hoặc hoàn (refund) của 1 đơn.
+     *
+     * @param  Builder<static>  $q
+     * @return Builder<static>
+     */
+    public function scopeOfOrder(Builder $q, int $orderId, PaymentType $type): Builder
+    {
+        return $q->where('order_id', $orderId)->where('type', $type->value);
     }
 
     /**

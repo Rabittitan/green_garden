@@ -10,6 +10,7 @@ Chọn theo việc bạn cần:
 | **Lập trình viên**: vì sao hệ thống thiết kế như vậy | [Quyết định kiến trúc (ADR)](adr/README.md) |
 | **Kiểm thử tự động** kiểm những gì | [Rà soát luồng & phân quyền (H5)](H5-ra-soat-luong.md) |
 | **Nghiệm thu**: tiêu chí, kết quả, thay đổi sau nghiệm thu, phần chưa kiểm được | [Báo cáo nghiệm thu (H8)](H8-nghiem-thu.md) |
+| **Chất lượng code**: rà soát clean code theo luồng, đã sửa gì, đề xuất gì | [Rà soát clean code (H9)](H9-ra-soat-clean-code.md) |
 | Hướng dẫn cho trợ lý lập trình (quy tắc code, lệnh, kiến trúc tóm tắt) | [`CLAUDE.md`](../CLAUDE.md) |
 
 ## Luồng nghiệp vụ

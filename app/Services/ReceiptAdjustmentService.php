@@ -42,7 +42,8 @@ class ReceiptAdjustmentService
 {
     public function __construct(
         private InventoryService $inventory,
-        private PurchaseService $purchases,
+        private DocumentCodeService $codes,
+        private StaffNoticeService $notices,
     ) {}
 
     /**
@@ -126,7 +127,7 @@ class ReceiptAdjustmentService
                 }
             }
 
-            return $this->purchases->createWithCode('DC', 'receipt_adjustments',
+            return $this->codes->create('DC', 'receipt_adjustments',
                 function (string $code) use ($by, $gr, $reason, $newSupplier, $priceLines, $byCode, $lines, $units) {
                     $adj = new ReceiptAdjustment(['code' => $code, 'goods_receipt_id' => $gr->id, 'reason' => $reason,
                         'old_supplier_id' => $newSupplier !== null ? $gr->supplier_id : null, 'new_supplier_id' => $newSupplier?->id]);
@@ -228,7 +229,7 @@ class ReceiptAdjustmentService
             }
 
             $adj->forceFill(['status' => 'approved', 'decided_by' => $admin->id, 'decided_at' => now()])->save();
-            app(StaffNoticeService::class)->notify($adj->created_by, 'adjustment', "Phiếu điều chỉnh {$adj->code} đã được duyệt",   // báo người lập
+            $this->notices->notify($adj->created_by, 'adjustment', "Phiếu điều chỉnh {$adj->code} đã được duyệt",   // báo người lập
                 'Kho, giá vốn và phiếu nhập đã được điều chỉnh.', route('admin.receipt-adjustments.show', $adj, false));
 
             return $adj;
@@ -247,7 +248,7 @@ class ReceiptAdjustmentService
                 throw new BusinessException('Người lập phiếu không được tự xử lý phiếu của mình.');
             }
             $adj->forceFill(['status' => 'rejected', 'decided_by' => $admin->id, 'decided_at' => now(), 'reject_reason' => $reason])->save();
-            app(StaffNoticeService::class)->notify($adj->created_by, 'adjustment', "Phiếu điều chỉnh {$adj->code} bị từ chối",
+            $this->notices->notify($adj->created_by, 'adjustment', "Phiếu điều chỉnh {$adj->code} bị từ chối",
                 'Lý do: '.$reason.'. Các chậu đã được thả ra.', route('admin.receipt-adjustments.show', $adj, false));
 
             return $adj;
