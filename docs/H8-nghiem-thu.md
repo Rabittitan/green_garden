@@ -8,7 +8,7 @@
 
 | Chỉ số | Kết quả |
 |---|---|
-| Test tự động (MySQL thật) | **597 test qua**, 48.731 assertion, ~6 phút (lúc nghiệm thu 17/11: 370 test) |
+| Test tự động (MySQL thật) | **601 test qua**, 48.754 assertion, ~6 phút (lúc nghiệm thu 17/11: 370 test) |
 | Larastan level 6 | 0 lỗi |
 | Pint (định dạng) | sạch |
 | `composer audit` | 0 lỗ hổng |
