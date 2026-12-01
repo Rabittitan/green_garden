@@ -4,6 +4,7 @@ Chọn theo việc bạn cần:
 
 | Bạn là / bạn cần | Đọc |
 |---|---|
+| **Tổng quan nhanh**: hệ thống có gì, luồng nghiệp vụ, kiểm thử, đề xuất cải tiến | [Báo cáo tổng kết](BAO-CAO-TONG-KET.md) |
 | **Chủ shop, nhân viên**: shop vận hành thế nào, ai làm bước nào | [Luồng nghiệp vụ](nghiep-vu/README.md) |
 | **Thao tác hằng ngày** theo vai trò | Sổ tay: [quản trị viên](so-tay/quan-tri-vien.md) · [NV bán hàng](so-tay/nv-ban-hang.md) · [NV kho](so-tay/nv-kho.md) · [khách hàng](so-tay/khach-hang.md) |
 | **Cài đặt, triển khai, sao lưu, xử lý sự cố** | [Sổ tay vận hành (H7)](H7-van-hanh.md) |

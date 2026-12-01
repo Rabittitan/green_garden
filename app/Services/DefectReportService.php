@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\DefectReportStatus;
+use App\Enums\PlantUnitEventType;
 use App\Enums\PlantUnitStatus;
 use App\Enums\StockMovementType;
 use App\Exceptions\BusinessException;
@@ -59,6 +61,37 @@ class DefectReportService
         if (count($photos) > self::MAX_PHOTOS) {
             throw new BusinessException('Tối đa '.self::MAX_PHOTOS.' ảnh mỗi phiếu.');
         }
+        $byCode = $this->parseLines($lines);
+        $this->lockReportable(array_keys($byCode), false);                  // kiểm sớm (chưa khóa) để không lưu ảnh vô ích
+
+        return $this->withStoredPhotos($photos, fn (array $stored): DefectReport => DB::transaction(function () use ($by, $note, $stored, $byCode): DefectReport {
+            // Khóa cây -> chậu rồi kiểm LẠI: quét giao / phiếu khác chạy song song không lọt
+            $units = $this->lockReportable(array_keys($byCode), true);
+
+            return $this->codes->create('BL', 'defect_reports', function (string $code) use ($by, $note, $stored, $units, $byCode): DefectReport {
+                $report = new DefectReport(['code' => $code, 'note' => $note, 'photos' => $stored ?: null]);
+                $report->created_by = $by->id;
+                $report->status = DefectReportStatus::Submitted;
+                $report->save();
+                foreach ($byCode as $unitCode => $line) {
+                    $u = $units[$unitCode];
+                    $report->items()->create(['plant_unit_id' => $u->id, 'plant_id' => $u->plant_id,
+                        'defect_type' => $line['type'], 'note' => $line['note'] ?? null]);
+                }
+
+                return $report;
+            });
+        }, 3));
+    }
+
+    /**
+     * Mã chậu quét / gõ (chuẩn hóa) -> loại lỗi + ghi chú. Mã sai hoặc chưa chọn loại lỗi thì báo ngay.
+     *
+     * @param  array<string, array{type?: string, note?: string|null}>  $lines
+     * @return array<string, array{type?: string, note?: string|null}>
+     */
+    private function parseLines(array $lines): array
+    {
         $byCode = [];
         foreach ($lines as $raw => $line) {
             $code = UnitCode::normalize((string) $raw) ?? throw new BusinessException("\"{$raw}\" không phải mã chậu hợp lệ.");
@@ -67,32 +100,28 @@ class DefectReportService
             }
             $byCode[$code] = $line;
         }
-        $this->lockReportable(array_keys($byCode), false);                  // kiểm sớm (chưa khóa) để không lưu ảnh vô ích
 
+        return $byCode;
+    }
+
+    /**
+     * Lưu ảnh rồi chạy $fn với các đường dẫn đã lưu; $fn lỗi thì xóa các ảnh vừa lưu (không để lại file mồ côi).
+     *
+     * @template T
+     *
+     * @param  list<UploadedFile>  $photos
+     * @param  callable(list<string>): T  $fn
+     * @return T
+     */
+    private function withStoredPhotos(array $photos, callable $fn): mixed
+    {
         $stored = [];
         try {
             foreach ($photos as $photo) {
                 $stored[] = $this->images->store($photo, self::PHOTO_DIR);
             }
 
-            return DB::transaction(function () use ($by, $note, $stored, $byCode) {
-                // Khóa cây -> chậu rồi kiểm LẠI: quét giao / phiếu khác chạy song song không lọt
-                $units = $this->lockReportable(array_keys($byCode), true);
-
-                return $this->codes->create('BL', 'defect_reports', function (string $code) use ($by, $note, $stored, $units, $byCode) {
-                    $report = new DefectReport(['code' => $code, 'note' => $note, 'photos' => $stored ?: null]);
-                    $report->created_by = $by->id;
-                    $report->status = 'submitted';
-                    $report->save();
-                    foreach ($byCode as $unitCode => $line) {
-                        $u = $units[$unitCode];
-                        $report->items()->create(['plant_unit_id' => $u->id, 'plant_id' => $u->plant_id,
-                            'defect_type' => $line['type'], 'note' => $line['note'] ?? null]);
-                    }
-
-                    return $report;
-                });
-            }, 3);
+            return $fn($stored);
         } catch (\Throwable $e) {
             foreach ($stored as $path) {
                 $this->images->delete($path, self::PHOTO_DIR);
@@ -144,7 +173,7 @@ class DefectReportService
         return $this->codes->create('BL', 'defect_reports', function (string $code) use ($order, $units, $by) {
             $report = new DefectReport(['code' => $code, 'note' => "Tự lập khi nhận hàng hoàn đơn {$order->code}: chậu khách trả về bị hỏng / chết."]);
             $report->created_by = $by->id;
-            $report->status = 'submitted';
+            $report->status = DefectReportStatus::Submitted;
             $report->save();
             foreach ($units->sortBy('id') as $u) {
                 $report->items()->create(['plant_unit_id' => $u->id, 'plant_id' => $u->plant_id,
@@ -194,7 +223,7 @@ class DefectReportService
                     note: "Phiếu báo lỗi {$r->code}: ".$item->typeLabel(), by: $admin->id, units: new Collection([$unit]), defectItem: $item);
                 $item->forceFill(['unit_cost' => $movement->unit_cost])->save();
             }
-            $r->forceFill(['status' => 'approved', 'decided_by' => $admin->id, 'decided_at' => now()])->save();
+            $r->forceFill(['status' => DefectReportStatus::Approved, 'decided_by' => $admin->id, 'decided_at' => now()])->save();
             $this->notices->notify($r->created_by, 'defect', "Phiếu báo lỗi {$r->code} đã được duyệt",   // báo người lập (sau commit)
                 'Các chậu trong phiếu đã được xuất hủy khỏi kho.', route('admin.defect-reports.show', $r, false));
 
@@ -226,7 +255,7 @@ class DefectReportService
                         note: "Phiếu báo lỗi {$r->code} bị từ chối: hàng hoàn còn tốt, về kho", by: $admin->id, units: new Collection([$unit]));
                 }
             }
-            $r->forceFill(['status' => 'rejected', 'decided_by' => $admin->id, 'decided_at' => now(), 'reject_reason' => $reason])->save();
+            $r->forceFill(['status' => DefectReportStatus::Rejected, 'decided_by' => $admin->id, 'decided_at' => now(), 'reject_reason' => $reason])->save();
             $this->notices->notify($r->created_by, 'defect', "Phiếu báo lỗi {$r->code} bị từ chối",
                 'Lý do: '.$reason.'. Các chậu đã được thả về kệ.', route('admin.defect-reports.show', $r, false));
 
@@ -251,7 +280,7 @@ class DefectReportService
             ->leftJoin('goods_receipt_items as gi', 'gi.id', '=', 'u.goods_receipt_item_id')
             ->leftJoin('goods_receipts as g', 'g.id', '=', 'gi.goods_receipt_id')
             ->leftJoin('suppliers as s', 's.id', '=', 'g.supplier_id')
-            ->where('e.type', 'damaged')->whereIn('e.stock_movement_id', $movements->modelKeys())
+            ->where('e.type', PlantUnitEventType::Damaged->value)->whereIn('e.stock_movement_id', $movements->modelKeys())
             ->get(['e.stock_movement_id', 's.name']);
 
         $out = ['qty' => 0, 'loss' => 0, 'byType' => [], 'byPlant' => [], 'bySupplier' => []];
@@ -299,7 +328,7 @@ class DefectReportService
     private function lockSubmitted(DefectReport $report): DefectReport
     {
         $r = DefectReport::whereKey($report->id)->lockForUpdate()->firstOrFail();
-        if ($r->status !== 'submitted') {
+        if ($r->status !== DefectReportStatus::Submitted) {
             throw new BusinessException("Phiếu {$r->code} đã được xử lý ({$r->statusLabel()}).");
         }
 

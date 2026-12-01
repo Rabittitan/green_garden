@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ReceiptAdjustmentStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,7 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property string $code
  * @property int $goods_receipt_id
- * @property string $status submitted | approved | rejected
+ * @property ReceiptAdjustmentStatus $status
  * @property string $reason
  * @property int|null $old_supplier_id
  * @property int|null $new_supplier_id
@@ -34,13 +35,11 @@ use Illuminate\Support\Carbon;
  */
 class ReceiptAdjustment extends Model
 {
-    public const STATUSES = ['submitted' => ['Chờ duyệt', 'bg-warning text-dark'], 'approved' => ['Đã duyệt', 'bg-success'], 'rejected' => ['Từ chối', 'bg-secondary']];
-
     protected $fillable = ['code', 'goods_receipt_id', 'reason', 'old_supplier_id', 'new_supplier_id'];
 
     protected function casts(): array
     {
-        return ['decided_at' => 'datetime'];
+        return ['status' => ReceiptAdjustmentStatus::class, 'decided_at' => 'datetime'];
     }
 
     /** @return BelongsTo<GoodsReceipt, $this> */
@@ -81,11 +80,11 @@ class ReceiptAdjustment extends Model
 
     public function statusLabel(): string
     {
-        return self::STATUSES[$this->status][0] ?? $this->status;
+        return $this->status->label();
     }
 
     public function statusBadge(): string
     {
-        return self::STATUSES[$this->status][1] ?? 'bg-secondary';
+        return $this->status->badge();
     }
 }

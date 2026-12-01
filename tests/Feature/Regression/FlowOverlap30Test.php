@@ -240,7 +240,7 @@ class FlowOverlap30Test extends TestCase
         } catch (BusinessException $e) {
             $this->assertStringContainsString('quản trị viên khác', $e->getMessage());
         }
-        $this->assertSame('draft', $big->refresh()->status);
+        $this->assertSame('draft', $big->refresh()->status->value);
         $counts->complete($big, User::factory()->admin()->create());
         $this->assertSame(4, PlantUnit::where('status', PlantUnitStatus::Lost->value)->count());
         $this->assertLedgerConsistent();

@@ -58,7 +58,7 @@ class DefectReportTest extends TestCase
             'note' => 'Lô nhập 20/11', 'photos' => [UploadedFile::fake()->image('a.jpg'), UploadedFile::fake()->image('b.png')],
         ])->assertRedirect()->assertSessionHas('success');
         $report = DefectReport::with('items')->sole();
-        $this->assertSame(['submitted', 3, 2], [$report->status, $report->items->count(), count($report->photos ?? [])]);
+        $this->assertSame(['submitted', 3, 2], [$report->status->value, $report->items->count(), count($report->photos ?? [])]);
         Storage::disk('public')->assertExists(substr($report->photos[0], strlen('/storage/')));
         $this->assertSame([$s1, $s3], [$this->stock(1), $this->stock(3)]);                  // chưa duyệt: không đổi kho
 
@@ -69,7 +69,7 @@ class DefectReportTest extends TestCase
         $this->assertSame([3, -3], [$moves->count(), (int) $moves->sum('quantity')]);
         $report->refresh()->load('items');
         $this->assertTrue($report->items->every(fn ($i) => $i->unit_cost > 0));
-        $this->assertSame(['approved', $this->admin()->id], [$report->status, $report->decided_by]);
+        $this->assertSame(['approved', $this->admin()->id], [$report->status->value, $report->decided_by]);
         $this->assertLedgerConsistent();
 
         $this->actingAs($this->admin())->get(route('admin.defect-reports.show', $report))->assertOk()
@@ -101,7 +101,7 @@ class DefectReportTest extends TestCase
         }
 
         $this->defects()->reject($report, $admin2, 'Cây chỉ héo lá, còn bán được');
-        $this->assertSame(['rejected', 'Cây chỉ héo lá, còn bán được'], [$report->refresh()->status, $report->reject_reason]);
+        $this->assertSame(['rejected', 'Cây chỉ héo lá, còn bán được'], [$report->refresh()->status->value, $report->reject_reason]);
         $this->assertSame(30, $this->stock(1));
         $this->expectException(BusinessException::class);
         $this->defects()->approve($report, $admin2);
@@ -154,7 +154,7 @@ class DefectReportTest extends TestCase
         } catch (BusinessException $e) {
             $this->assertStringContainsString('đang chờ xử lý trong phiếu BL-', $e->getMessage());
         }
-        $this->assertSame('submitted', $report->refresh()->status);
+        $this->assertSame('submitted', $report->refresh()->status->value);
         $this->defects()->reject($report, $this->admin(), 'Kiểm lại: cây còn tốt');            // từ chối -> chậu hết bị giữ, giao được
         app(OrderService::class)->ship($o->refresh(), 'GHN', 'T', $this->admin(), [$code]);
         $this->assertSame(OrderStatus::Shipping, $o->refresh()->status);
@@ -166,7 +166,7 @@ class DefectReportTest extends TestCase
         $staff = User::factory()->warehouse()->create();
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null, [5 => ['quantity_received' => 3, 'unit_cost' => 40000]]);
-        $purchases->completeReceipt($receipt, $this->admin()->id);
+        $purchases->completeReceipt($receipt, $this->admin());
         $fromReceipt = PlantUnit::where('goods_receipt_item_id', $receipt->items()->sole()->id)->orderBy('id')->take(2)->pluck('code')->all();
 
         $r = $this->defects()->create($staff, [$fromReceipt[0] => ['type' => 'supplier'], $fromReceipt[1] => ['type' => 'supplier'],
@@ -207,6 +207,6 @@ class DefectReportTest extends TestCase
         $this->get(route('admin.defect-reports.show', $report))->assertOk()->assertSee('chờ quản trị viên duyệt');
         $this->post(route('admin.defect-reports.reject', $report), ['reason' => 'x'])->assertNoAccess();
         $this->actingAs(User::factory()->staff()->create(['permissions' => ['reports']]))->get(route('admin.defects.report'))->assertOk();
-        $this->assertSame('submitted', $report->refresh()->status);
+        $this->assertSame('submitted', $report->refresh()->status->value);
     }
 }

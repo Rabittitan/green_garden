@@ -65,16 +65,16 @@ try {
         // Flash sale: 2 quản trị viên cùng lúc duyệt 2 đợt trùng giờ có chung cây
         'flash-approve' => app(FlashSaleService::class)->approve(FlashSale::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status->value,
         // Phiếu báo lỗi: quản trị viên duyệt xuất hủy đúng lúc nhân viên quét chậu đó để giao
-        'defect-approve' => app(DefectReportService::class)->approve(DefectReport::findOrFail((int) $args[0]), User::where('role', 'admin')->firstOrFail())->status,
+        'defect-approve' => app(DefectReportService::class)->approve(DefectReport::findOrFail((int) $args[0]), User::where('role', 'admin')->firstOrFail())->status->value,
         // 30/11: nhân viên lập phiếu báo lỗi cho 1 chậu đúng lúc chậu đó được quét giao
         'defect-create' => app(DefectReportService::class)->create(User::findOrFail((int) $args[0]), [$args[1] => ['type' => 'dead']], 'Lập song song')->code,
         // 30/11: 2 quản trị viên cùng lúc duyệt / từ chối phiếu lỗi tự lập khi nhận hàng hoàn
-        'defect-approve-by' => app(DefectReportService::class)->approve(DefectReport::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status,
-        'defect-reject-by' => app(DefectReportService::class)->reject(DefectReport::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]), 'Từ chối song song')->status,
+        'defect-approve-by' => app(DefectReportService::class)->approve(DefectReport::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status->value,
+        'defect-reject-by' => app(DefectReportService::class)->reject(DefectReport::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]), 'Từ chối song song')->status->value,
         // 30/11: phiếu điều chỉnh nhập / trả NCC: lập phiếu trả 1 chậu đúng lúc chậu đó được quét giao; duyệt đúng lúc nhập kho phiếu khác cùng yêu cầu
         'adjust-create' => app(ReceiptAdjustmentService::class)->create(User::findOrFail((int) $args[0]), GoodsReceipt::findOrFail((int) $args[1]),
             [$args[2] => ['kind' => $args[3] ?? 'return']], [], null, 'Lập song song')->code,
-        'adjust-approve-by' => app(ReceiptAdjustmentService::class)->approve(ReceiptAdjustment::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status,
+        'adjust-approve-by' => app(ReceiptAdjustmentService::class)->approve(ReceiptAdjustment::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status->value,
         // 30/11: NV bán hàng bấm tặng mã 2 lần cùng lúc khi chỉ còn 1 lượt trong hạn mức tháng
         'gift-by' => app(CouponGiftService::class)->giftManually(User::findOrFail((int) $args[1]), ['name' => 'Quà xin lỗi', 'type' => 'fixed',
             'value' => 20000, 'valid_days' => 7], User::findOrFail((int) $args[0]), 'Giao chậm')->code,
@@ -87,7 +87,7 @@ try {
 
             return 'ok';
         })(),
-        'complete-count' => app(StockCountService::class)->complete(StockCount::findOrFail((int) $args[0]), User::where('role', 'admin')->firstOrFail())->status,
+        'complete-count' => app(StockCountService::class)->complete(StockCount::findOrFail((int) $args[0]), User::where('role', 'admin')->firstOrFail())->status->value,
         'issue-gifts' => app(CouponGiftService::class)->issueDueGifts(),
         'review' => app(ReviewService::class)->submit(User::findOrFail((int) $args[0]), (int) $args[1], 5, null, 'Song song')->id,
         'draft-pr' => app(PurchaseService::class)->draftFromLowStock(User::findOrFail((int) $args[0]))?->code,

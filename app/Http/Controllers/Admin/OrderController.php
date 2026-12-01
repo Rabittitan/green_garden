@@ -8,7 +8,6 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentState;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
-use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Payment;
@@ -82,7 +81,7 @@ class OrderController extends Controller
 
     public function confirm(Request $request, Order $order): RedirectResponse
     {
-        return $this->run(fn () => $this->orders->confirm($order, $request->user()), 'Đã xác nhận đơn.');
+        return $this->attempt(fn () => $this->orders->confirm($order, $request->user()), 'Đã xác nhận đơn.');
     }
 
     public function ship(Request $request, Order $order): RedirectResponse
@@ -94,34 +93,34 @@ class OrderController extends Controller
         ], ['unit_codes.required' => 'Hãy quét mã từng chậu khi đóng gói trước khi giao.'],
             ['shipping_carrier' => 'đơn vị vận chuyển', 'tracking_code' => 'mã vận đơn', 'unit_codes' => 'mã chậu']);
 
-        return $this->run(fn () => $this->orders->ship($order, $data['shipping_carrier'], $data['tracking_code'], $request->user(), array_values($data['unit_codes'])),
+        return $this->attempt(fn () => $this->orders->ship($order, $data['shipping_carrier'], $data['tracking_code'], $request->user(), array_values($data['unit_codes'])),
             'Đã giao cho đơn vị vận chuyển.');
     }
 
     public function complete(Request $request, Order $order): RedirectResponse
     {
-        return $this->run(fn () => $this->orders->complete($order, $request->user()), 'Đơn đã hoàn thành.');
+        return $this->attempt(fn () => $this->orders->complete($order, $request->user()), 'Đơn đã hoàn thành.');
     }
 
     public function cancel(Request $request, Order $order): RedirectResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']], [], ['reason' => 'lý do hủy']);
 
-        return $this->run(fn () => $this->orders->cancel($order, ActorType::Staff, $request->user(), $data['reason']), 'Đã hủy đơn, hàng đã được trả về kho.');
+        return $this->attempt(fn () => $this->orders->cancel($order, ActorType::Staff, $request->user(), $data['reason']), 'Đã hủy đơn, hàng đã được trả về kho.');
     }
 
     public function returning(Request $request, Order $order): RedirectResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']], [], ['reason' => 'lý do hoàn hàng']);
 
-        return $this->run(fn () => $this->orders->markReturning($order, ActorType::Staff, $request->user(), $data['reason']), 'Đơn chuyển sang đang hoàn về.');
+        return $this->attempt(fn () => $this->orders->markReturning($order, ActorType::Staff, $request->user(), $data['reason']), 'Đơn chuyển sang đang hoàn về.');
     }
 
     public function cancelReturn(Request $request, Order $order): RedirectResponse
     {
         $data = $request->validate(['note' => ['required', 'string', 'max:200']], [], ['note' => 'ghi chú']);
 
-        return $this->run(fn () => $this->orders->cancelReturn($order, $request->user(), $data['note']), 'Đã hủy yêu cầu trả hàng, đơn trở lại Hoàn thành.');
+        return $this->attempt(fn () => $this->orders->cancelReturn($order, $request->user(), $data['note']), 'Đã hủy yêu cầu trả hàng, đơn trở lại Hoàn thành.');
     }
 
     public function receiveReturn(Request $request, Order $order): RedirectResponse
@@ -136,7 +135,7 @@ class OrderController extends Controller
         // Màn hình luôn gửi cờ quét (kể cả khi không có chậu hỏng) -> kiểm đúng chậu; thiếu cờ (JS lỗi) thì lấy các chậu đầu tiên
         $damagedCodes = $request->boolean('scanned') ? array_values($data['damaged_codes'] ?? []) : null;
 
-        return $this->run(fn () => $this->orders->receiveReturn($order, $data['items'], $request->user(), $data['note'] ?? null, $damagedCodes),
+        return $this->attempt(fn () => $this->orders->receiveReturn($order, $data['items'], $request->user(), $data['note'] ?? null, $damagedCodes),
             'Đã nhận hàng hoàn về kho.');
     }
 
@@ -145,7 +144,7 @@ class OrderController extends Controller
         $data = $request->validate(['amount' => ['required', 'integer', 'min:1'], 'bank_ref' => ['required', 'string', 'max:60']],
             [], ['amount' => 'số tiền nhận được', 'bank_ref' => 'mã giao dịch ngân hàng']);
 
-        return $this->run(fn () => $this->payments->confirmBankTransfer($order, (int) $data['amount'], $data['bank_ref'], $request->user()), 'Đã xác nhận nhận tiền chuyển khoản.');
+        return $this->attempt(fn () => $this->payments->confirmBankTransfer($order, (int) $data['amount'], $data['bank_ref'], $request->user()), 'Đã xác nhận nhận tiền chuyển khoản.');
     }
 
     public function requestRefund(Request $request, Order $order): RedirectResponse
@@ -153,7 +152,7 @@ class OrderController extends Controller
         $data = $request->validate(['amount' => ['required', 'integer', 'min:1'], 'note' => ['required', 'string', 'max:200']],
             [], ['amount' => 'số tiền hoàn', 'note' => 'lý do hoàn tiền']);
 
-        return $this->run(fn () => $this->payments->requestRefund($order, (int) $data['amount'], $request->user(), $data['note']), 'Đã tạo yêu cầu hoàn tiền.');
+        return $this->attempt(fn () => $this->payments->requestRefund($order, (int) $data['amount'], $request->user(), $data['note']), 'Đã tạo yêu cầu hoàn tiền.');
     }
 
     public function confirmRefund(Request $request, Payment $payment): RedirectResponse
@@ -161,18 +160,7 @@ class OrderController extends Controller
         $data = $request->validate(['provider_ref' => ['required', 'string', 'max:60'], 'amount' => ['nullable', 'integer', 'min:1']],
             [], ['provider_ref' => 'mã giao dịch hoàn tiền', 'amount' => 'số tiền đã hoàn']);
 
-        return $this->run(fn () => $this->payments->confirmRefund($payment, $request->user(), $data['provider_ref'],
+        return $this->attempt(fn () => $this->payments->confirmRefund($payment, $request->user(), $data['provider_ref'],
             isset($data['amount']) ? (int) $data['amount'] : null), 'Đã xác nhận hoàn tiền cho khách.');
-    }
-
-    private function run(callable $action, string $success): RedirectResponse
-    {
-        try {
-            $action();
-        } catch (BusinessException $e) {
-            return back()->with('error', $e->getMessage())->withInput();
-        }
-
-        return back()->with('success', $success);
     }
 }

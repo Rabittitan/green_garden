@@ -266,7 +266,7 @@ class ConcurrencyTest extends TestCase
         $jobs[] = ['complete-count', (string) $count->id];
         $this->race($jobs);
 
-        $this->assertSame('completed', $count->refresh()->status);
+        $this->assertSame('completed', $count->refresh()->status->value);
         $this->assertSame([30 - 3 - 2, 50 - 3 - 2], [$this->stock(1), $this->stock(3)]);           // bán 3 + thiếu 2, không ghi đè số bán
         $this->assertLedgerConsistent();
         $this->artisan('shop:reconcile')->assertSuccessful();
@@ -348,7 +348,7 @@ class ConcurrencyTest extends TestCase
         $unit = PlantUnit::where('code', $code)->sole();
         $shipped = $o->refresh()->status === OrderStatus::Shipping;
         $this->assertSame($shipped ? 'sold' : 'damaged', $unit->status->value);
-        $this->assertSame($shipped ? 'submitted' : 'approved', $report->refresh()->status);
+        $this->assertSame($shipped ? 'submitted' : 'approved', $report->refresh()->status->value);
         $this->assertSame($shipped ? 29 : 28, $this->stock(1));
         $this->assertLedgerConsistent();
     }
@@ -383,7 +383,7 @@ class ConcurrencyTest extends TestCase
         $results = $this->race([['defect-approve-by', (string) $report->id, (string) $a->id], ['defect-reject-by', (string) $report->id, (string) $b->id]]);
 
         $this->assertSame(1, collect($results)->where('ok', true)->count(), json_encode($results));
-        $approved = $report->refresh()->status === 'approved';
+        $approved = $report->refresh()->status->value === 'approved';
         $unit = PlantUnit::where('order_item_id', $o->items()->sole()->id)->sole();
         $this->assertSame($approved ? 'damaged' : 'in_stock', $unit->status->value);
         $this->assertSame($approved ? 29 : 30, $this->stock(1));
@@ -395,7 +395,7 @@ class ConcurrencyTest extends TestCase
     {
         $staff = User::factory()->staff()->create();
         $receipt = app(PurchaseService::class)->createReceipt($staff, Supplier::firstOrFail(), null, [1 => ['quantity_received' => 2, 'unit_cost' => 50000]]);
-        app(PurchaseService::class)->completeReceipt($receipt, $this->admin()->id);
+        app(PurchaseService::class)->completeReceipt($receipt, $this->admin());
         $code = PlantUnit::whereIn('goods_receipt_item_id', $receipt->items()->pluck('id'))->orderBy('id')->value('code');
         $o = app(OrderService::class)->confirm($this->place(cart: [1 => 1]), $this->admin());
         $results = $this->race([['adjust-create', (string) $staff->id, (string) $receipt->id, $code], ['ship-codes', (string) $o->id, json_encode([$code])]]);
@@ -421,7 +421,7 @@ class ConcurrencyTest extends TestCase
         $purchases->approve($pr, $this->admin());
         $purchases->markOrdered($pr->refresh(), $supplier, $staff);
         $first = $purchases->createReceipt($staff, $supplier, $pr->refresh(), [1 => ['quantity_received' => 5, 'unit_cost' => 90000]]);
-        $purchases->completeReceipt($first, $staff->id);
+        $purchases->completeReceipt($first, $staff);
         $second = $purchases->createReceipt($staff, $supplier, $pr->refresh(), [1 => ['quantity_received' => 5, 'unit_cost' => 90000]]);
         $ghost = PlantUnit::whereIn('goods_receipt_item_id', $first->items()->pluck('id'))->orderBy('id')->limit(2)->pluck('code')->all();
         $adj = app(ReceiptAdjustmentService::class)->create($staff, $first, array_fill_keys($ghost, ['kind' => 'excess']), [], null, 'Ghi thừa 2');

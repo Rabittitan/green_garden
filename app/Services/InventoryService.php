@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PlantUnitEventType;
 use App\Enums\PlantUnitStatus;
 use App\Enums\StockMovementType;
 use App\Exceptions\BusinessException;
@@ -185,17 +186,18 @@ class InventoryService
                 $this->units->returnItem($orderItem ?? throw new LogicException('Thiếu dòng đơn.'), $quantity, $movement, $by, $units);
                 break;
             case StockMovementType::Damage:
-                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::Damaged, 'damaged', $movement, $by, $note);
+                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::Damaged, PlantUnitEventType::Damaged, $movement, $by, $note);
                 break;
             case StockMovementType::Adjustment:
-                [$from, $to, $event] = $quantity < 0 ? [PlantUnitStatus::InStock, PlantUnitStatus::Lost, 'lost'] : [PlantUnitStatus::Lost, PlantUnitStatus::InStock, 'found'];
+                [$from, $to, $event] = $quantity < 0 ? [PlantUnitStatus::InStock, PlantUnitStatus::Lost, PlantUnitEventType::Lost]
+                    : [PlantUnitStatus::Lost, PlantUnitStatus::InStock, PlantUnitEventType::Found];
                 $this->units->change($locked, $from, $to, $event, $movement, $by, $note);
                 break;
             case StockMovementType::SupplierReturn:
-                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::ToSupplier, 'to_supplier', $movement, $by, $note);
+                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::ToSupplier, PlantUnitEventType::ToSupplier, $movement, $by, $note);
                 break;
             case StockMovementType::ReceiptCorrection:
-                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::Void, 'voided', $movement, $by, $note);
+                $this->units->change($locked, PlantUnitStatus::InStock, PlantUnitStatus::Void, PlantUnitEventType::Voided, $movement, $by, $note);
                 break;
             default:                                                          // bán / hủy trước khi giao: chậu vẫn trên kệ
         }

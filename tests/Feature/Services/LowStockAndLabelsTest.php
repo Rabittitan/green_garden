@@ -61,7 +61,7 @@ class LowStockAndLabelsTest extends TestCase
         $purchases = app(PurchaseService::class);
         $staff = User::factory()->warehouse()->create();
         $receipt = $purchases->createReceipt($staff, Supplier::firstOrFail(), null, [1 => ['quantity_received' => 3, 'unit_cost' => 70000]]);
-        $purchases->completeReceipt($receipt, $this->admin()->id);
+        $purchases->completeReceipt($receipt, $this->admin());
         $ids = PlantUnit::whereIn('goods_receipt_item_id', $receipt->items()->pluck('id'))->orderBy('id')->pluck('id')->all();
 
         $this->actingAs($staff)->get(route('admin.goods-receipts.show', $receipt))->assertOk()->assertSee('data-testid="receipt-unlabeled"', false);

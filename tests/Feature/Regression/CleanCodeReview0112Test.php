@@ -47,7 +47,7 @@ class CleanCodeReview0112Test extends TestCase
     {
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($this->kho(), Supplier::firstOrFail(), null, [1 => ['quantity_received' => 1, 'unit_cost' => 1000]]);
-        $purchases->completeReceipt($receipt, $this->admin()->id);
+        $purchases->completeReceipt($receipt, $this->admin());
 
         try {
             $purchases->cancelReceipt($receipt);

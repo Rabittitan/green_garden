@@ -53,7 +53,7 @@ class PlantUnitTest extends TestCase
         $codes = PlantUnit::pluck('code');
         $this->assertSame($codes->count(), $codes->unique()->count());
         $this->assertTrue($codes->every(fn ($c) => UnitCode::normalize($c) === $c));
-        $this->assertSame('created', PlantUnit::first()->events()->sole()->type);
+        $this->assertSame('created', PlantUnit::first()->events()->sole()->type->value);
         $this->assertSame('7KQ2M9XA', UnitCode::normalize(' 7kq2-m9xa '));
         $this->assertSame('1000000A', UnitCode::normalize('iOoo-OOOa'));                  // gõ nhầm I/O
         $this->assertNull(UnitCode::normalize('7KQ2M9X'));
@@ -65,7 +65,7 @@ class PlantUnitTest extends TestCase
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null,
             [3 => ['quantity_received' => 4, 'unit_cost' => 50000]]);
-        $purchases->completeReceipt($receipt, $this->admin()->id);
+        $purchases->completeReceipt($receipt, $this->admin());
 
         $item = $receipt->items()->sole();
         $new = PlantUnit::where('goods_receipt_item_id', $item->id)->get();
@@ -153,7 +153,7 @@ class PlantUnitTest extends TestCase
         $this->assertSame([$units[$codes[1]]->id], $report->items()->pluck('plant_unit_id')->all());
         app(DefectReportService::class)->approve($report, User::factory()->admin()->create());
         $this->assertSame(PlantUnitStatus::Damaged, $units[$codes[1]]->refresh()->status);
-        $this->assertSame(['created', 'shipped', 'returned', 'damaged'], $units[$codes[1]]->events()->pluck('type')->all());
+        $this->assertSame(['created', 'shipped', 'returned', 'damaged'], $units[$codes[1]]->events()->pluck('type')->map->value->all());
         $this->assertLedgerConsistent();
     }
 

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\GoodsReceiptStatus;
 use App\Enums\PlantUnitStatus;
+use App\Enums\ReceiptAdjustmentKind;
+use App\Enums\ReceiptAdjustmentStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\GoodsReceipt;
@@ -27,12 +29,12 @@ class ReceiptAdjustmentController extends Controller
 
     public function index(Request $request): View
     {
-        $status = array_key_exists((string) $request->query('status'), ReceiptAdjustment::STATUSES) ? (string) $request->query('status') : null;
+        $status = ReceiptAdjustmentStatus::tryFrom((string) $request->query('status'))?->value;
         $q = Search::clean($request->query('q'));                           // mã phiếu điều chỉnh hoặc mã phiếu nhập
         $rows = ReceiptAdjustment::with(['receipt.supplier', 'creator'])
-            ->withCount(['items as returns_count' => fn ($q) => $q->where('kind', 'return'),
-                'items as excess_count' => fn ($q) => $q->where('kind', 'excess'),
-                'items as prices_count' => fn ($q) => $q->where('kind', 'price')])
+            ->withCount(['items as returns_count' => fn ($q) => $q->where('kind', ReceiptAdjustmentKind::Return->value),
+                'items as excess_count' => fn ($q) => $q->where('kind', ReceiptAdjustmentKind::Excess->value),
+                'items as prices_count' => fn ($q) => $q->where('kind', ReceiptAdjustmentKind::Price->value)])
             ->when($status, fn ($q) => $q->where('status', $status))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
                 ->orWhereHas('receipt', fn ($r) => $r->where('code', 'like', Search::contains($q)))))
@@ -52,7 +54,7 @@ class ReceiptAdjustmentController extends Controller
         if ($goodsReceipt->status !== GoodsReceiptStatus::Completed) {
             return redirect()->route('admin.goods-receipts.show', $goodsReceipt)->with('error', 'Chỉ điều chỉnh / trả NCC cho phiếu nhập đã nhập kho.');
         }
-        $pending = $goodsReceipt->adjustments()->where('status', 'submitted')->first();
+        $pending = $goodsReceipt->adjustments()->where('status', ReceiptAdjustmentStatus::Submitted->value)->first();
         if ($pending !== null) {
             return redirect()->route('admin.receipt-adjustments.show', $pending)
                 ->with('warning', "Phiếu nhập {$goodsReceipt->code} đang có phiếu điều chỉnh {$pending->code} chờ duyệt.");
@@ -71,7 +73,7 @@ class ReceiptAdjustmentController extends Controller
     {
         $data = $request->validate([
             'pots' => ['nullable', 'array', 'max:500'],
-            'pots.*.kind' => ['required', Rule::in(['return', 'excess'])],
+            'pots.*.kind' => ['required', Rule::in(array_map(fn (ReceiptAdjustmentKind $k) => $k->value, ReceiptAdjustmentKind::perPot()))],
             'pots.*.note' => ['nullable', 'string', 'max:255'],
             'prices' => ['nullable', 'array', 'max:200'],
             'prices.*' => ['nullable', 'integer', 'min:1'],
@@ -97,25 +99,15 @@ class ReceiptAdjustmentController extends Controller
 
     public function approve(Request $request, ReceiptAdjustment $receiptAdjustment): RedirectResponse
     {
-        return $this->run(fn () => $this->adjustments->approve($receiptAdjustment, $request->user()), $receiptAdjustment,
-            'Đã duyệt: kho, giá vốn và phiếu nhập đã được điều chỉnh.');
+        return $this->attempt(fn () => $this->adjustments->approve($receiptAdjustment, $request->user()),
+            'Đã duyệt: kho, giá vốn và phiếu nhập đã được điều chỉnh.', route('admin.receipt-adjustments.show', $receiptAdjustment));
     }
 
     public function reject(Request $request, ReceiptAdjustment $receiptAdjustment): RedirectResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']], [], ['reason' => 'lý do từ chối']);
 
-        return $this->run(fn () => $this->adjustments->reject($receiptAdjustment, $request->user(), $data['reason']), $receiptAdjustment, 'Đã từ chối phiếu.');
-    }
-
-    private function run(callable $fn, ReceiptAdjustment $adj, string $ok): RedirectResponse
-    {
-        try {
-            $fn();
-        } catch (BusinessException $e) {
-            return redirect()->route('admin.receipt-adjustments.show', $adj)->with('error', $e->getMessage());
-        }
-
-        return redirect()->route('admin.receipt-adjustments.show', $adj)->with('success', $ok);
+        return $this->attempt(fn () => $this->adjustments->reject($receiptAdjustment, $request->user(), $data['reason']), 'Đã từ chối phiếu.',
+            route('admin.receipt-adjustments.show', $receiptAdjustment));
     }
 }

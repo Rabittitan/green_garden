@@ -12,6 +12,7 @@ use App\Models\CouponGiftRule;
 use App\Models\Order;
 use App\Models\User;
 use App\Notifications\Account\CouponGifted;
+use App\Services\Coupons\GiftTerms;
 use App\Support\Format;
 use App\Support\Notifier;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -57,8 +58,7 @@ class CouponGiftService
                 ->orderBy('id')->limit($limit)->get();
             foreach ($orders as $order) {
                 try {
-                    $coupon = DB::transaction(fn () => $this->make($order->user_id, $rule->name, $rule->type, $rule->value,
-                        $rule->max_discount_amount, $rule->min_order_amount, $rule->valid_days, null,
+                    $coupon = DB::transaction(fn () => $this->make($order->user_id, GiftTerms::fromRule($rule), null,
                         ['gift_rule_id' => $rule->id, 'source_order_id' => $order->id]), 3);
                     Notifier::send($order->user, new CouponGifted($coupon, "Cảm ơn bạn đã mua đơn {$order->code}."));
                     $issued++;
@@ -101,8 +101,10 @@ class CouponGiftService
                 }
             }
 
-            return $this->make($customer->id, $data['name'], $type, $value, $data['max_discount_amount'] ?? null,
-                (int) ($data['min_order_amount'] ?? 0), (int) $data['valid_days'], $by->id, [], mb_substr($note, 0, 1000));
+            $terms = new GiftTerms($data['name'], $type, $value, $data['max_discount_amount'] ?? null,
+                (int) ($data['min_order_amount'] ?? 0), (int) $data['valid_days']);
+
+            return $this->make($customer->id, $terms, $by->id, [], mb_substr($note, 0, 1000));
         }, 3);
         Notifier::send($customer, new CouponGifted($coupon, 'GreenGarden gửi tặng bạn một mã giảm giá.'));
 
@@ -145,14 +147,19 @@ class CouponGiftService
         }
     }
 
-    /** @param array<string, int> $source */
-    private function make(int $ownerId, string $name, CouponType $type, int $value, ?int $maxDiscount, int $minOrder, int $validDays, ?int $by, array $source = [], ?string $description = null): Coupon
+    /**
+     * Mã riêng trong ví của khách: dùng 1 lần, toàn đơn, cộng dồn với ưu đãi hạng, hết hạn cuối ngày thứ N.
+     *
+     * @param  array<string, int>  $source  luật tặng + đơn nguồn (tặng tự động)
+     */
+    private function make(int $ownerId, GiftTerms $terms, ?int $by, array $source = [], ?string $description = null): Coupon
     {
         $coupon = new Coupon([
-            'code' => $this->uniqueCode(), 'name' => $name, 'description' => $description, 'type' => $type, 'value' => $type === CouponType::FreeShipping ? 0 : $value,
-            'max_discount_amount' => $type === CouponType::Percent ? $maxDiscount : null, 'min_order_amount' => $minOrder,
+            'code' => $this->uniqueCode(), 'name' => $terms->name, 'description' => $description, 'type' => $terms->type,
+            'value' => $terms->type === CouponType::FreeShipping ? 0 : $terms->value,
+            'max_discount_amount' => $terms->type === CouponType::Percent ? $terms->maxDiscount : null, 'min_order_amount' => $terms->minOrder,
             'scope' => CouponScope::Order, 'combinable_with_tier' => true, 'usage_limit' => 1, 'usage_limit_per_user' => 1,
-            'starts_at' => now(), 'ends_at' => now()->addDays($validDays)->endOfDay(), 'is_active' => true, 'created_by' => $by,
+            'starts_at' => now(), 'ends_at' => now()->addDays($terms->validDays)->endOfDay(), 'is_active' => true, 'created_by' => $by,
         ]);
         $coupon->forceFill(['owner_user_id' => $ownerId] + $source)->save();
 

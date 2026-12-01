@@ -2,14 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\DefectReportStatus;
 use App\Enums\GoodsReceiptStatus;
 use App\Enums\PlantUnitStatus;
 use App\Enums\PurchaseRequestStatus;
-use App\Models\DefectReport;
+use App\Enums\ReceiptAdjustmentStatus;
+use App\Enums\StockCountStatus;
 use App\Models\Order;
 use App\Models\Plant;
-use App\Models\ReceiptAdjustment;
-use App\Models\StockCount;
 use App\Models\User;
 use App\Support\Format;
 use App\Support\Search;
@@ -228,9 +228,9 @@ final class AdminSearchService
         return match ($kind) {
             'purchase_request' => PurchaseRequestStatus::tryFrom($status)?->label(),
             'goods_receipt' => GoodsReceiptStatus::tryFrom($status)?->label(),
-            'stock_count' => StockCount::STATUSES[$status] ?? null,
-            'defect_report' => DefectReport::STATUSES[$status][0] ?? null,
-            'receipt_adjustment' => ReceiptAdjustment::STATUSES[$status][0] ?? null,
+            'stock_count' => StockCountStatus::tryFrom($status)?->label(),
+            'defect_report' => DefectReportStatus::tryFrom($status)?->label(),
+            'receipt_adjustment' => ReceiptAdjustmentStatus::tryFrom($status)?->label(),
             default => null,
         } ?? $status;
     }

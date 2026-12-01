@@ -64,7 +64,7 @@ class PurchasingTest extends TestCase
         $r1 = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr->refresh(),
             [1 => ['quantity_received' => 10, 'quantity_rejected' => 2, 'unit_cost' => 180000]], 'HD-01');
         $this->assertSame(30, $this->stock(1));                              // nháp: chưa đổi kho
-        $this->purchases->completeReceipt($r1, $this->staff->id);
+        $this->purchases->completeReceipt($r1, $this->staff);
 
         $plant = Plant::find(1);
         $this->assertSame(40, $plant->stock);                                // chỉ cộng cây đạt
@@ -75,7 +75,7 @@ class PurchasingTest extends TestCase
         // Đợt 2: phần còn lại
         $r2 = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr,
             [1 => ['quantity_received' => 10, 'unit_cost' => 150000], 3 => ['quantity_received' => 10, 'unit_cost' => 50000]]);
-        $this->purchases->completeReceipt($r2, $this->staff->id);
+        $this->purchases->completeReceipt($r2, $this->staff);
         $this->assertSame(PR::Received, $pr->refresh()->status);
         $this->assertSame(GoodsReceiptStatus::Completed, $r2->refresh()->status);
         $this->assertSame(10 * 150000 + 10 * 50000, $r2->total_cost);
@@ -201,7 +201,7 @@ class PurchasingTest extends TestCase
     public function test_ad_hoc_receipt_without_request_and_low_stock_draft(): void
     {
         $r = $this->purchases->createReceipt($this->staff, $this->supplier(), null, [16 => ['quantity_received' => 4, 'unit_cost' => 5000000]]);
-        $this->purchases->completeReceipt($r, $this->admin()->id);            // không theo yêu cầu nhập: quản trị viên nhập kho
+        $this->purchases->completeReceipt($r, $this->admin());            // không theo yêu cầu nhập: quản trị viên nhập kho
         $this->assertSame(5, $this->stock(16));
 
         $this->place(cart: [3 => $this->stock(3) - 2]);         // bán gần hết: cây #3 xuống dưới ngưỡng

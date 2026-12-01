@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\StockCountStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,7 +13,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property string $code
- * @property string $status
+ * @property StockCountStatus $status
  * @property int|null $category_id
  * @property int|null $unit_event_mark id lớn nhất của plant_unit_events lúc mở phiếu
  * @property string|null $note
@@ -24,13 +25,11 @@ use Illuminate\Support\Carbon;
  */
 class StockCount extends Model
 {
-    public const STATUSES = ['draft' => 'Đang kiểm', 'completed' => 'Đã chốt', 'cancelled' => 'Đã hủy'];
-
     protected $fillable = ['code', 'category_id', 'note'];
 
     protected function casts(): array
     {
-        return ['completed_at' => 'datetime', 'unit_event_mark' => 'integer'];
+        return ['status' => StockCountStatus::class, 'completed_at' => 'datetime', 'unit_event_mark' => 'integer'];
     }
 
     /** @return HasMany<StockCountItem, $this> */
@@ -59,6 +58,11 @@ class StockCount extends Model
 
     public function statusLabel(): string
     {
-        return self::STATUSES[$this->status] ?? $this->status;
+        return $this->status->label();
+    }
+
+    public function statusBadge(): string
+    {
+        return $this->status->badge();
     }
 }

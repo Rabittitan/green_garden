@@ -8,6 +8,7 @@
  *           PAYMENT_GATEWAY=fake, APP_ENV=local ; php artisan serve
  * (Máy không có internet: thêm E2E_STUB_CDN=1 để giả lập CDN, vẫn kiểm được CSP)
  * Chạy:     npm i -D playwright && npx playwright install chromium && APP_URL=http://127.0.0.1:8000 node tests/Browser/roles.e2e.cjs
+ * CI (01/12): job "e2e" trong .github/workflows/ci.yml chạy đúng các bước trên mỗi lần đẩy code; thoát mã 1 nếu có bước FAIL hoặc lỗi JS / 5xx.
  * Cuối cùng: php artisan shop:reconcile phải toàn ✓
  */
 const { chromium } = require('playwright');
@@ -33,6 +34,16 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     p.on('requestfailed', r => { if (!/favicon/.test(r.url())) errors.push('Tải lỗi: ' + r.url() + ' ' + (r.failure() || {}).errorText); });
     p.on('response', r => { if (r.status() >= 500) errors.push('HTTP ' + r.status() + ' ' + r.url()); });
     p.on('dialog', d => d.accept()); return p; };
+  // Chờ tới khi hàm (chạy trong trang) trả true. Dùng page.evaluate thay cho waitForFunction: vài bản Playwright chạy
+  // waitForFunction bằng eval, bị chính CSP của shop chặn ('unsafe-eval' không được phép) dù trang không lỗi gì.
+  const until = async (p, fn, arg = null, timeout = 5000) => {
+    const end = Date.now() + timeout;
+    for (;;) {
+      if (await p.evaluate(fn, arg).catch(() => false)) return;     // trang đang chuyển: thử lại
+      if (Date.now() > end) throw new Error('quá ' + timeout + 'ms chờ điều kiện trên trang');
+      await p.waitForTimeout(100);
+    }
+  };
   const step = async (name, fn) => { try { await fn(); console.log('OK  ', name); } catch (e) { failed++; console.log('FAIL', name, '-', e.message.split('\n')[0]); } };
   const login = async (p, email) => { await p.goto(B + '/dang-nhap'); await p.fill('input[name=email]', email); await p.fill('input[name=password]', '123456');
     await Promise.all([p.waitForNavigation(), p.click('form[action$="dang-nhap"] button')]); };
@@ -43,7 +54,7 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
   // Máy quét USB = gõ mã rồi Enter vào ô quét; chờ trang báo nhận đúng mã đó
   const scan = async (p, input, code, okWord) => { await p.fill(input, code); await p.press(input, 'Enter');
     const shown = code.slice(0, 4) + '-' + code.slice(4);
-    await p.waitForFunction(([w, c]) => [...document.querySelectorAll('[data-scan-status]')].some(s => s.textContent.includes(w + ' ' + c)), [okWord, shown], { timeout: 5000 }); };
+    await until(p, ([w, c]) => [...document.querySelectorAll('[data-scan-status]')].some(s => s.textContent.includes(w + ' ' + c)), [okWord, shown]); };
   const expect = async (p, text) => { if (!(await p.content()).includes(text)) throw new Error('không thấy: ' + text); };
 
   const customer = await ctx(), staff = await ctx(), kho = await ctx(), admin = await ctx();
@@ -124,7 +135,7 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
   });
   await step('khách: sổ địa chỉ — đổi tỉnh thì tải danh sách phường/xã', async () => {
     await customer.goto(B + '/tai-khoan/dia-chi'); await customer.selectOption('#f-province', 'Thành phố Đà Nẵng');
-    await customer.waitForFunction(() => [...document.querySelectorAll('#f-ward option')].some(o => o.value === 'Phường Hải Châu'), null, { timeout: 5000 });
+    await until(customer, () => [...document.querySelectorAll('#f-ward option')].some(o => o.value === 'Phường Hải Châu'));
   });
   // ===== KHÁCH: đánh giá + hỏi đáp
   await step('khách: đánh giá cây đã nhận + đặt câu hỏi', async () => {
@@ -156,7 +167,7 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     await staff.fill('#title', 'Bài E2E: chăm cây mùa mưa'); await staff.fill('#summary', 'Tóm tắt bài E2E');
     await staff.fill('#content', 'Mùa mưa cần giảm tưới.\n\n## Lưu ý\n\n- Kê chậu cao');
     await staff.setInputFiles('[data-md-image]', { name: 'trong-bai.png', mimeType: 'image/png', buffer: png });
-    await staff.waitForFunction(() => document.querySelector('#content').value.includes('](/storage/articles/'), null, { timeout: 5000 });
+    await until(staff, () => document.querySelector('#content').value.includes('](/storage/articles/'));
     await staff.setInputFiles('#cover', { name: 'bia.png', mimeType: 'image/png', buffer: png });
     await staff.check('#st-pub'); await click(staff, '#article-form button.btn-green.w-100'); await expect(staff, 'Đã đăng bài.');
     await customer.goto(B + '/tin-tuc'); await expect(customer, 'Bài E2E: chăm cây mùa mưa');
@@ -210,7 +221,7 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     await customer.click('[data-testid="voucher-open"]');                         // 01/12: danh sách mã chỉ mở khi bấm "Mã của tôi"
     await customer.fill('input[name=coupon_code][type=text]', 'e2e15');
     await customer.click('form.input-group[action$="ap-ma"] button');            // JS gửi tại chỗ, không tải lại trang
-    await customer.waitForFunction(() => document.querySelector('[data-checkout-summary]').textContent.replace(/\s+/g, ' ').includes('Đang dùng mã E2E15'), null, { timeout: 5000 });
+    await until(customer, () => document.querySelector('[data-checkout-summary]').textContent.replace(/\s+/g, ' ').includes('Đang dùng mã E2E15'));
     if ((await customer.inputValue('#f-address_line')) !== '99 Đường E2E') throw new Error('mất địa chỉ đang gõ');
     await Promise.all([customer.waitForResponse(r => r.url().includes('/dat-hang/phi-ship') && r.ok()), customer.selectOption('#f-province', 'Thành phố Hà Nội')]);
     await customer.waitForTimeout(200);
@@ -265,4 +276,5 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
   console.log(errors.length ? 'LỖI JS/5xx:\n' + errors.join('\n') : 'Không có lỗi JS / 5xx.');
   console.log(failed ? `${failed} bước FAIL` : 'TẤT CẢ BƯỚC ĐẠT');
   await browser.close();
+  process.exitCode = failed || errors.length ? 1 : 0;                 // CI (job e2e) đỏ khi có bước hỏng hoặc lỗi JS / 5xx / CSP
 })();

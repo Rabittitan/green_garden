@@ -36,7 +36,7 @@ class ReviewController extends Controller
 
     public function moderate(Request $request, PlantReview $review): RedirectResponse
     {
-        $data = $request->validate(['status' => ['required', Rule::in(['approved', 'rejected'])], 'reason' => ['nullable', 'string', 'max:255']]);
+        $data = $request->validate(['status' => ['required', Rule::in([ReviewStatus::Approved->value, ReviewStatus::Rejected->value])], 'reason' => ['nullable', 'string', 'max:255']]);
         try {
             $this->reviews->moderate($review, ReviewStatus::from($data['status']), $request->user(), $data['reason'] ?? null);
         } catch (BusinessException $e) {

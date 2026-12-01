@@ -58,16 +58,17 @@ Kiểm tra sau khi sửa:
 - Toàn bộ test cũ vẫn chạy nguyên, gồm ma trận trạng thái đơn, 25 kịch bản đua tiến trình thật và đối soát sau mỗi thao tác.
   Đây là lưới an toàn cho các bước tách hàm.
 
-## Đề xuất các đợt sau (chưa làm, không đổi nghiệp vụ)
+## Đợt 2: đã làm hết các đề xuất (01/12, chủ shop duyệt "làm hết các đề xuất")
 
-| # | Loại | Vấn đề | Đề xuất | Ảnh hưởng / Rủi ro / Công | Ưu tiên |
-|---|---|---|---|---|---|
-| A | Hạ tầng | Kịch bản trình duyệt 23 bước chỉ chạy tay, không có trong CI | Chạy trên CI bằng Chromium (job riêng, giả lập CDN như khi chạy tay) | 3 / 3 / 3 | 18 |
-| B | Trùng lặp, chuỗi ma thuật | Trạng thái phiếu báo lỗi, điều chỉnh nhập, kiểm kê là chuỗi viết thẳng (khoảng 24 chỗ `'submitted'`...). Trong khi đó yêu cầu nhập, phiếu nhập, flash sale đã dùng enum. Loại sự kiện chậu (`lost`, `found`...) cũng là chuỗi | Thêm enum `DefectReportStatus`, `ReceiptAdjustmentStatus`, `StockCountStatus`, `PlantUnitEventType` + cast trên model. Giá trị trong DB giữ nguyên, không đổi schema | 3 / 3 / 4 | 12 |
-| C | Hàm dài | Còn dài: `ReceiptAdjustmentService::create` (khoảng 100 dòng) / `approve` (khoảng 85), `StockCountService::complete` (khoảng 60), `PurchaseService::createReceipt` (khoảng 65), `DefectReportService::create` (khoảng 60) | Tách bước như đã làm với `InventoryService::move` | 3 / 2 / 3 | 15 |
-| D | Kiến trúc | `DashboardController` khoảng 320 dòng, chứa SQL báo cáo | Chuyển sang lớp truy vấn `DashboardReport` (dễ test riêng). Controller chỉ chọn kỳ và trả view | 2 / 1 / 3 | 9 |
-| E | Không nhất quán | `PurchaseService::completeReceipt(?int $by)` nhận id, các hàm khác nhận `User`; `CouponGiftService::make` có 10 tham số | Đổi sang `User` (khoảng 18 chỗ gọi, chủ yếu trong test); gói tham số tặng mã thành 1 đối tượng | 1 / 1 / 2 | 8 |
-| F | Trùng lặp | 5 controller quản trị tự viết hàm `run()` (bắt lỗi nghiệp vụ, hiện thông báo), mỗi hàm quay về một trang khác nhau | Gộp vào `Controller` cơ sở khi sửa tới các controller đó | 2 / 1 / 2 | 12 |
+Không đổi nghiệp vụ, không đổi schema.
 
-Đề xuất **A** và **B** nên làm trước. A cho phép CI tự chạy kịch bản 4 vai trò mỗi lần đẩy code. B chặn lỗi gõ sai chuỗi trạng thái
-(sai một chữ là truy vấn trả rỗng mà không báo lỗi). Cả hai không đổi nghiệp vụ, không đổi schema.
+| # | Đề xuất | Đã làm |
+|---|---|---|
+| A | Kịch bản trình duyệt chạy trên CI | Job `e2e` trong `.github/workflows/ci.yml` gồm các bước:<ul><li>PHP 8.4 + MySQL 8, DB mẫu, tài khoản NV bán hàng / NV kho của kịch bản;</li><li>`php artisan serve` 4 worker;</li><li>Playwright 1.63.0 Chromium cài vào thư mục tạm của máy CI (không đổi `package.json`);</li><li>giả lập CDN, rồi đối soát 10 bất biến;</li><li>khi lỗi thì tải nhật ký lên.</li></ul>Kịch bản trả mã lỗi khi có bước hỏng hoặc lỗi JS / 5xx / CSP, nên CI đỏ đúng lúc. |
+| B | Enum cho trạng thái và loại | `DefectReportStatus`, `ReceiptAdjustmentStatus`, `ReceiptAdjustmentKind`, `StockCountStatus`, `PlantUnitEventType`, gắn cast trên model. Đã thay hết chuỗi gõ tay trong service, controller và view.<ul><li>SQL của trang Việc cần làm dựng danh sách trạng thái từ enum (kể cả đơn, thanh toán, yêu cầu nhập, đánh giá, flash sale).</li><li>`EnumsMatchDatabaseTest` thêm 5 cặp enum ↔ CHECK của DB: thêm giá trị ở một bên mà quên bên kia thì test đỏ.</li></ul> |
+| C | Tách hàm dài còn lại | <ul><li>`ReceiptAdjustmentService::create`: đọc chậu quét, khóa phiếu nhập, dòng sửa giá, đổi NCC, khóa + kiểm chậu.</li><li>`ReceiptAdjustmentService::approve`: sửa giá, lưu phiếu nhập, mở lại yêu cầu nhập.</li><li>`StockCountService::complete`: khóa + đọc lại chênh lệch, tổng thất lạc, ghi sổ kho.</li><li>`PurchaseService::createReceipt`: khóa yêu cầu nhập, kiểm dòng.</li><li>`DefectReportService::create`: đọc dòng, lưu ảnh và tự xóa ảnh nếu lỗi.</li></ul>Thứ tự khóa và thứ tự kiểm tra giữ nguyên. |
+| D | Lớp truy vấn Thống kê | `App\Services\Reports\DashboardReport` chứa mọi truy vấn số liệu. `DashboardController` chỉ chọn kỳ và trả view, giảm từ 318 xuống 110 dòng. |
+| E | API nhất quán | `PurchaseService::completeReceipt(?User)` nhận người dùng như các hàm khác, thay vì nhận id. Tặng mã dùng đối tượng `GiftTerms`: `make()` còn 5 tham số thay vì 10. |
+| F | Gom hàm `run()` của controller | `Controller::attempt()` dùng chung cho trang đơn, phiếu báo lỗi, phiếu điều chỉnh nhập. Flash sale và yêu cầu nhập giữ hàm riêng có chủ ý, vì sau khi xong chúng chuyển tới trang khác nhau (trang đợt sale, trang yêu cầu vừa tạo). |
+
+Còn lại (rất nhỏ, không ảnh hưởng vận hành): trạng thái bài viết (`draft` / `published`) vẫn là chuỗi, vì chỉ có 2 giá trị và gói gọn trong `Article`.

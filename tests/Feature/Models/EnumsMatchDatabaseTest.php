@@ -6,16 +6,21 @@ use App\Enums\ActorType;
 use App\Enums\CommentStatus;
 use App\Enums\CouponScope;
 use App\Enums\CouponType;
+use App\Enums\DefectReportStatus;
 use App\Enums\GoodsReceiptStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentState;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
+use App\Enums\PlantUnitEventType;
 use App\Enums\PlantUnitStatus;
 use App\Enums\PurchaseRequestStatus;
+use App\Enums\ReceiptAdjustmentKind;
+use App\Enums\ReceiptAdjustmentStatus;
 use App\Enums\RedemptionStatus;
 use App\Enums\ReviewStatus;
+use App\Enums\StockCountStatus;
 use App\Enums\StockMovementType;
 use App\Enums\TierChangeReason;
 use App\Enums\UserRole;
@@ -50,6 +55,11 @@ class EnumsMatchDatabaseTest extends TestCase
             [ReviewStatus::class, 'chk_plant_reviews_status'],
             [CommentStatus::class, 'chk_comments_status'],
             [PlantUnitStatus::class, 'chk_pu_status'],
+            [PlantUnitEventType::class, 'chk_pue_type'],
+            [DefectReportStatus::class, 'chk_dr_status'],
+            [ReceiptAdjustmentStatus::class, 'chk_ra_status'],
+            [ReceiptAdjustmentKind::class, 'chk_rai_kind'],
+            [StockCountStatus::class, 'chk_sc_status'],
         ];
     }
 
