@@ -20,11 +20,11 @@ class NoAccessAndToastTest extends TestCase
         $this->assertStringContainsString('<div class="gg-toast error" role="alert" data-toast data-ttl="8000">', $home);
         $this->assertStringContainsString('Bạn không có quyền truy cập trang đó.', $home);
 
-        // Nhân viên có "Thống kê" -> trang Thống kê; nhân viên chỉ có "Đơn hàng" -> thẳng trang Đơn hàng (1 lần chuyển, còn thông báo)
-        $this->actingAs(User::factory()->staff()->create())->get(route('admin.staff.index'))->assertNoAccess('admin.dashboard');
-        $this->actingAs(User::factory()->staff()->create(['permissions' => ['orders']]))->get(route('admin.coupons.index'))->assertNoAccess('admin.orders.index');
-        $this->get(route('admin.orders.index'))->assertOk()->assertSee('Bạn không có quyền truy cập trang đó.');
-        $this->actingAs(User::factory()->staff()->create(['permissions' => []]))->get(route('admin.plants.index'))->assertNoAccess('admin.dashboard');
+        // Nhân viên (có hay không có "Thống kê") -> trang Việc cần làm (01/12; 1 lần chuyển, còn thông báo)
+        $this->actingAs(User::factory()->staff()->create())->get(route('admin.staff.index'))->assertNoAccess('admin.tasks');
+        $this->actingAs(User::factory()->staff()->create(['permissions' => ['orders']]))->get(route('admin.coupons.index'))->assertNoAccess('admin.tasks');
+        $this->get(route('admin.tasks'))->assertOk()->assertSee('Bạn không có quyền truy cập trang đó.');
+        $this->actingAs(User::factory()->staff()->create(['permissions' => []]))->get(route('admin.plants.index'))->assertNoAccess('admin.tasks');
     }
 
     public function test_policy_denials_and_posts_redirect_too_but_json_keeps_403(): void

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\ActorType;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentState;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
@@ -28,11 +29,13 @@ class OrderController extends Controller
         $filters = $request->validate([
             'status' => ['nullable', Rule::enum(OrderStatus::class)],
             'payment_status' => ['nullable', Rule::enum(PaymentStatus::class)],
+            'payment_method' => ['nullable', Rule::enum(PaymentMethod::class)],   // vd đơn chuyển khoản chờ xác nhận (trang Việc cần làm)
             'q' => ['nullable', 'string', 'max:50'],
         ]);
         $orders = Order::with('user')
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filters['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
+            ->when($filters['payment_method'] ?? null, fn ($q, $v) => $q->where('payment_method', $v))
             ->when($filters['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('code', 'like', "%{$v}%")
                 ->orWhere('phone', 'like', "%{$v}%")->orWhere('recipient_name', 'like', "%{$v}%")))
             ->latest('id')->paginate(15)->withQueryString();
@@ -110,15 +113,14 @@ class OrderController extends Controller
             'items' => ['required', 'array'],
             'items.*.good' => ['required', 'integer', 'min:0'],
             'items.*.damaged' => ['required', 'integer', 'min:0'],
-            'refund_amount' => ['nullable', 'integer', 'min:1'],
-            'note' => ['nullable', 'string', 'max:255'],
+            'note' => ['nullable', 'string', 'max:255'],          // số tiền hoàn: hệ thống tự đề xuất, quản trị viên chốt (01/12)
             'damaged_codes' => ['nullable', 'array', 'max:500'], 'damaged_codes.*' => ['required', 'string', 'max:20'],   // mã chậu hỏng đã quét
         ]);
         // Màn hình luôn gửi cờ quét (kể cả khi không có chậu hỏng) -> kiểm đúng chậu; thiếu cờ (JS lỗi) thì lấy các chậu đầu tiên
         $damagedCodes = $request->boolean('scanned') ? array_values($data['damaged_codes'] ?? []) : null;
 
-        return $this->run(fn () => $this->orders->receiveReturn($order, $data['items'], $request->user(),
-            isset($data['refund_amount']) ? (int) $data['refund_amount'] : null, $data['note'] ?? null, $damagedCodes), 'Đã nhận hàng hoàn về kho.');
+        return $this->run(fn () => $this->orders->receiveReturn($order, $data['items'], $request->user(), $data['note'] ?? null, $damagedCodes),
+            'Đã nhận hàng hoàn về kho.');
     }
 
     public function confirmTransfer(Request $request, Order $order): RedirectResponse

@@ -50,6 +50,7 @@ class QueryBudgetTest extends TestCase
             'đơn của tôi' => ['customer', 'orders.index'],
             'chi tiết đơn (khách)' => ['customer', 'orders.show'],
             'dashboard' => ['admin', 'admin.dashboard'],
+            'việc cần làm' => ['admin', 'admin.tasks'],
             'danh sách đơn' => ['admin', 'admin.orders.index'],
             'chi tiết đơn (admin)' => ['admin', 'admin.orders.show'],
             'kho' => ['admin', 'admin.inventory.index'],

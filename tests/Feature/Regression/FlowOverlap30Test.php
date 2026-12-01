@@ -185,7 +185,7 @@ class FlowOverlap30Test extends TestCase
         $this->assertSame(0, Coupon::where('gift_rule_id', $rule->id)->count());       // 200.000đ < 300.000đ (trước đây xét tổng 500.000đ: vẫn tặng)
     }
 
-    public function test_refund_entered_at_receive_return_is_a_proposal_the_admin_finalises(): void
+    public function test_refund_at_receive_return_is_a_proposal_the_admin_finalises(): void
     {
         Notification::fake();
         $orders = app(OrderService::class);
@@ -195,23 +195,24 @@ class FlowOverlap30Test extends TestCase
         $orders->ship($order->refresh(), 'GHN', 'H1', $this->admin());
         $orders->markReturning($order->refresh(), ActorType::Staff, $this->admin(), 'Khách không nhận');
         $item = $order->items()->sole();
-        $orders->receiveReturn($order->refresh(), [$item->id => ['good' => 2, 'damaged' => 0]], User::factory()->warehouse()->create(), 300000);
+        $orders->receiveReturn($order->refresh(), [$item->id => ['good' => 2, 'damaged' => 0]], User::factory()->warehouse()->create());
         $refund = $order->refunds()->sole();
-        $this->assertSame(300000, $refund->amount);                                     // nhân viên đề xuất 300.000đ
+        $this->assertSame(500000, $refund->amount);                                     // đề xuất hoàn toàn bộ (01/12: kho không nhập tiền)
 
         $boss = User::factory()->admin()->create();
         $this->actingAs($boss)->post(route('admin.payments.confirm-refund', $refund), ['provider_ref' => 'RF-X', 'amount' => 500001])
             ->assertRedirect()->assertSessionHas('error');                              // vượt số đã thu: chặn, khoản hoàn vẫn chờ
-        $this->assertSame([300000, 'pending'], [$refund->refresh()->amount, $refund->status->value]);
-        $this->get(route('admin.orders.show', $order))->assertOk()->assertSee('data-testid="confirm-refund"', false);
+        $this->assertSame([500000, 'pending'], [$refund->refresh()->amount, $refund->status->value]);
+        $this->get(route('admin.orders.show', $order))->assertOk()->assertSee('data-testid="confirm-refund"', false)
+            ->assertSee('data-testid="refund-decide"', false)->assertSee('2 chậu tốt, 0 chậu hỏng');
 
-        $this->post(route('admin.payments.confirm-refund', $refund), ['provider_ref' => 'RF-1', 'amount' => 500000])
-            ->assertRedirect()->assertSessionHas('success');                            // QTV chốt hoàn đủ 500.000đ
+        $this->post(route('admin.payments.confirm-refund', $refund), ['provider_ref' => 'RF-1', 'amount' => 470000])
+            ->assertRedirect()->assertSessionHas('success');                            // QTV chốt: trừ 30.000đ phí ship
         $order->refresh();
-        $this->assertSame([500000, PaymentStatus::Refunded], [$order->refunded_amount, $order->payment_status]);
-        $this->assertSame(500000, $refund->refresh()->amount);
-        $this->assertStringContainsString('Đề xuất 300.000đ, chốt 500.000đ', (string) $refund->note);
-        $this->assertSame(0, app(PaymentService::class)->refundableAmount($order));
+        $this->assertSame([470000, PaymentStatus::PartiallyRefunded], [$order->refunded_amount, $order->payment_status]);
+        $this->assertSame(470000, $refund->refresh()->amount);
+        $this->assertStringContainsString('Đề xuất 500.000đ, chốt 470.000đ', (string) $refund->note);
+        $this->assertSame(30000, app(PaymentService::class)->refundableAmount($order));
     }
 
     public function test_large_stock_count_loss_needs_another_admin_to_complete(): void

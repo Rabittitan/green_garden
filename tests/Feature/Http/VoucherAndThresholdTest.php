@@ -121,7 +121,7 @@ class VoucherAndThresholdTest extends TestCase
 
         $kho = User::factory()->warehouse()->create();
         $this->actingAs($kho)->get(route('admin.orders.show', $order))->assertOk()->assertDontSee('data-testid="order-gift"', false);
-        $this->post(route('admin.orders.gift', $order), $base)->assertNoAccess('admin.orders.index');
+        $this->post(route('admin.orders.gift', $order), $base)->assertNoAccess('admin.tasks');
     }
 
     public function test_only_admin_sets_reorder_thresholds_and_can_bulk_edit_them_on_the_stock_page(): void
@@ -144,7 +144,7 @@ class VoucherAndThresholdTest extends TestCase
 
         $kho = User::factory()->warehouse()->create();
         $this->actingAs($kho)->get(route('admin.inventory.index'))->assertOk()->assertDontSee('data-testid="threshold-form"', false);
-        $this->post(route('admin.inventory.thresholds'), ['thresholds' => [1 => 3]])->assertNoAccess('admin.orders.index');
+        $this->post(route('admin.inventory.thresholds'), ['thresholds' => [1 => 3]])->assertNoAccess('admin.tasks');
         $this->assertSame(12, Plant::findOrFail(1)->reorder_point);
     }
 }

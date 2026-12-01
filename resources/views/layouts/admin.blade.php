@@ -48,11 +48,16 @@
     ];
     $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items,
         fn ($i) => $i[4] === 'admin' ? $isAdmin : $me->hasAnyPermission(...(array) $i[4]))), $groups));
+    // Việc cần làm (01/12): quản trị viên = số việc chờ duyệt; nhân viên = số việc trong nhóm quyền của mình
+    $todoCount = app(\App\Services\WorkQueueService::class)->badge($me);
 @endphp
 <div class="gg-admin-shell">
     {{-- ===== MENU TRÁI (điện thoại: trượt ra khi bấm nút menu) ===== --}}
     <aside class="gg-admin-sidebar" id="admin-sidebar">
-        <a href="{{ route('admin.dashboard') }}" class="gg-admin-brand"><span class="gg-logo"><i class="fa-solid fa-seedling"></i></span> GreenGarden Admin</a>
+        <a href="{{ route(\App\Support\NoAccessRedirect::adminLanding($me)) }}" class="gg-admin-brand"><span class="gg-logo"><i class="fa-solid fa-seedling"></i></span> GreenGarden Admin</a>
+        <a href="{{ route('admin.tasks') }}" class="gg-admin-link mt-2 {{ request()->routeIs('admin.tasks') ? 'active' : '' }}" data-testid="menu-tasks">
+            <i class="fa fa-list-check"></i> Việc cần làm
+            @if($todoCount > 0)<span class="badge rounded-pill bg-danger ms-auto" data-testid="menu-tasks-count">{{ $todoCount }}</span>@endif</a>
         {{-- request()->routeIs(...) để tô sáng menu đang mở --}}
         @foreach($groups as $group => $items)
             <div class="gg-admin-group">{{ $group }}</div>

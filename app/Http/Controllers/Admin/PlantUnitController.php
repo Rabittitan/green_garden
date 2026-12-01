@@ -39,7 +39,7 @@ class PlantUnitController extends Controller
     /**
      * Trang in tem (máy in tem nhiệt, mỗi tem 1 trang 50×30 mm). Chọn chậu theo:
      * ?receipt=<phiếu nhập> (chậu của phiếu) | ?plant=<cây> (chậu đang trong kho) | ?codes=MA1,MA2 (in lại vài tem).
-     * &unprinted=1: chỉ chậu chưa đánh dấu đã in tem. Trang chỉ đọc; nút "Đã in xong" gửi POST markPrinted.
+     * &unprinted=1: chỉ chậu chưa đánh dấu đã in tem; chỉ ?unprinted=1: mọi chậu trong kho chưa in tem. Trang chỉ đọc; nút "Đã in xong" gửi POST markPrinted.
      */
     public function labels(Request $request): View
     {
@@ -55,6 +55,9 @@ class PlantUnitController extends Controller
             $codes = array_values(array_filter(array_map(fn ($c) => UnitCode::normalize($c), explode(',', (string) $request->query('codes')))));
             $query->whereIn('code', $codes);
             $title = 'In lại tem';
+        } elseif ($request->boolean('unprinted')) {                         // mọi chậu trong kho chưa in tem (trang Việc cần làm)
+            $query->where('status', PlantUnitStatus::InStock->value);
+            $title = 'Tem các chậu trong kho';
         } else {
             $query->whereRaw('1 = 0');
         }

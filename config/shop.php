@@ -32,6 +32,8 @@ return [
         ],
         // Chờ thêm sau hạn trước khi hủy, phòng IPN đến chậm vài giây
         'expire_grace_minutes' => 2,
+        // Đơn chuyển khoản chưa được quản trị viên xác nhận: email nhắc 1 lần khi còn chừng này phút trước giờ tự hủy (01/12)
+        'bank_transfer_remind_before_minutes' => 180,
         // Mỗi khách giữ tối đa bao nhiêu đơn chờ thanh toán cùng lúc (chống giữ hết hàng)
         'max_pending_orders_per_user' => 3,
         // Cổng VNPay: 'fake' (dev, tự giả lập) | 'vnpay' (sandbox/thật)

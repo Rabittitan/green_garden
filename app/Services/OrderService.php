@@ -46,6 +46,7 @@ class OrderService
         private FlashSaleService $flashSales,
         private PlantUnitService $units,
         private DefectReportService $defects,
+        private BankTransferAlertService $transferAlerts,
     ) {}
 
     // ================================================================ ĐẶT HÀNG
@@ -128,6 +129,7 @@ class OrderService
                     $this->payments->openCharge($order, $data->clientIp);
                 }
                 $this->state->record($order, null, $order->status, ActorType::Customer, $user->id);
+                $this->transferAlerts->orderPlaced($order, $user);           // chuyển khoản: báo quản trị viên ngay (sau commit)
 
                 return $order;
             }, 3);
@@ -350,7 +352,8 @@ class OrderService
      * Nhận hàng hoàn về kho. Toàn bộ số lượng mỗi dòng phải được khai báo: tốt + hỏng = số đã bán.
      * Hàng tốt nhập lại kho. Hàng HỎNG không xuất hủy ngay (góp ý 30/11, "một cửa xóa chậu"): hệ thống tự lập phiếu báo lỗi
      * loại "Hỏng khi vận chuyển" chờ một quản trị viên khác duyệt; chậu hỏng bị giữ ngoài tồn bán được tới khi phiếu được xử lý.
-     * Đã thu tiền -> tạo khoản hoàn ĐỀ XUẤT (mặc định toàn bộ phần còn hoàn được); quản trị viên chốt số tiền khi xác nhận đã chuyển.
+     * Đã thu tiền -> tạo khoản hoàn ĐỀ XUẤT = toàn bộ phần còn hoàn được (người nhận hàng không nhập tiền, 01/12);
+     * quản trị viên xem số chậu tốt / hỏng và chốt số tiền thực chuyển khi xác nhận đã hoàn.
      *
      * Chậu hỏng: $damagedCodes = mã các chậu hỏng nhân viên quét (màn hình nhận hoàn luôn gửi); null = lấy các chậu đầu tiên.
      * Đơn giao trước khi có mã từng chậu: phần chưa có mã được phát mã mới (chậu hỏng mới phát mã vẫn bị giữ chờ duyệt).
@@ -358,7 +361,7 @@ class OrderService
      * @param  array<int, array{good:int, damaged:int}>  $quantities  order_item_id => số lượng
      * @param  list<string>|null  $damagedCodes
      */
-    public function receiveReturn(Order $order, array $quantities, User $by, ?int $refundAmount = null, ?string $note = null, ?array $damagedCodes = null): Order
+    public function receiveReturn(Order $order, array $quantities, User $by, ?string $note = null, ?array $damagedCodes = null): Order
     {
         // Chậu hỏng tự vào phiếu báo lỗi đứng tên người nhận, quản trị viên khác người đó duyệt. Shop chỉ có 1 quản trị viên (01/12):
         // quản trị viên tự nhận hàng hoàn có chậu hỏng thì không ai duyệt được -> để NV kho nhận.
@@ -366,7 +369,7 @@ class OrderService
             throw new BusinessException('Có chậu hỏng: để NV kho nhận hàng hoàn (phiếu báo lỗi tự lập cần quản trị viên duyệt, người duyệt phải khác người nhận).');
         }
 
-        return $this->locked($order, function (Order $o) use ($quantities, $by, $refundAmount, $note, $damagedCodes) {
+        return $this->locked($order, function (Order $o) use ($quantities, $by, $note, $damagedCodes) {
             if ($o->status !== OrderStatus::Returning) {
                 throw new BusinessException("Đơn {$o->code} không ở trạng thái đang hoàn về.");
             }
@@ -418,7 +421,13 @@ class OrderService
             $this->payments->cancelPendingCharges($o);                       // COD chưa thu -> không phải thu nữa
             $refundable = $this->payments->refundableAmount($o);
             if ($refundable > 0) {
-                $this->payments->createRefund($o, $refundAmount ?? $refundable, $by->id, 'Hoàn hàng'.($note ? ": {$note}" : ''));
+                // Người nhận hàng (NV kho) không quyết tiền (01/12): luôn đề xuất hoàn toàn bộ số còn hoàn được,
+                // quản trị viên xem số chậu tốt / hỏng rồi chốt số tiền thực chuyển ở bước xác nhận hoàn tiền.
+                $good = (int) $items->sum('returned_good_qty');
+                $damaged = (int) $items->sum('returned_damaged_qty');
+                $this->payments->createRefund($o, $refundable, $by->id,
+                    "Hoàn hàng: nhận về {$good} chậu tốt, {$damaged} chậu hỏng. Đề xuất hoàn toàn bộ, quản trị viên chốt số tiền khi chuyển"
+                    .($note ? ". Ghi chú kho: {$note}" : ''));
             }
 
             return $this->state->transition($o, OrderStatus::Returned, ActorType::Staff, $by->id, $note,

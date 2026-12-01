@@ -30,7 +30,7 @@ class StaffPermissionsTest extends TestCase
         $this->assertTrue(Hash::check('MatKhau2026', $na->password));
 
         $this->actingAs($na);
-        $this->get(route('admin.dashboard'))->assertRedirect(route('admin.orders.index'));     // không có "Thống kê"
+        $this->get(route('admin.dashboard'))->assertRedirect(route('admin.tasks'));           // không có "Thống kê": trang Việc cần làm
         $menu = $this->get(route('admin.orders.index'))->assertOk()->getContent();
         foreach (['Đơn hàng', 'Tin tức', 'Slide trang chủ'] as $seen) {
             $this->assertStringContainsString($seen.'</a>', $menu);
@@ -48,7 +48,8 @@ class StaffPermissionsTest extends TestCase
     public function test_staff_without_any_permission_sees_a_friendly_page(): void
     {
         $none = User::factory()->staff()->create(['permissions' => []]);
-        $this->actingAs($none)->get(route('admin.dashboard'))->assertOk()->assertSee('chưa được cấp quyền dùng mục nào');
+        $this->actingAs($none)->get(route('admin.dashboard'))->assertRedirect(route('admin.tasks'));
+        $this->get(route('admin.tasks'))->assertOk()->assertSee('chưa được cấp quyền dùng mục nào');
         $this->get(route('admin.orders.index'))->assertNoAccess();
     }
 
@@ -99,7 +100,7 @@ class StaffPermissionsTest extends TestCase
         $this->get(route('admin.staff.index'))->assertSeeText('NV kho');
 
         $order = $this->place();
-        $this->actingAs($kho)->get(route('admin.dashboard'))->assertRedirect(route('admin.orders.index'));
+        $this->actingAs($kho)->get(route('admin.dashboard'))->assertRedirect(route('admin.tasks'));
         $menu = $this->get(route('admin.orders.index'))->assertOk()->getContent();
         foreach (['Đơn hàng</a>', 'Kho</a>', 'Phiếu báo lỗi</a>', 'Báo cáo hàng lỗi</a>'] as $seen) {
             $this->assertStringContainsString($seen, $menu);
@@ -109,13 +110,13 @@ class StaffPermissionsTest extends TestCase
         }
         $this->get(route('admin.orders.show', $order))->assertOk()->assertDontSee(route('admin.orders.confirm', $order))
             ->assertSee('data-testid="wait-sales"', false);
-        $this->post(route('admin.orders.confirm', $order))->assertNoAccess('admin.orders.index');
+        $this->post(route('admin.orders.confirm', $order))->assertNoAccess('admin.tasks');
 
         $sales = User::factory()->staff()->create();
         $this->actingAs($sales)->post(route('admin.orders.confirm', $order))->assertSessionHas('success');
         $this->get(route('admin.orders.show', $order))->assertSee('data-testid="wait-warehouse"', false)->assertDontSee('id="dong-goi"', false);
         $this->post(route('admin.orders.ship', $order), ['shipping_carrier' => 'GHN', 'tracking_code' => 'X', 'unit_codes' => $this->packCodes($order)])
-            ->assertNoAccess('admin.dashboard');
+            ->assertNoAccess('admin.tasks');
 
         $this->actingAs($kho)->get(route('admin.orders.show', $order))->assertSee('id="dong-goi"', false);
         $this->post(route('admin.orders.ship', $order), ['shipping_carrier' => 'GHN', 'tracking_code' => 'X', 'unit_codes' => $this->packCodes($order)])

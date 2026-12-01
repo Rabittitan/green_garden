@@ -8,11 +8,13 @@ use App\Exceptions\BusinessException;
 use App\Exceptions\CouponNotApplicableException;
 use App\Exceptions\PriceChangedException;
 use App\Http\Requests\PlaceOrderRequest;
+use App\Models\User;
 use App\Notifications\OrderReceived;
 use App\Services\AddressService;
 use App\Services\CartService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Services\Pricing\Quote;
 use App\Services\PricingService;
 use App\Support\Format;
 use App\Support\Notifier;
@@ -47,21 +49,97 @@ class CheckoutController extends Controller
         }
 
         $user = $request->user()->load('tier');
-        $couponCode = session(self::COUPON_KEY);
         // Phí ship theo vùng: tính theo tỉnh đang điền sẵn (vừa nhập lỗi / địa chỉ mặc định); đổi tỉnh thì JS gọi shippingQuote
         $addresses = $user->addresses()->get();
         $default = $addresses->firstWhere('is_default', true) ?? $addresses->first();
-        $province = old('province', $default?->province);
+        try {
+            $summary = $this->summary($user, old('province', $default?->province));
+        } catch (BusinessException $e) {
+            return redirect()->route('cart.index')->with('error', $e->getMessage());
+        }
+        foreach (['success' => $summary['notice'], 'error' => $summary['error']] as $type => $message) {
+            if ($message !== null) {
+                session()->now($type, $message);
+            }
+        }
+
+        if (! session()->has(self::TOKEN_KEY)) {
+            session([self::TOKEN_KEY => (string) Str::uuid()]);
+        }
+
+        return view('checkout.form', $summary['view'] + [
+            'addresses' => $addresses,
+            'methods' => PaymentMethod::available(),
+            'token' => session(self::TOKEN_KEY),
+        ]);
+    }
+
+    /**
+     * Trang đặt hàng đổi tỉnh nhận hàng -> tính lại phí ship, danh sách voucher và tổng (01/12: khách chưa tự chọn mã thì
+     * tự đổi sang mã tốt nhất theo phí ship mới, giống lúc mở trang). Không ghi DB, chỉ ghi mã đang dùng vào session.
+     * JS thay khung tóm tắt đơn + expected_total; không có JS thì lúc đặt hàng server vẫn tính lại và báo "giá đã thay đổi" nếu khác.
+     */
+    public function shippingQuote(Request $request): JsonResponse
+    {
+        $province = $request->validate(['province' => ['nullable', 'string', 'max:100']])['province'] ?? null;
+
+        return $this->summaryJson($request, $province);
+    }
+
+    public function applyCoupon(Request $request): RedirectResponse|JsonResponse
+    {
+        $data = $request->validate(['coupon_code' => ['required', 'string', 'max:40'], 'province' => ['nullable', 'string', 'max:100']]);
+        try {
+            $quote = $this->pricing->quoteCart($request->user(), $this->cart->items(), $data['coupon_code'], $data['province'] ?? null);
+        } catch (BusinessException $e) {
+            return $request->expectsJson() ? response()->json(['message' => $e->getMessage()], 422) : back()->with('error', $e->getMessage())->withInput();
+        }
+        if ($quote->coupon === null) {                                // mã không cộng dồn, ưu đãi hạng lợi hơn
+            $message = $quote->notices[0] ?? 'Mã không được áp dụng.';
+
+            return $request->expectsJson() ? response()->json(['message' => $message], 422) : back()->with('warning', $message);
+        }
+        session([self::COUPON_KEY => $quote->coupon->code, self::CHOICE_KEY => true]);
+        $message = "Đã áp dụng mã {$quote->coupon->code}: giảm ".Format::money($quote->couponBenefit()).'.';
+
+        // Trang thanh toán có JS: đổi mã tại chỗ, không tải lại trang (không mất địa chỉ khách đang gõ)
+        return $request->expectsJson() ? $this->summaryJson($request, $data['province'] ?? null, $message) : back()->with('success', $message);
+    }
+
+    public function removeCoupon(Request $request): RedirectResponse|JsonResponse
+    {
+        session()->forget(self::COUPON_KEY);
+        session([self::CHOICE_KEY => true]);                        // khách tự bỏ mã: không tự áp lại
+
+        return $request->expectsJson()
+            ? $this->summaryJson($request, $request->validate(['province' => ['nullable', 'string', 'max:100']])['province'] ?? null, 'Đã bỏ mã giảm giá.')
+            : back()->with('success', 'Đã bỏ mã giảm giá.');
+    }
+
+    /**
+     * Báo giá + danh sách voucher cho tỉnh $province. Khách chưa tự chọn / tự bỏ mã: tự áp mã tốt nhất (ghi session).
+     * Mã đang dùng hết hiệu lực: gỡ mã, báo lỗi. Ném BusinessException khi giỏ không đặt được (giỏ trống, cây ngừng bán...).
+     *
+     * @return array{view: array<string, mixed>, notice: string|null, error: string|null}
+     */
+    private function summary(User $user, ?string $province): array
+    {
+        $user->loadMissing('tier');
+        $couponCode = session(self::COUPON_KEY);
         $offers = null;
+        $notice = $error = null;
         try {
             // Danh sách voucher (mã của khách + mã chung hiện cho khách) và mã tốt nhất cho đơn này (30/11)
             $offers = $this->pricing->couponOffers($user, $this->cart->items(), $province);
             if (! session(self::CHOICE_KEY) && ($offers['best']?->coupon->code) !== $couponCode) {
+                $previous = $couponCode;
                 $couponCode = $offers['best']?->coupon->code;                  // chưa tự chọn: tự áp mã tốt nhất
                 $couponCode === null ? session()->forget(self::COUPON_KEY) : session([self::COUPON_KEY => $couponCode]);
-                if ($offers['best'] !== null) {
-                    session()->now('success', "Đã tự áp mã tốt nhất {$couponCode}: tiết kiệm thêm ".Format::money($offers['best']->saving).'. Bạn có thể đổi mã khác.');
-                }
+                $notice = match (true) {
+                    $offers['best'] !== null => "Đã tự áp mã tốt nhất {$couponCode}: tiết kiệm thêm ".Format::money($offers['best']->saving).'. Bạn có thể đổi mã khác.',
+                    $previous !== null => "Mã {$previous} không còn lợi cho đơn này nên đã được bỏ.",
+                    default => null,
+                };
             }
             $match = collect($offers['offers'])->first(fn ($o) => $o->usable() && $o->coupon->code === $couponCode);
             $quote = match (true) {
@@ -71,70 +149,42 @@ class CheckoutController extends Controller
             };
         } catch (CouponNotApplicableException $e) {
             session()->forget(self::COUPON_KEY);                     // mã hết hiệu lực -> bỏ mã, báo khách
-            session()->now('error', $e->getMessage().' Mã đã được gỡ khỏi đơn.');
+            $error = $e->getMessage().' Mã đã được gỡ khỏi đơn.';
             $quote = $offers !== null ? $offers['base'] : $this->pricing->quoteCart($user, $this->cart->items(), null, $province);
-        } catch (BusinessException $e) {
-            return redirect()->route('cart.index')->with('error', $e->getMessage());
         }
 
-        if (! session()->has(self::TOKEN_KEY)) {
-            session([self::TOKEN_KEY => (string) Str::uuid()]);
-        }
-
-        return view('checkout.form', [
+        return ['notice' => $notice, 'error' => $error, 'view' => [
             'quote' => $quote,
             'user' => $user,
-            'addresses' => $addresses,
-            'methods' => PaymentMethod::available(),
-            'token' => session(self::TOKEN_KEY),
             'nextTier' => $user->tier->next(),
             'offers' => $offers !== null ? $offers['offers'] : [],
             'autoCoupon' => ! session(self::CHOICE_KEY),
-        ]);
+        ]];
     }
 
-    /**
-     * Trang đặt hàng đổi tỉnh nhận hàng -> tính lại phí ship + tổng (chỉ đọc). JS cập nhật số hiển thị và expected_total;
-     * không có JS thì lúc đặt hàng server vẫn tính lại và báo "giá đã thay đổi" nếu khác.
-     */
-    public function shippingQuote(Request $request): JsonResponse
+    /** Khung tóm tắt đơn (báo giá + voucher) dạng JSON cho JS của trang đặt hàng. */
+    private function summaryJson(Request $request, ?string $province, ?string $message = null): JsonResponse
     {
-        $province = $request->validate(['province' => ['nullable', 'string', 'max:100']])['province'] ?? null;
         try {
-            $quote = $this->pricing->quoteCart($request->user()->load('tier'), $this->cart->items(), session(self::COUPON_KEY), $province);
+            $summary = $this->summary($request->user(), $province);
         } catch (BusinessException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        /** @var Quote $quote */
+        $quote = $summary['view']['quote'];
 
         return response()->json([
             'shipping_fee' => $quote->shippingFee, 'shipping_discount' => $quote->shippingDiscount, 'total' => $quote->total(),
             'shipping_fee_text' => $quote->shippingFee > 0 ? Format::money($quote->shippingFee) : 'Miễn phí',
             'total_text' => Format::money($quote->total()),
+            'coupon' => $quote->coupon?->code,
+            'summary_html' => view('checkout._summary', $summary['view'])->render(),
+            'messages' => array_values(array_filter([
+                $message !== null ? ['type' => 'success', 'text' => $message] : null,
+                $summary['notice'] !== null ? ['type' => 'success', 'text' => $summary['notice']] : null,
+                $summary['error'] !== null ? ['type' => 'error', 'text' => $summary['error']] : null,
+            ])),
         ]);
-    }
-
-    public function applyCoupon(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['coupon_code' => ['required', 'string', 'max:40']]);
-        try {
-            $quote = $this->pricing->quoteCart($request->user(), $this->cart->items(), $data['coupon_code']);
-        } catch (BusinessException $e) {
-            return back()->with('error', $e->getMessage())->withInput();
-        }
-        if ($quote->coupon === null) {                                // mã không cộng dồn, ưu đãi hạng lợi hơn
-            return back()->with('warning', $quote->notices[0] ?? 'Mã không được áp dụng.');
-        }
-        session([self::COUPON_KEY => $quote->coupon->code, self::CHOICE_KEY => true]);
-
-        return back()->with('success', "Đã áp dụng mã {$quote->coupon->code}: giảm ".Format::money($quote->couponBenefit()).'.');
-    }
-
-    public function removeCoupon(): RedirectResponse
-    {
-        session()->forget(self::COUPON_KEY);
-        session([self::CHOICE_KEY => true]);                        // khách tự bỏ mã: không tự áp lại
-
-        return back()->with('success', 'Đã bỏ mã giảm giá.');
     }
 
     public function store(PlaceOrderRequest $request, OrderService $orders, PaymentService $payments): RedirectResponse

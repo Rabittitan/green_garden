@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Services\WorkQueueService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -49,23 +50,11 @@ class DashboardController extends Controller
     /** Màu tình trạng đơn: xanh lá = xong, xanh dương = đang xử lý, cam = trả hàng, đỏ = hủy. */
     public const STATUS_COLORS = ['completed' => '#0aac23', 'processing' => '#257de0', 'returned' => '#f18a59', 'cancelled' => '#dc3c3d'];
 
-    /** Trang đầu của từng nhóm quyền: nhân viên không có quyền "Thống kê" được đưa tới mục đầu tiên mình dùng được. */
-    public const LANDING = [
-        'orders' => 'admin.orders.index', 'fulfillment' => 'admin.orders.index', 'catalog' => 'admin.plants.index', 'inventory' => 'admin.inventory.index',
-        'purchasing' => 'admin.purchase-requests.index', 'reviews' => 'admin.reviews.index', 'content' => 'admin.articles.index', 'flash_sales' => 'admin.flash-sales.index',
-    ];
-
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request, WorkQueueService $queue): View|RedirectResponse
     {
         $user = $request->user();
         if (! $user->hasPermission(StaffPermission::Reports)) {
-            foreach (self::LANDING as $perm => $route) {
-                if ($user->hasPermission($perm)) {
-                    return redirect()->route($route);
-                }
-            }
-
-            return view('admin.no-permission');
+            return redirect()->route('admin.tasks');                         // nhân viên không có "Thống kê": trang Việc cần làm
         }
 
         $key = array_key_exists((string) $request->query('ky'), self::PERIODS) ? (string) $request->query('ky') : (string) self::TREND_DAYS;
@@ -77,6 +66,8 @@ class DashboardController extends Controller
         $range = ['from' => $from->copy()->utc(), 'prev' => $prevFrom->copy()->utc(), 'to' => $today->copy()->addDay()->utc()];
 
         return view('admin.dashboard', [
+            // Quản trị viên: việc chờ duyệt ngay đầu trang (dùng lại số đếm của menu, không thêm câu SQL)
+            'approvals' => $user->isAdmin() ? array_values(array_filter($queue->items($user, ['admin'], rows: false), fn ($i) => $i->count > 0)) : [],
             'period' => $key, 'periodLabel' => self::PERIODS[$key][0], 'days' => $days,
             'stats' => $this->stats($range),
             'trend' => $this->trend($from, $today, $range, $tz),

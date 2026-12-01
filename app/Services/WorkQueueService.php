@@ -1,0 +1,302 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentState;
+use App\Enums\PaymentType;
+use App\Enums\StaffPermission;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\User;
+use App\Services\WorkQueue\WorkItem;
+use App\Support\Format;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Trang "Việc cần làm" (01/12): mỗi người thấy những việc đang chờ trong các nhóm quyền của mình, kèm số lượng,
+ * cách xử lý và link mở đúng danh sách. Quản trị viên có thêm khu "Chờ quản trị viên duyệt" (tiền, duyệt chứng từ);
+ * số trên menu của quản trị viên chỉ đếm khu đó, của nhân viên đếm mọi việc cần làm (bỏ việc chỉ để theo dõi).
+ *
+ * Chỉ đọc. Số câu SQL cố định: 1 câu đếm mọi việc (mỗi việc một truy vấn con), cộng tối đa 5 câu lấy vài dòng đầu
+ * cho các việc về đơn / tiền. Số đếm được nhớ trong request hiện tại: menu và trang dùng chung, không đếm 2 lần.
+ */
+class WorkQueueService
+{
+    /** Số dòng xem trước mỗi việc. */
+    public const PREVIEW = 5;
+
+    /** Thứ tự + tên + icon các khu; 'admin' = chỉ quản trị viên, còn lại là nhóm quyền (StaffPermission). */
+    public const SECTIONS = [
+        'admin' => ['Chờ quản trị viên duyệt', 'fa-stamp'],
+        'orders' => ['Đơn hàng: bán hàng', 'fa-receipt'],
+        'fulfillment' => ['Đơn hàng: kho', 'fa-box'],
+        'inventory' => ['Kho', 'fa-warehouse'],
+        'purchasing' => ['Nhập hàng', 'fa-truck-ramp-box'],
+        'reviews' => ['Đánh giá & hỏi đáp', 'fa-comments'],
+        'flash_sales' => ['Flash sale', 'fa-bolt'],
+    ];
+
+    /** @var array<string, array<string, mixed>>|null */
+    private ?array $definitions = null;
+
+    /**
+     * Việc của người xem, theo thứ tự khu. $rows = false: chỉ số đếm (khung "Chờ bạn duyệt" trên trang Thống kê).
+     *
+     * @param  list<string>|null  $sections  chỉ lấy các khu này
+     * @return list<WorkItem>
+     */
+    public function items(User $user, ?array $sections = null, bool $rows = true): array
+    {
+        $counts = $this->counts($user);
+        $items = [];
+        foreach ($this->visible($user) as $key => $d) {
+            if ($sections !== null && ! in_array($d['section'], $sections, true)) {
+                continue;
+            }
+            $count = $counts[$key] ?? 0;
+            $items[] = new WorkItem($key, $d['section'], $d['icon'], $d['title'], $d['hint'], $d['url'], $count,
+                $d['actionable'] ?? true, $counts["{$key}__urgent"] ?? 0,
+                $rows && $count > 0 && isset($d['rows']) ? ($d['rows'])() : []);
+        }
+
+        return $items;
+    }
+
+    /** Số trên menu: quản trị viên = việc chờ duyệt; nhân viên = mọi việc cần làm trong nhóm quyền của mình. */
+    public function badge(User $user): int
+    {
+        $counts = $this->counts($user);
+        $total = 0;
+        foreach ($this->visible($user) as $key => $d) {
+            if (($d['actionable'] ?? true) && (! $user->isAdmin() || $d['section'] === 'admin')) {
+                $total += $counts[$key] ?? 0;
+            }
+        }
+
+        return $total;
+    }
+
+    /** Nhân viên chưa được cấp nhóm quyền nào (trang "chưa được cấp quyền"). */
+    public function hasNoGroups(User $user): bool
+    {
+        return ! $user->isAdmin() && ! collect(StaffPermission::cases())->contains(fn (StaffPermission $p) => $user->hasPermission($p));
+    }
+
+    /** @return array<string, int> key => số đếm (+ key__urgent) */
+    private function counts(User $user): array
+    {
+        $memo = request()->attributes;                                       // menu + trang dùng chung 1 lần đếm trong mỗi request
+        $memoKey = "work_queue.counts.{$user->id}";
+        if ($memo->has($memoKey)) {
+            return $memo->get($memoKey);
+        }
+        $parts = [];
+        $bindings = [];
+        foreach ($this->visible($user) as $key => $d) {
+            $parts[] = "({$d['sql']}) AS `{$key}`";
+            if (isset($d['urgent'])) {
+                [$sql, $values] = $d['urgent'];
+                $parts[] = "({$sql}) AS `{$key}__urgent`";
+                array_push($bindings, ...$values);
+            }
+        }
+        $row = $parts === [] ? [] : (array) DB::selectOne('SELECT '.implode(', ', $parts), $bindings);
+        $counts = array_map('intval', $row);
+        $memo->set($memoKey, $counts);
+
+        return $counts;
+    }
+
+    /**
+     * Định nghĩa các việc người xem được thấy.
+     *
+     * @return array<string, array{section: string, icon: string, title: string, hint: string, url: string, sql: string,
+     *     actionable?: bool, notForAdmin?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
+     */
+    private function visible(User $user): array
+    {
+        return array_filter($this->definitions(), fn (array $d) => $d['section'] === 'admin'
+            ? $user->isAdmin()
+            : $user->hasPermission($d['section']) && ! ($user->isAdmin() && ($d['notForAdmin'] ?? false)));
+    }
+
+    /**
+     * @return array<string, array{section: string, icon: string, title: string, hint: string, url: string, sql: string,
+     *     actionable?: bool, notForAdmin?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
+     */
+    private function definitions(): array
+    {
+        if ($this->definitions !== null) {
+            return $this->definitions;
+        }
+        $soon = now()->addMinutes((int) config('shop.payment.bank_transfer_remind_before_minutes'));
+        $order = fn (string $status) => "SELECT COUNT(*) FROM orders WHERE status = '{$status}'";
+        $openRequest = "'draft','submitted','approved','ordered','partially_received'";
+        $lowStock = 'SELECT COUNT(*) FROM plants WHERE is_active = 1 AND deleted_at IS NULL AND stock <= reorder_point';
+
+        return $this->definitions = [
+            // ===== Quản trị viên: tiền + duyệt chứng từ do nhân viên lập (shop có 1 quản trị viên: nhân viên lập, quản trị viên duyệt)
+            'transfers' => ['section' => 'admin', 'icon' => 'fa-building-columns', 'title' => 'Chuyển khoản chờ xác nhận',
+                'hint' => 'Đối chiếu sao kê ngân hàng (đúng số tiền, nội dung là mã đơn) rồi bấm "Xác nhận chuyển khoản". Quá hạn giữ hàng thì đơn tự hủy.',
+                'url' => route('admin.orders.index', ['status' => OrderStatus::PendingPayment->value, 'payment_method' => PaymentMethod::BankTransfer->value]),
+                'sql' => "SELECT COUNT(*) FROM orders WHERE status = 'pending_payment' AND payment_method = 'bank_transfer'",
+                'urgent' => ["SELECT COUNT(*) FROM orders WHERE status = 'pending_payment' AND payment_method = 'bank_transfer' AND payment_expires_at <= ?", [$soon]],
+                'rows' => fn () => $this->orderRows(fn ($q) => $q->where('orders.status', OrderStatus::PendingPayment->value)
+                    ->where('orders.payment_method', PaymentMethod::BankTransfer->value), 'orders.payment_expires_at',
+                    fn (Order $o) => [Format::money($o->total).' · tự hủy lúc '.Format::datetime($o->payment_expires_at), $o->payment_expires_at !== null && $o->payment_expires_at->lte($soon)])],
+            'refunds' => ['section' => 'admin', 'icon' => 'fa-rotate-left', 'title' => 'Hoàn tiền chờ chuyển cho khách',
+                'hint' => 'Chuyển tiền cho khách rồi bấm "Đã hoàn" trên trang đơn. Số đang ghi là đề xuất: trừ phí thì sửa số tiền trước khi bấm.',
+                'url' => route('admin.orders.index', ['payment_status' => 'refund_pending']),
+                'sql' => "SELECT COUNT(*) FROM payments WHERE type = 'refund' AND status = 'pending'",
+                'rows' => fn () => $this->refundRows()],
+            'pr_approve' => ['section' => 'admin', 'icon' => 'fa-clipboard-list', 'title' => 'Yêu cầu nhập chờ duyệt',
+                'hint' => 'Xem số lượng, giá dự kiến rồi duyệt (có thể sửa số lượng duyệt) hoặc từ chối kèm lý do.',
+                'url' => route('admin.purchase-requests.index', ['status' => 'submitted']),
+                'sql' => "SELECT COUNT(*) FROM purchase_requests WHERE status = 'submitted'"],
+            'adhoc_receipts' => ['section' => 'admin', 'icon' => 'fa-truck-ramp-box', 'title' => 'Phiếu nhập lẻ chờ bạn nhập kho',
+                'hint' => 'Phiếu nhập không theo yêu cầu nhập nên chưa ai duyệt: kiểm số lượng, giá nhập rồi bấm "Nhập kho".',
+                'url' => route('admin.goods-receipts.index', ['status' => 'draft']),
+                'sql' => "SELECT COUNT(*) FROM goods_receipts WHERE status = 'draft' AND purchase_request_id IS NULL"],
+            'counts_complete' => ['section' => 'admin', 'icon' => 'fa-clipboard-check', 'title' => 'Phiếu kiểm kê chờ chốt',
+                'hint' => 'NV kho quét xong thì mở phiếu, xem chênh lệch rồi bấm "Chốt phiếu".',
+                'url' => route('admin.stock-counts.index'),
+                'sql' => "SELECT COUNT(*) FROM stock_counts WHERE status = 'draft'"],
+            'defects_approve' => ['section' => 'admin', 'icon' => 'fa-triangle-exclamation', 'title' => 'Phiếu báo lỗi chờ duyệt',
+                'hint' => 'Xem ảnh, ghi chú rồi duyệt (xuất hủy chậu) hoặc từ chối (chậu về kệ).',
+                'url' => route('admin.defect-reports.index', ['status' => 'submitted']),
+                'sql' => "SELECT COUNT(*) FROM defect_reports WHERE status = 'submitted'"],
+            'adjustments_approve' => ['section' => 'admin', 'icon' => 'fa-right-left', 'title' => 'Điều chỉnh nhập / trả NCC chờ duyệt',
+                'hint' => 'Duyệt thì kho, giá vốn và phiếu nhập mới đổi; từ chối thì chậu được thả ra.',
+                'url' => route('admin.receipt-adjustments.index', ['status' => 'submitted']),
+                'sql' => "SELECT COUNT(*) FROM receipt_adjustments WHERE status = 'submitted'"],
+            'flash_approve' => ['section' => 'admin', 'icon' => 'fa-bolt', 'title' => 'Flash sale chờ duyệt',
+                'hint' => 'Kiểm giá sale, số suất và thời gian rồi duyệt hoặc từ chối.',
+                'url' => route('admin.flash-sales.index'),
+                'sql' => "SELECT COUNT(*) FROM flash_sales WHERE status = 'submitted'"],
+
+            // ===== NV bán hàng: đơn hàng
+            'confirm' => ['section' => 'orders', 'icon' => 'fa-check', 'title' => 'Đơn chờ xác nhận',
+                'hint' => 'Kiểm tra đơn (gọi / nhắn khách nếu cần) rồi bấm "Xác nhận" để kho đóng gói.',
+                'url' => route('admin.orders.index', ['status' => OrderStatus::Pending->value]),
+                'sql' => $order(OrderStatus::Pending->value),
+                'rows' => fn () => $this->orderRows(fn ($q) => $q->where('orders.status', OrderStatus::Pending->value), 'orders.created_at',
+                    fn (Order $o) => [Format::money($o->total).' · đặt lúc '.Format::datetime($o->created_at), false])],
+            'customer_returns' => ['section' => 'orders', 'icon' => 'fa-person-walking-arrow-loop-left', 'title' => 'Khách yêu cầu trả hàng',
+                'hint' => 'Liên hệ khách hẹn gửi hàng về; khách đổi ý thì bấm "Hủy yêu cầu trả hàng". Kho nhận hàng, quản trị viên hoàn tiền.',
+                'url' => route('admin.orders.index', ['status' => OrderStatus::Returning->value]),
+                'sql' => "SELECT COUNT(*) FROM orders WHERE status = 'returning' AND completed_at IS NOT NULL"],
+
+            // ===== NV kho: đóng gói, giao, hàng hoàn
+            'pack' => ['section' => 'fulfillment', 'icon' => 'fa-box-open', 'title' => 'Đơn chờ đóng gói & giao',
+                'hint' => 'Quét tem từng chậu khi đóng gói, nhập đơn vị vận chuyển + mã vận đơn rồi bấm "Giao hàng".',
+                'url' => route('admin.orders.index', ['status' => OrderStatus::Confirmed->value]),
+                'sql' => $order(OrderStatus::Confirmed->value),
+                'rows' => fn () => $this->orderRows(fn ($q) => $q->where('orders.status', OrderStatus::Confirmed->value), 'orders.created_at',
+                    fn (Order $o) => [Format::money($o->total).' · đặt lúc '.Format::datetime($o->created_at), false])],
+            'returns_receive' => ['section' => 'fulfillment', 'icon' => 'fa-dolly', 'title' => 'Hàng hoàn chờ nhận về kho',
+                'hint' => 'Hàng về tới kho: quét tem các chậu hỏng (chậu tốt không cần quét) rồi bấm "Xác nhận đã nhận hàng hoàn".',
+                'url' => route('admin.orders.index', ['status' => OrderStatus::Returning->value]),
+                'sql' => $order(OrderStatus::Returning->value),
+                'rows' => fn () => $this->orderRows(fn ($q) => $q->where('orders.status', OrderStatus::Returning->value), 'orders.updated_at',
+                    fn (Order $o) => [Format::money($o->total).($o->completed_at ? ' · khách trả sau khi nhận' : ' · giao không thành công'), false])],
+            'delivering' => ['section' => 'fulfillment', 'icon' => 'fa-truck-fast', 'title' => 'Đơn đang giao', 'actionable' => false,
+                'hint' => 'Theo dõi: bên vận chuyển báo đã giao thì bấm "Giao thành công"; giao không được thì báo NV bán hàng.',
+                'url' => route('admin.orders.index', ['status' => OrderStatus::Shipping->value]),
+                'sql' => $order(OrderStatus::Shipping->value)],
+
+            // ===== NV kho: tồn kho, kiểm kê, tem
+            'counts_scan' => ['section' => 'inventory', 'icon' => 'fa-clipboard-check', 'title' => 'Phiếu kiểm kê đang quét', 'notForAdmin' => true,
+                'hint' => 'Quét hết chậu trên kệ, ghi chú chênh lệch rồi báo quản trị viên chốt phiếu.',
+                'url' => route('admin.stock-counts.index'),
+                'sql' => "SELECT COUNT(*) FROM stock_counts WHERE status = 'draft'"],
+            'unprinted' => ['section' => 'inventory', 'icon' => 'fa-qrcode', 'title' => 'Chậu trong kho chưa in tem',
+                'hint' => 'In tem, dán lên chậu rồi bấm "Đã in xong" trên trang in tem.',
+                'url' => route('admin.units.labels', ['unprinted' => 1]),
+                'sql' => "SELECT COUNT(*) FROM plant_units WHERE status = 'in_stock' AND label_printed_at IS NULL"],
+            'low_stock' => ['section' => 'inventory', 'icon' => 'fa-arrow-trend-down', 'title' => 'Cây dưới ngưỡng tồn', 'actionable' => false,
+                'hint' => 'Theo dõi: tồn bán được đã chạm ngưỡng đặt hàng lại. Bộ phận nhập hàng lập yêu cầu nhập.',
+                'url' => route('admin.inventory.index', ['tinh-trang' => 'duoi-nguong']),
+                'sql' => $lowStock],
+
+            // ===== Nhập hàng
+            'low_no_request' => ['section' => 'purchasing', 'icon' => 'fa-cart-plus', 'title' => 'Cây dưới ngưỡng chưa có yêu cầu nhập', 'notForAdmin' => true,
+                'hint' => 'Lập yêu cầu nhập (nút "Lập từ hàng sắp hết" trên trang Yêu cầu nhập) rồi gửi duyệt.',
+                'url' => route('admin.purchase-requests.index'),
+                'sql' => $lowStock.' AND NOT EXISTS (SELECT 1 FROM purchase_request_items i JOIN purchase_requests r ON r.id = i.purchase_request_id'
+                    ." WHERE i.plant_id = plants.id AND r.status IN ({$openRequest}) AND i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested))"],
+            'pr_drafts' => ['section' => 'purchasing', 'icon' => 'fa-file-pen', 'title' => 'Yêu cầu nhập nháp chưa gửi duyệt', 'notForAdmin' => true,
+                'hint' => 'Kiểm lại số lượng, giá dự kiến rồi bấm "Gửi duyệt".',
+                'url' => route('admin.purchase-requests.index', ['status' => 'draft']),
+                'sql' => "SELECT COUNT(*) FROM purchase_requests WHERE status = 'draft'"],
+            'pr_order' => ['section' => 'purchasing', 'icon' => 'fa-paper-plane', 'title' => 'Yêu cầu đã duyệt, chưa đặt NCC',
+                'hint' => 'Gửi đơn cho nhà cung cấp rồi bấm "Đã đặt hàng với NCC".',
+                'url' => route('admin.purchase-requests.index', ['status' => 'approved']),
+                'sql' => "SELECT COUNT(*) FROM purchase_requests WHERE status = 'approved'"],
+            'receipts_draft' => ['section' => 'purchasing', 'icon' => 'fa-truck-ramp-box', 'title' => 'Phiếu nhập nháp chưa nhập kho',
+                'hint' => 'Kiểm đếm hàng thực nhận, giá nhập rồi bấm "Nhập kho" (chậu được phát mã, in tem).',
+                'url' => route('admin.goods-receipts.index', ['status' => 'draft']),
+                'sql' => "SELECT COUNT(*) FROM goods_receipts WHERE status = 'draft' AND purchase_request_id IS NOT NULL"],
+            'pr_receive' => ['section' => 'purchasing', 'icon' => 'fa-hourglass-half', 'title' => 'Đã đặt NCC, chờ hàng về', 'actionable' => false,
+                'hint' => 'Theo dõi: hàng về thì lập phiếu nhập từ yêu cầu (nhận thiếu thì nhận tiếp lần sau).',
+                'url' => route('admin.purchase-requests.index', ['status' => 'ordered']),
+                'sql' => "SELECT COUNT(*) FROM purchase_requests WHERE status IN ('ordered', 'partially_received')"],
+
+            // ===== Đánh giá & hỏi đáp
+            'questions' => ['section' => 'reviews', 'icon' => 'fa-circle-question', 'title' => 'Câu hỏi chưa trả lời',
+                'hint' => 'Trả lời câu hỏi của khách dưới cây / bài viết (câu trả lời của shop được ghim).',
+                'url' => route('admin.comments.index'),
+                'sql' => "SELECT COUNT(*) FROM comments c WHERE c.parent_id IS NULL AND c.status = 'published' AND c.deleted_at IS NULL"
+                    .' AND NOT EXISTS (SELECT 1 FROM comments r WHERE r.parent_id = c.id AND r.is_pinned = 1 AND r.deleted_at IS NULL)'],
+            'reviews_pending' => ['section' => 'reviews', 'icon' => 'fa-star-half-stroke', 'title' => 'Đánh giá chờ duyệt lại',
+                'hint' => 'Đánh giá đã bị từ chối rồi khách sửa lại: xem và duyệt hoặc từ chối.',
+                'url' => route('admin.reviews.index', ['status' => 'pending']),
+                'sql' => "SELECT COUNT(*) FROM plant_reviews WHERE status = 'pending' AND deleted_at IS NULL"],
+            'reviews_low' => ['section' => 'reviews', 'icon' => 'fa-face-frown', 'title' => 'Đánh giá 1–2 sao chưa phản hồi',
+                'hint' => 'Phản hồi khách (xin lỗi, hướng dẫn chăm cây, đề nghị đổi trả) để người xem sau thấy shop có xử lý.',
+                'url' => route('admin.reviews.index', ['status' => 'approved']),
+                'sql' => "SELECT COUNT(*) FROM plant_reviews WHERE status = 'approved' AND rating <= 2 AND shop_reply IS NULL AND deleted_at IS NULL"],
+
+            // ===== Flash sale
+            'flash_fix' => ['section' => 'flash_sales', 'icon' => 'fa-bolt', 'title' => 'Flash sale nháp / bị từ chối', 'notForAdmin' => true,
+                'hint' => 'Sửa theo lý do từ chối (nếu có) rồi bấm "Gửi duyệt".',
+                'url' => route('admin.flash-sales.index'),
+                'sql' => "SELECT COUNT(*) FROM flash_sales WHERE status IN ('draft', 'rejected')"],
+        ];
+    }
+
+    /**
+     * Vài đơn đầu của một việc (kèm tên khách, không nạp quan hệ).
+     *
+     * @param  Closure(Builder<Order>): mixed  $scope
+     * @param  Closure(Order): array{0: string, 1: bool}  $meta  [mô tả, gấp]
+     * @return list<array{code: string, title: string, meta: string, url: string, urgent: bool}>
+     */
+    private function orderRows(Closure $scope, string $orderBy, Closure $meta): array
+    {
+        return Order::query()->join('users', 'users.id', '=', 'orders.user_id')
+            ->select(['orders.id', 'orders.code', 'orders.total', 'orders.created_at', 'orders.completed_at', 'orders.payment_expires_at', 'users.name as customer_name'])
+            ->where($scope)->orderBy($orderBy)->orderBy('orders.id')->limit(self::PREVIEW)->get()
+            ->map(function (Order $o) use ($meta) {
+                [$text, $urgent] = $meta($o);
+
+                return ['code' => $o->code, 'title' => (string) $o->getAttribute('customer_name'), 'meta' => $text,
+                    'url' => route('admin.orders.show', $o), 'urgent' => $urgent];
+            })->values()->all();
+    }
+
+    /** @return list<array{code: string, title: string, meta: string, url: string, urgent: bool}> */
+    private function refundRows(): array
+    {
+        return Payment::query()->join('orders', 'orders.id', '=', 'payments.order_id')->join('users', 'users.id', '=', 'orders.user_id')
+            ->where('payments.type', PaymentType::Refund->value)->where('payments.status', PaymentState::Pending->value)
+            ->select(['payments.id', 'payments.amount', 'payments.created_at', 'payments.order_id', 'orders.code as order_code', 'users.name as customer_name'])
+            ->orderBy('payments.created_at')->orderBy('payments.id')->limit(self::PREVIEW)->get()
+            ->map(fn (Payment $p) => ['code' => (string) $p->getAttribute('order_code'), 'title' => (string) $p->getAttribute('customer_name'),
+                'meta' => 'đề xuất hoàn '.Format::money($p->amount).' · từ '.Format::datetime($p->created_at),
+                'url' => route('admin.orders.show', $p->order_id), 'urgent' => false])->values()->all();
+    }
+}
