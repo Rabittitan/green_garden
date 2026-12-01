@@ -17,6 +17,15 @@ máy in tem nhiệt 50×30 mm.
 4. **Chậu trong kho chưa in tem**: in và dán tem.
 5. Nhóm Nhập hàng: yêu cầu đã duyệt chưa đặt NCC, phiếu nhập nháp, cây dưới ngưỡng chưa có yêu cầu nhập.
 
+## Tìm nhanh (ô tìm trên đầu trang)
+
+Ô **"Tìm đơn, SĐT, cây, mã chậu, mã phiếu…"** nằm trên thanh đầu của mọi trang quản trị (điện thoại: dòng thứ hai của thanh đầu).
+
+- Gõ là có gợi ý ngay, chia theo nhóm: **đơn hàng** (mã đơn, số điện thoại, tên người nhận), **cây** (tên, SKU; mở sổ kho của cây),
+  **chậu** (mã trên tem, gõ chữ thường hay có gạch đều được), **phiếu** (YCN-, PN-, DC-, KK-, BL-). Bấm vào gợi ý để mở.
+- **Enter** mở trang kết quả đầy đủ. **Máy quét**: bấm vào ô rồi quét tem chậu (máy gõ mã + Enter) để ra ngay chậu đó, bấm vào để xem lịch sử.
+- Kết quả khớp đúng mã đứng đầu. Bạn chỉ thấy những gì nhóm quyền của mình mở được.
+
 ## Đóng gói và giao
 
 1. Mở đơn (Việc cần làm → Đơn chờ đóng gói & giao). Bấm **In hóa đơn** để bỏ kèm hàng.

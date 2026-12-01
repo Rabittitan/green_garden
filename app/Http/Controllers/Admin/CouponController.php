@@ -11,6 +11,7 @@ use App\Models\Coupon;
 use App\Models\MembershipTier;
 use App\Models\Plant;
 use App\Services\CouponService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,11 +30,11 @@ class CouponController extends Controller
         // Mã tặng riêng (ví khách) để ở tab riêng cho danh sách mã chung không bị lấp
         $gifted = $request->query('loai') === 'tang';
         $filter = array_key_exists((string) $request->query('trang-thai'), self::FILTERS) ? (string) $request->query('trang-thai') : null;
-        $q = trim((string) $request->query('q', ''));
+        $q = Search::clean($request->query('q'));
         $now = now();
         $coupons = Coupon::withTrashed()->with(['minTier', 'owner', 'creator'])
             ->when($gifted, fn ($w) => $w->whereNotNull('owner_user_id'), fn ($w) => $w->whereNull('owner_user_id'))
-            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', '%'.$q.'%')->orWhere('name', 'like', '%'.$q.'%')))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))->orWhere('name', 'like', Search::contains($q))))
             ->when($filter === 'da-xoa', fn ($w) => $w->onlyTrashed(), fn ($w) => $filter === null ? $w : $w->whereNull('deleted_at'))
             ->when($filter === 'tat', fn ($w) => $w->where('is_active', false))
             ->when($filter === 'dang-chay', fn ($w) => $w->where('is_active', true)

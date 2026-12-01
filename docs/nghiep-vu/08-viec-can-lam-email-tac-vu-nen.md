@@ -1,4 +1,4 @@
-# 8. Việc cần làm, thông báo, email, tác vụ nền
+# 8. Việc cần làm, tìm nhanh, thông báo, email, tác vụ nền
 
 [← Mục lục luồng nghiệp vụ](README.md)
 
@@ -69,6 +69,26 @@ sequenceDiagram
 - **Nhân viên thấy**: chuông trên đầu trang quản trị (số chưa xem), thông báo nổi cho thông báo mới (mỗi thông báo hiện một lần), trang
   Thông báo (lọc chưa xem / việc chưa xong, ô tìm) và mục "Việc quản trị viên giao cho bạn" trong trang Việc cần làm.
 - Mỗi người chỉ đánh dấu đã xem / đã xong thông báo của chính mình.
+
+## Ô tìm nhanh trên đầu trang (01/12)
+
+Thanh trên cùng của **mọi** trang quản trị (kể cả Việc cần làm; trên điện thoại là dòng thứ hai của thanh đầu) có một ô tìm.
+Gõ từ 2 ký tự là hiện gợi ý theo nhóm (tối đa 4 dòng mỗi nhóm); bấm gợi ý để mở, **Enter** để ra trang kết quả đầy đủ (tối đa 20 dòng
+mỗi nhóm, nhiều hơn thì có link "Xem tất cả trong danh sách" mở danh sách đã lọc sẵn từ khóa). Máy quét tem gõ mã + Enter nên quét
+vào ô này là ra ngay chậu đó.
+
+| Nhóm | Tìm theo | Bấm vào mở | Ai thấy |
+|---|---|---|---|
+| Đơn hàng | Mã đơn, tên người nhận, số điện thoại (gõ có dấu cách, dấu chấm, +84 đều khớp) | Trang đơn | Nhóm Đơn hàng hoặc Đóng gói |
+| Cây cảnh | Tên, SKU | Sổ kho của cây (nhóm Kho, thấy tồn) hoặc trang sửa cây (chỉ nhóm Cây cảnh, thấy giá) | Nhóm Cây cảnh hoặc Kho |
+| Mã chậu | Mã trên tem, đủ 8 ký tự (chữ thường, có gạch đều được) | Tra cứu chậu | Nhóm Kho |
+| Yêu cầu nhập, phiếu nhập kho, điều chỉnh nhập / trả NCC | Mã phiếu (YCN-, PN-, DC-) | Trang phiếu | Nhóm Nhập hàng |
+| Phiếu kiểm kê, phiếu báo lỗi | Mã phiếu (KK-, BL-) | Trang phiếu | Nhóm Kho |
+
+- Quản trị viên thấy mọi nhóm. Nhân viên chỉ thấy nhóm mà nhóm quyền của mình mở được trang đích; không có nhóm nào thì ô tìm không hiện.
+  Chữ mờ trong ô cho biết người đó tìm được gì (NV bán hàng: "Tìm đơn, SĐT, cây…").
+- Nhóm có kết quả **khớp đúng mã** (mã đơn, SKU, mã chậu, mã phiếu) đứng đầu, kèm nhãn "Khớp đúng mã".
+- Chỉ đọc; số câu SQL cố định (tối đa 4 cho mọi nhóm), không tăng theo dữ liệu.
 
 ## Email tự động
 

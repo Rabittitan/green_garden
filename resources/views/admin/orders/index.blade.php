@@ -16,7 +16,7 @@
 </div>
 <form class="mb-3 d-flex flex-wrap gap-2" method="GET">
     @foreach(request()->only(['status', 'payment_status']) as $k => $v) <input type="hidden" name="{{ $k }}" value="{{ $v }}"> @endforeach
-    <input name="q" value="{{ request('q') }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Mã đơn / SĐT / tên người nhận">
+    <input name="q" value="{{ \App\Support\Search::clean(request('q')) }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Mã đơn / SĐT / tên người nhận">
     <button class="btn btn-sm btn-outline-secondary">Tìm</button>
 </form>
 

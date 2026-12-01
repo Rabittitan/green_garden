@@ -1,7 +1,8 @@
 /*
  * Kịch bản trình duyệt 4 vai trò (khách / NV bán hàng / NV kho / quản trị) — H5, bổ sung H8 (CSP, thanh toán lại, trang lỗi),
  * 26/11: quét mã từng chậu khi đóng gói, phiếu báo lỗi, in tem QR, bong bóng mạng xã hội. 30/11: tách NV kho / NV bán hàng.
- * 01/12: trang "Việc cần làm" (trang đầu của nhân viên), áp mã / đổi tỉnh ở trang đặt hàng không tải lại trang.
+ * 01/12: trang "Việc cần làm" (trang đầu của nhân viên), áp mã / đổi tỉnh ở trang đặt hàng không tải lại trang,
+ *        ô tìm nhanh trên đầu trang quản trị (gợi ý theo quyền, Enter / máy quét ra trang kết quả).
  * Chuẩn bị: php artisan migrate:fresh --seed ; php artisan storage:link ; tạo NV bán hàng staff@greenlife.test và
  *           NV kho kho@greenlife.test (role warehouse), mật khẩu 123456 ;
  *           PAYMENT_GATEWAY=fake, APP_ENV=local ; php artisan serve
@@ -218,12 +219,37 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     if (new Set(totals).size !== 1 || totals[0].replace(/\D/g, '') !== expected) throw new Error('tổng không khớp: ' + totals.join(' / ') + ' vs ' + expected);
     await expect(customer, 'Mã E2E15');
   });
+  await step('ô tìm nhanh trên đầu trang: NV kho gõ / quét mã chậu, NV bán hàng tìm đơn; mỗi người chỉ thấy phần của mình', async () => {
+    const [code] = await shelfCodes(kho, 3, 1), shown = code.slice(0, 4) + '-' + code.slice(4);
+    const names = async p => p.$$eval('.gg-admin-search .gg-suggest-name', l => l.map(e => e.textContent));
+    await kho.goto(B + '/admin/viec-can-lam');
+    await kho.fill('#admin-search-input', shown.toLowerCase());                         // gõ tay: chữ thường, có gạch vẫn khớp
+    await kho.waitForSelector('.gg-admin-search .gg-suggest:not([hidden]) .gg-suggest-item', { timeout: 5000 });
+    if (!(await names(kho)).includes('Chậu ' + shown)) throw new Error('gợi ý thiếu chậu: ' + (await names(kho)).join(' | '));
+    await kho.fill('#admin-search-input', code);                                          // máy quét USB: mã + Enter -> trang kết quả
+    await Promise.all([kho.waitForNavigation(), kho.press('#admin-search-input', 'Enter')]);
+    if (new URL(kho.url()).pathname !== '/admin/tim-kiem') throw new Error('Enter không ra trang kết quả: ' + kho.url());
+    await click(kho, '[data-testid="search-group-units"] a.gg-search-hit'); await expect(kho, shown);
+    const orderCode = new URL(orderUrl).pathname.split('/').pop();
+    await staff.goto(B + '/admin/viec-can-lam'); await staff.fill('#admin-search-input', orderCode.slice(0, -2));
+    const hit = '.gg-admin-search a.gg-suggest-item:has-text("' + orderCode + '")';
+    await staff.waitForSelector(hit, { timeout: 5000 });
+    await Promise.all([staff.waitForNavigation(), staff.click(hit)]);
+    if (!/^\/admin\/orders\/\d+$/.test(new URL(staff.url()).pathname)) throw new Error('không mở được đơn: ' + staff.url());
+    await expect(staff, orderCode);
+    await staff.goto(B + '/admin/tim-kiem?q=' + code); await expect(staff, 'data-testid="search-empty"');   // NV bán hàng không thấy chậu
+  });
   await step('quản trị trên điện thoại (390px): các trang danh sách không tràn ngang', async () => {
     await admin.setViewportSize({ width: 390, height: 844 });
-    for (const u of ['/admin', '/admin/viec-can-lam', '/admin/orders', '/admin/articles', '/admin/slides', '/admin/plants', '/admin/inventory', '/admin/coupons', '/admin/customers', '/admin/tiers', '/admin/purchase-requests', '/admin/goods-receipts', '/admin/suppliers']) {
+    for (const u of ['/admin', '/admin/viec-can-lam', '/admin/orders', '/admin/articles', '/admin/slides', '/admin/plants', '/admin/inventory', '/admin/coupons', '/admin/customers', '/admin/tiers', '/admin/purchase-requests', '/admin/goods-receipts', '/admin/suppliers', '/admin/tim-kiem?q=0']) {
       await admin.goto(B + u); const w = await admin.evaluate(() => document.documentElement.scrollWidth);
       if (w > 391) throw new Error(u + ' tràn ngang: ' + w + 'px');
     }
+    // Ô tìm nhanh hiện trên điện thoại; danh sách gợi ý mở ra không làm trang tràn ngang
+    if (!(await admin.isVisible('#admin-search-input'))) throw new Error('điện thoại không thấy ô tìm nhanh');
+    await admin.fill('#admin-search-input', 'GL'); await admin.waitForSelector('.gg-admin-search .gg-suggest:not([hidden])', { timeout: 5000 });
+    const w = await admin.evaluate(() => document.documentElement.scrollWidth);
+    if (w > 391) throw new Error('gợi ý tìm nhanh tràn ngang: ' + w + 'px');
     await admin.setViewportSize({ width: 1280, height: 720 });
   });
   await step('trang lỗi 404 tiếng Việt; link không có quyền -> về trang chủ, thông báo nổi đóng được', async () => {

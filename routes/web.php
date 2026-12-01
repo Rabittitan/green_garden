@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\PlantUnitController as AdminPlantUnitController;
 use App\Http\Controllers\Admin\PurchaseRequestController as AdminPurchaseRequestController;
 use App\Http\Controllers\Admin\ReceiptAdjustmentController as AdminReceiptAdjustmentController;
 use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
+use App\Http\Controllers\Admin\SearchController as AdminSearchController;
 use App\Http\Controllers\Admin\ShippingZoneController as AdminShippingZoneController;
 use App\Http\Controllers\Admin\StaffController as AdminStaffController;
 use App\Http\Controllers\Admin\StockCountController as AdminStockCountController;
@@ -151,6 +152,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('/thong-bao/doc-het', [AdminNoticeController::class, 'readAll'])->name('notices.read-all');
     Route::post('/thong-bao/{recipient}/mo', [AdminNoticeController::class, 'open'])->name('notices.open');
     Route::post('/thong-bao/{recipient}/xong', [AdminNoticeController::class, 'done'])->name('notices.done');
+    // Ô tìm nhanh trên đầu mọi trang quản trị (01/12): đơn, cây, mã chậu, mã phiếu; kết quả lọc theo nhóm quyền của người xem. Chỉ đọc.
+    Route::get('/tim-kiem', [AdminSearchController::class, 'index'])->name('search');
+    Route::get('/tim-kiem/goi-y', [AdminSearchController::class, 'suggest'])->name('search.suggest')->middleware('throttle:120,1');
 
     // Từng chậu: kiểm tra mã khi quét (giao hàng, báo lỗi, kiểm kê) + in tem (phiếu nhập, kho). Chỉ đọc.
     Route::get('/units/check', [AdminPlantUnitController::class, 'check'])->name('units.check');

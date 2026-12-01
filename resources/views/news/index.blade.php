@@ -8,7 +8,7 @@
     <p class="text-muted mb-0">Mẹo hay giúp cây cảnh của bạn luôn xanh tốt.</p>
 </div>
 <form method="GET" class="d-flex gap-2 mb-3" role="search" style="max-width: 480px" data-testid="news-search">
-    <input name="q" value="{{ request('q') }}" maxlength="50" class="form-control" placeholder="Tìm bài viết: tưới cây, sen đá, phong thủy…" aria-label="Tìm bài viết">
+    <input name="q" value="{{ \App\Support\Search::clean(request('q')) }}" maxlength="50" class="form-control" placeholder="Tìm bài viết: tưới cây, sen đá, phong thủy…" aria-label="Tìm bài viết">
     <button class="btn btn-green"><i class="fa fa-magnifying-glass"></i></button>
     @if(request()->filled('q'))<a href="{{ route('news.index') }}" class="btn btn-link">Bỏ tìm</a>@endif
 </form>

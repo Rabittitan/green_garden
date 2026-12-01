@@ -67,7 +67,7 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('js/search-suggest.js') }}?v={{ @filemtime(public_path('js/search-suggest.js')) }}"></script>
+{{-- js/search-suggest.js đã được layout quản trị nạp (ô tìm nhanh trên đầu trang); ô tìm của trang Kho dùng chung --}}
 <script>
     // Đổi ô chọn trong form lọc là lọc ngay (ô tìm: gõ có gợi ý, Enter = lọc)
     document.querySelectorAll('form[data-autosubmit] select').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });

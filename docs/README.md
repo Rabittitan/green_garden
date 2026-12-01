@@ -21,7 +21,7 @@ Chọn theo việc bạn cần:
 5. [Nhập hàng và nhà cung cấp](nghiep-vu/05-nhap-hang-va-nha-cung-cap.md)
 6. [Voucher, flash sale, hạng thành viên](nghiep-vu/06-voucher-flash-sale-hang-thanh-vien.md)
 7. [Đánh giá, hỏi đáp, nội dung](nghiep-vu/07-danh-gia-hoi-dap-noi-dung.md)
-8. [Việc cần làm, email, tác vụ nền](nghiep-vu/08-viec-can-lam-email-tac-vu-nen.md)
+8. [Việc cần làm, tìm nhanh, email, tác vụ nền](nghiep-vu/08-viec-can-lam-email-tac-vu-nen.md)
 
 Sơ đồ trong tài liệu viết bằng Mermaid; GitHub tự vẽ khi xem file.
 

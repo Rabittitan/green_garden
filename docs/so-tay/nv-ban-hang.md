@@ -10,6 +10,12 @@ Quản trị viên có thể bỏ bớt nhóm quyền của bạn; mục nào kh
 2. Trong ngày, số trên menu và **chuông** (góc trên) tự tăng khi có việc / thông báo mới, không cần tải lại trang.
 3. Việc quản trị viên giao (vd "tạo flash sale cuối tuần"): bấm thông báo để tới đúng trang, làm xong vào trang **Thông báo** bấm **"Đã xong"**.
 
+## Tìm nhanh (ô tìm trên đầu trang)
+
+Ô **"Tìm đơn, SĐT, cây…"** nằm trên thanh đầu của mọi trang quản trị (cả trên điện thoại). Khách gọi hỏi đơn: gõ **số điện thoại**
+(có dấu cách, dấu chấm hay +84 đều được), **mã đơn** hoặc **tên người nhận**; gõ tên / SKU cây để mở trang sửa cây. Gợi ý hiện ngay khi gõ,
+bấm vào để mở; **Enter** ra trang kết quả đầy đủ. Mã chậu, phiếu kho / nhập hàng không hiện với bạn (thuộc quyền NV kho).
+
 ## Xác nhận đơn
 
 1. Việc cần làm → **Đơn chờ xác nhận** → mở đơn (đơn cũ nhất ở trên).

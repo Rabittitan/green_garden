@@ -16,7 +16,7 @@
 
 @if($tab !== 'review')
     <form method="GET" class="d-flex gap-2 mb-3" role="search" style="max-width: 480px" data-testid="orders-search">
-        <input name="q" value="{{ request('q') }}" maxlength="50" class="form-control" placeholder="Tìm theo mã đơn hoặc tên cây" aria-label="Tìm đơn hàng">
+        <input name="q" value="{{ \App\Support\Search::clean(request('q')) }}" maxlength="50" class="form-control" placeholder="Tìm theo mã đơn hoặc tên cây" aria-label="Tìm đơn hàng">
         <button class="btn btn-green"><i class="fa fa-magnifying-glass"></i></button>
         @if(request()->filled('q'))<a href="{{ route('orders.index') }}" class="btn btn-link">Bỏ tìm</a>@endif
     </form>

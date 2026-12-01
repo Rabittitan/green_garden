@@ -2,6 +2,7 @@
  * Gợi ý khi đang gõ ở ô tìm (30/11): <input data-suggest data-suggest-url="..."> trong 1 <form>.
  *  - Gõ là gọi URL ?q=... (chờ 180 ms sau phím cuối, hủy lượt gọi cũ), hiện danh sách ngay dưới ô.
  *  - JSON: { items: [{name, url, image?, meta?, price?, old_price?, badge?}], categories?: [{name, url}], all_url? }
+ *    hoặc có nhóm (ô tìm nhanh quản trị, 01/12): { groups: [{title, items: [...]}], all_url? } — mỗi nhóm một tiêu đề.
  *  - Phím ↑ ↓ chọn, Enter mở mục đang chọn (không chọn thì gửi form như cũ = tìm đầy đủ), Esc đóng.
  *  - Chỉ dùng textContent (không chèn HTML từ server), không cần thư viện / CDN; CSP connect-src 'self' là đủ.
  */
@@ -51,10 +52,11 @@
                 }
                 return a;
             }
-            var cats = data.categories || [], items = data.items || [];
+            var cats = data.categories || [], items = data.items || [], groups = (data.groups || []).filter(function (g) { return g.items && g.items.length; });
             if (cats.length) { box.appendChild(el('div', 'gg-suggest-head', 'Danh mục')); cats.forEach(function (c) { box.appendChild(item(c, 'cat')); }); }
             if (items.length) { box.appendChild(el('div', 'gg-suggest-head', input.dataset.suggestTitle || 'Sản phẩm')); items.forEach(function (it) { box.appendChild(item(it, 'item')); }); }
-            if (!cats.length && !items.length) box.appendChild(el('div', 'gg-suggest-empty', 'Không có kết quả cho "' + q + '"'));
+            groups.forEach(function (g) { box.appendChild(el('div', 'gg-suggest-head', g.title)); g.items.forEach(function (it) { box.appendChild(item(it, 'item')); }); });
+            if (!cats.length && !items.length && !groups.length) box.appendChild(el('div', 'gg-suggest-empty', 'Không có kết quả cho "' + q + '"'));
             else if (data.all_url) box.appendChild(item({ name: 'Xem tất cả kết quả cho "' + q + '"', url: data.all_url }, 'all'));
             box.hidden = false; input.setAttribute('aria-expanded', 'true'); active = -1;
         }
