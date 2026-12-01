@@ -42,6 +42,10 @@ Nhân viên (**không** hoàn tiền / sửa mã / sửa hạng): NV bán hàng 
 NV kho (đóng gói / giao, nhận hàng hoàn, kho, nhập hàng) `php artisan shop:create-admin kho@shop.vn --warehouse`. Từ 30/11 NV bán hàng **không** đóng gói / giao được:
 khi triển khai bản này phải có ít nhất 1 NV kho (tạo mới hoặc đổi vai trò ở Admin → Nhân viên), nếu không chỉ quản trị viên giao được hàng. Lệnh này cũng dùng để **đặt lại mật khẩu admin** khi quên.
 
+Từ 01/12 shop vận hành với **1 quản trị viên**: nhân viên lập chứng từ (phiếu kiểm kê, phiếu báo lỗi, phiếu nhập lẻ, điều chỉnh nhập,
+yêu cầu nhập, flash sale), quản trị viên chỉ duyệt. Cần ít nhất 1 NV kho và 1 NV bán hàng. Nhân viên đăng nhập là vào trang
+**Việc cần làm**; quản trị viên vào Thống kê. Khi nâng cấp từ bản trước 01/12: chứng từ đang mở do quản trị viên tự lập thì hủy để NV kho lập lại.
+
 Cài cron, supervisor, nginx theo 3 file mẫu trong `deploy/` (đổi `shop.example.vn` và đường dẫn), rồi `certbot --nginx -d <tên miền>`.
 
 ---
@@ -89,6 +93,7 @@ Kiểm tra nhanh sau khi sửa `.env`: `php artisan optimize && php artisan abou
 | Lệnh | Khi nào | Việc | Không chạy thì |
 |---|---|---|---|
 | `orders:expire-unpaid` | mỗi phút | hủy đơn VNPay quá 15 phút / chuyển khoản quá 24h chưa trả, **trả hàng về kho** | hàng bị giữ mãi, khách khác không mua được |
+| `orders:remind-bank-transfers` | 15 phút / lần | đơn chuyển khoản còn ≤ 3 giờ là tự hủy mà quản trị viên chưa xác nhận tiền → email nhắc quản trị viên, 1 lần mỗi đơn (`shop.payment.bank_transfer_remind_before_minutes`, 01/12) | quản trị viên quên xác nhận, đơn khách đã trả tiền bị tự hủy |
 | `orders:after-return-window` | mỗi giờ | đơn đã qua 7 ngày đổi trả → cộng chi tiêu (tự lên hạng) rồi tặng mã theo luật quà tặng; cả hai dùng chung giá trị "tiền hàng khách thực trả sau hoàn, không tính ship" (gộp 30/11, thay `membership:record-spend` + `coupons:issue-gifts`) | khách không được lên hạng, không nhận mã quà |
 | `inventory:low-stock-digest` | 07:47 hằng ngày | email quản trị viên + nhân viên nhóm Nhập hàng danh sách cây đang bán có tồn ≤ ngưỡng đặt hàng lại, kèm yêu cầu nhập đang mở; không có cây nào thì không gửi | không ai được nhắc hàng sắp hết |
 | `shop:reconcile` | 02:17 hằng ngày | đối soát 10 bất biến kho / tiền / mã / hạng / đánh giá / suất flash sale / số chậu trên kệ | không phát hiện lệch dữ liệu |
@@ -98,7 +103,9 @@ Kiểm tra nhanh sau khi sửa `.env`: `php artisan optimize && php artisan abou
 
 Kiểm tra lịch: `php artisan schedule:list`.
 
-**Queue worker** (supervisor) — gửi mail đặt hàng, đổi trạng thái đơn, lên hạng. Mỗi mail thử 3 lần (sau 1 phút, 5 phút).
+**Queue worker** (supervisor) — gửi mọi email: cho khách (đặt hàng, đổi trạng thái đơn, hoàn tiền, lên hạng, tặng mã) và cho quản trị viên
+(đơn chuyển khoản mới, nhắc chuyển khoản sắp tự hủy, hàng sắp hết, đối soát lệch). Mỗi mail thử 3 lần (sau 1 phút, 5 phút).
+Danh sách đầy đủ: [docs/nghiep-vu/08](nghiep-vu/08-viec-can-lam-email-tac-vu-nen.md).
 
 ```bash
 sudo supervisorctl status greenlife-worker:*      # phải RUNNING
@@ -164,7 +171,9 @@ Chỉ deploy commit có CI xanh (Test + Larastan) trên GitHub.
 - *Tổng chi tiêu khách lệch*: `php artisan membership:recalculate-all` (chỉ nâng hạng, không hạ hạng ai).
 - *Đơn chờ thanh toán quá hạn*: cron không chạy → kiểm tra crontab, chạy tay `php artisan orders:expire-unpaid`.
 
-**Khách báo đã trả tiền nhưng đơn vẫn chờ**: xem `payment_webhook_logs` theo mã giao dịch. Không có log → VNPay chưa gọi IPN (kiểm tra IPN URL, firewall, `TRUSTED_PROXIES`). Có log → xem `signature_valid` (0 = sai `VNPAY_HASH_SECRET`), `result_code` (mã VNPay trả) và `ip` (IP thật của VNPay nhờ `TRUSTED_PROXIES`). Chuyển khoản: admin bấm *Xác nhận chuyển khoản* trên trang đơn.
+**Khách báo đã trả tiền nhưng đơn vẫn chờ**: xem `payment_webhook_logs` theo mã giao dịch. Không có log → VNPay chưa gọi IPN (kiểm tra IPN URL, firewall, `TRUSTED_PROXIES`). Có log → xem `signature_valid` (0 = sai `VNPAY_HASH_SECRET`), `result_code` (mã VNPay trả) và `ip` (IP thật của VNPay nhờ `TRUSTED_PROXIES`). Chuyển khoản: quản trị viên đối chiếu sao kê rồi bấm *Xác nhận chuyển khoản* trên trang đơn. Từ 01/12 mỗi đơn chuyển khoản mới
+có email báo quản trị viên ngay, nhắc lại khi còn khoảng 3 giờ là đơn tự hủy, và luôn nằm trong trang **Việc cần làm** (mục "Chuyển khoản
+chờ xác nhận"). Không nhận được email nào: kiểm tra worker hàng đợi + SMTP (`php artisan queue:failed`).
 
 **Danh mục tỉnh/xã khi đặt hàng** (`public/data/vn-dvhc-2025.json`): 34 tỉnh/thành và 3.321 xã/phường/đặc khu theo địa giới từ 01/07/2025. Trình duyệt dùng file này để hiện danh sách chọn, server dùng chính file này để kiểm tra. Nguồn dữ liệu ghi trong khóa `_meta`. Khi Nhà nước sắp xếp lại đơn vị hành chính: thay file (giữ định dạng `{"provinces":[{"name","wards":[...]}]}`) và chạy `php artisan test tests/Feature/Http/AddressSelectionTest.php` (sửa số lượng mong đợi trong test). Đơn và địa chỉ cũ không bị đổi; khách có địa chỉ cũ sẽ được nhắc chọn lại khi đặt hàng.
 
@@ -176,7 +185,7 @@ Chỉ deploy commit có CI xanh (Test + Larastan) trên GitHub.
 - Không bao giờ chạy `db:seed` ở production (đã chặn trong code; dữ liệu mẫu có admin mật khẩu `123456`).
 - Đổi `APP_KEY` sẽ đăng xuất mọi người và làm hỏng link xác thực email đang chờ — chỉ đổi khi lộ khóa.
 - `composer audit` chạy trong CI ở mỗi lần push; có cảnh báo lỗ hổng → cập nhật gói rồi deploy.
-- Khóa tài khoản nhân viên nghỉ việc ngay trên trang Khách hàng: phiên đang đăng nhập bị đăng xuất ở request kế tiếp.
+- Khóa tài khoản nhân viên nghỉ việc ngay ở Quản trị → Nhân viên (bỏ tick "Đang hoạt động"): phiên đang đăng nhập bị đăng xuất ở request kế tiếp.
 
 ## Mã từng chậu, in tem, máy quét (từ 26/11/2026)
 

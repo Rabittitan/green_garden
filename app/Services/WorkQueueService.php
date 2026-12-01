@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Trang "Việc cần làm" (01/12): mỗi người thấy những việc đang chờ trong các nhóm quyền của mình, kèm số lượng,
  * cách xử lý và link mở đúng danh sách. Quản trị viên có thêm khu "Chờ quản trị viên duyệt" (tiền, duyệt chứng từ);
- * số trên menu của quản trị viên chỉ đếm khu đó, của nhân viên đếm mọi việc cần làm (bỏ việc chỉ để theo dõi).
+ * số trên menu của quản trị viên chỉ đếm khu đó, của nhân viên đếm mọi việc cần làm (bỏ việc chỉ để theo dõi; việc làm một lần
+ * cho cả lô như "in tem" hay "lập yêu cầu nhập" tính là 1 dù có nhiều chậu / nhiều cây).
  *
  * Chỉ đọc. Số câu SQL cố định: 1 câu đếm mọi việc (mỗi việc một truy vấn con), cộng tối đa 5 câu lấy vài dòng đầu
  * cho các việc về đơn / tiền. Số đếm được nhớ trong request hiện tại: menu và trang dùng chung, không đếm 2 lần.
@@ -73,7 +74,8 @@ class WorkQueueService
         $total = 0;
         foreach ($this->visible($user) as $key => $d) {
             if (($d['actionable'] ?? true) && (! $user->isAdmin() || $d['section'] === 'admin')) {
-                $total += $counts[$key] ?? 0;
+                $count = $counts[$key] ?? 0;
+                $total += ($d['once'] ?? false) ? min(1, $count) : $count;      // vd 468 chậu chưa in tem = 1 việc "in tem"
             }
         }
 
@@ -115,7 +117,7 @@ class WorkQueueService
      * Định nghĩa các việc người xem được thấy.
      *
      * @return array<string, array{section: string, icon: string, title: string, hint: string, url: string, sql: string,
-     *     actionable?: bool, notForAdmin?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
+     *     actionable?: bool, notForAdmin?: bool, once?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
      */
     private function visible(User $user): array
     {
@@ -126,7 +128,7 @@ class WorkQueueService
 
     /**
      * @return array<string, array{section: string, icon: string, title: string, hint: string, url: string, sql: string,
-     *     actionable?: bool, notForAdmin?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
+     *     actionable?: bool, notForAdmin?: bool, once?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
      */
     private function definitions(): array
     {
@@ -213,7 +215,7 @@ class WorkQueueService
                 'hint' => 'Quét hết chậu trên kệ, ghi chú chênh lệch rồi báo quản trị viên chốt phiếu.',
                 'url' => route('admin.stock-counts.index'),
                 'sql' => "SELECT COUNT(*) FROM stock_counts WHERE status = 'draft'"],
-            'unprinted' => ['section' => 'inventory', 'icon' => 'fa-qrcode', 'title' => 'Chậu trong kho chưa in tem',
+            'unprinted' => ['section' => 'inventory', 'icon' => 'fa-qrcode', 'title' => 'Chậu trong kho chưa in tem', 'once' => true,
                 'hint' => 'In tem, dán lên chậu rồi bấm "Đã in xong" trên trang in tem.',
                 'url' => route('admin.units.labels', ['unprinted' => 1]),
                 'sql' => "SELECT COUNT(*) FROM plant_units WHERE status = 'in_stock' AND label_printed_at IS NULL"],
@@ -223,7 +225,7 @@ class WorkQueueService
                 'sql' => $lowStock],
 
             // ===== Nhập hàng
-            'low_no_request' => ['section' => 'purchasing', 'icon' => 'fa-cart-plus', 'title' => 'Cây dưới ngưỡng chưa có yêu cầu nhập', 'notForAdmin' => true,
+            'low_no_request' => ['section' => 'purchasing', 'icon' => 'fa-cart-plus', 'title' => 'Cây dưới ngưỡng chưa có yêu cầu nhập', 'notForAdmin' => true, 'once' => true,
                 'hint' => 'Lập yêu cầu nhập (nút "Lập từ hàng sắp hết" trên trang Yêu cầu nhập) rồi gửi duyệt.',
                 'url' => route('admin.purchase-requests.index'),
                 'sql' => $lowStock.' AND NOT EXISTS (SELECT 1 FROM purchase_request_items i JOIN purchase_requests r ON r.id = i.purchase_request_id'

@@ -23,21 +23,35 @@ Mọi mục dưới đây là **test tự động** (chạy trong CI), không ph
 
 ## 2. Phân quyền — `tests/Feature/Audit/RoutePermissionMatrixTest.php`
 Tự đọc mọi route `admin.*` từ router (route mới thêm tự được kiểm): khách vãng lai → đăng nhập,
-khách → bị chặn, nhân viên → bị chặn ở route tiền / mã / hạng / duyệt nhập, quản trị → được.
+khách → bị chặn, nhân viên → chỉ vào được route thuộc nhóm quyền của **vai trò** mình (NV bán hàng / NV kho, 30/11),
+bị chặn ở route tiền / mã / hạng / duyệt chứng từ (`admin:admin`), quản trị → được.
 Tài nguyên của khách (đơn, địa chỉ, bình luận): người khác → bị chặn / 404.
 Từ 26/11/2026 "bị chặn" trên trang web = chuyển về trang đầu của vai trò kèm thông báo (App\Support\NoAccessRedirect);
-gọi JSON vẫn nhận 403.
+gọi JSON vẫn nhận 403. Từ 01/12 trang đầu của nhân viên là **Việc cần làm**, của quản trị viên là **Thống kê**.
+
+Luật "người duyệt khác người lập" (shop chỉ có 1 quản trị viên, 01/12): service từ chối quản trị viên lập phiếu kiểm kê,
+phiếu báo lỗi, phiếu điều chỉnh nhập, phiếu nhập lẻ, yêu cầu nhập, flash sale; CHECK ở tầng DB chặn tự duyệt
+(`chk_dr_four_eyes`, `chk_ra_four_eyes`). Các test: `StockCountTest`, `DefectReportTest`, `ReceiptAdjustmentTest`, `PurchasingTest`.
 
 ## 3. Gây lỗi giữa chừng — `tests/Feature/Audit/FailureInjectionTest.php`
 Đặt hàng, hủy đơn, IPN, nhập kho, chốt chi tiêu, xác nhận hoàn tiền: nổ ở bước cuối → rollback sạch, chạy lại được.
 
 ## 4. Đua song song (tiến trình thật) — `tests/Feature/Concurrency/ConcurrencyTest.php`
-Tranh cây cuối · bấm đúp nhiều tab · IPN vs hết hạn · hủy vs đặt mới · mã chứng từ · nhập kho vs đặt hàng ·
-gửi đánh giá trùng · **nhân viên hủy vs IPN** · **giao vs hủy** · **2 admin xác nhận hoàn tiền** · **3 admin xác nhận đơn**.
+24 kịch bản, mỗi kịch bản là nhiều tiến trình PHP thật (`tests/Concurrency/worker.php`) chạy cùng lúc:
+tranh cây cuối · bấm đúp nhiều tab · IPN vs hết hạn · hủy vs đặt mới (không deadlock) · mã chứng từ không trùng ·
+nhập kho vs đặt hàng · sửa phạm vi mã vs khách đang thanh toán · tạo mã theo cây vs đặt hàng · tặng mã theo luật chạy song song ·
+tranh suất flash sale cuối · 2 quản trị viên duyệt 2 đợt sale trùng giờ · chốt kiểm kê vs khách đặt hàng · gửi đánh giá trùng ·
+nhân viên hủy vs IPN · giao vs hủy · cùng một chậu quét cho 2 đơn · duyệt phiếu lỗi vs đóng gói cùng chậu ·
+lập phiếu lỗi vs đóng gói cùng chậu · duyệt vs từ chối phiếu lỗi hàng hoàn · trả NCC vs đóng gói cùng chậu ·
+duyệt bớt nhập thừa vs phiếu nhập khác của cùng yêu cầu · NV bán hàng tặng mã ở sát hạn mức tháng ·
+2 quản trị viên xác nhận cùng khoản hoàn · 3 quản trị viên xác nhận cùng đơn.
 
-## 5. Trình duyệt 3 vai trò — `tests/Browser/roles.e2e.cjs`
-Khách (COD, VNPay, hủy, đánh giá, hỏi đáp, mã giảm giá) · nhân viên (xử lý đơn, gỡ đánh giá không phù hợp, lập yêu cầu nhập,
-nhập kho, không vào được chức năng quản trị) · quản trị (duyệt nhập, hoàn tiền, tạo mã). Kết thúc `shop:reconcile` 8/8 ✓.
+## 5. Trình duyệt 4 vai trò — `tests/Browser/roles.e2e.cjs`
+22 bước, chạy tay (hướng dẫn ở đầu file). Khách (COD, VNPay, thanh toán lại, hủy, ghi chú, hóa đơn, sổ địa chỉ, đánh giá, hỏi đáp,
+áp mã tại chỗ, đổi tỉnh tính lại tiền) · NV bán hàng (xác nhận đơn, gỡ đánh giá, trả lời hỏi đáp, slide, tin tức có ảnh,
+không vào được chức năng quản trị) · NV kho (đăng nhập vào Việc cần làm, quét tem đóng gói, phiếu báo lỗi, in tem QR,
+yêu cầu nhập, đặt NCC, nhập kho) · quản trị (duyệt phiếu lỗi, duyệt nhập, hoàn tiền, tạo mã, trang quản trị trên điện thoại 390px).
+Kiểm cả lỗi JS, lỗi 5xx và vi phạm CSP. Kết thúc `shop:reconcile` 10/10 ✓.
 
 ## Lỗi tìm được và đã sửa (mỗi lỗi có test đỏ -> xanh)
 | # | Mức | Lỗi | Sửa |

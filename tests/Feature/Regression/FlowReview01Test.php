@@ -55,6 +55,9 @@ class FlowReview01Test extends TestCase
             ->assertSee('data-testid="tasks-fulfillment"', false)->assertSee('data-testid="tasks-purchasing"', false)
             ->assertDontSee('data-testid="tasks-orders"', false)->assertSee($toPack->code)->assertDontSee($toConfirm->code);
         $this->assertSame(1, $this->taskCount($page->getContent(), 'pack'));
+        $unprinted = $this->taskCount($page->getContent(), 'unprinted');                 // chậu mẫu chưa in tem: nhiều chậu nhưng là 1 việc
+        $this->assertGreaterThan(1, $unprinted);
+        $this->assertLessThan($unprinted, $this->menuCount($page->getContent()));
 
         $admin = $this->admin();
         $page = $this->actingAs($admin)->get(route('admin.tasks'))->assertOk()->assertSee('data-testid="tasks-admin"', false)
