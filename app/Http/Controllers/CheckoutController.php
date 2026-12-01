@@ -8,7 +8,6 @@ use App\Exceptions\BusinessException;
 use App\Exceptions\CouponNotApplicableException;
 use App\Exceptions\PriceChangedException;
 use App\Http\Requests\PlaceOrderRequest;
-use App\Models\Coupon;
 use App\Notifications\OrderReceived;
 use App\Services\AddressService;
 use App\Services\CartService;
@@ -31,6 +30,9 @@ class CheckoutController extends Controller
 {
     private const COUPON_KEY = 'checkout.coupon';
 
+    /** Khách đã tự chọn / tự bỏ mã: hệ thống không tự đổi sang mã tốt nhất nữa (tới khi đặt xong đơn). */
+    private const CHOICE_KEY = 'checkout.coupon_manual';
+
     private const TOKEN_KEY = 'checkout.token';
 
     public function __construct(private CartService $cart, private PricingService $pricing) {}
@@ -50,12 +52,27 @@ class CheckoutController extends Controller
         $addresses = $user->addresses()->get();
         $default = $addresses->firstWhere('is_default', true) ?? $addresses->first();
         $province = old('province', $default?->province);
+        $offers = null;
         try {
-            $quote = $this->pricing->quoteCart($user, $this->cart->items(), $couponCode, $province);
+            // Danh sách voucher (mã của khách + mã chung hiện cho khách) và mã tốt nhất cho đơn này (30/11)
+            $offers = $this->pricing->couponOffers($user, $this->cart->items(), $province);
+            if (! session(self::CHOICE_KEY) && ($offers['best']?->coupon->code) !== $couponCode) {
+                $couponCode = $offers['best']?->coupon->code;                  // chưa tự chọn: tự áp mã tốt nhất
+                $couponCode === null ? session()->forget(self::COUPON_KEY) : session([self::COUPON_KEY => $couponCode]);
+                if ($offers['best'] !== null) {
+                    session()->now('success', "Đã tự áp mã tốt nhất {$couponCode}: tiết kiệm thêm ".Format::money($offers['best']->saving).'. Bạn có thể đổi mã khác.');
+                }
+            }
+            $match = collect($offers['offers'])->first(fn ($o) => $o->usable() && $o->coupon->code === $couponCode);
+            $quote = match (true) {
+                $couponCode === null => $offers['base'],
+                $match !== null => $match->quote,
+                default => $this->pricing->quoteCart($user, $this->cart->items(), $couponCode, $province),   // mã gõ tay không có trong danh sách
+            };
         } catch (CouponNotApplicableException $e) {
             session()->forget(self::COUPON_KEY);                     // mã hết hiệu lực -> bỏ mã, báo khách
             session()->now('error', $e->getMessage().' Mã đã được gỡ khỏi đơn.');
-            $quote = $this->pricing->quoteCart($user, $this->cart->items(), null, $province);
+            $quote = $offers !== null ? $offers['base'] : $this->pricing->quoteCart($user, $this->cart->items(), null, $province);
         } catch (BusinessException $e) {
             return redirect()->route('cart.index')->with('error', $e->getMessage());
         }
@@ -71,8 +88,8 @@ class CheckoutController extends Controller
             'methods' => PaymentMethod::available(),
             'token' => session(self::TOKEN_KEY),
             'nextTier' => $user->tier->next(),
-            // "Mã của tôi" còn dùng được: bấm để áp nhanh (hạn gần nhất trước)
-            'myCoupons' => Coupon::walletUsable($user->id)->orderBy('ends_at')->take(5)->get(),
+            'offers' => $offers !== null ? $offers['offers'] : [],
+            'autoCoupon' => ! session(self::CHOICE_KEY),
         ]);
     }
 
@@ -107,7 +124,7 @@ class CheckoutController extends Controller
         if ($quote->coupon === null) {                                // mã không cộng dồn, ưu đãi hạng lợi hơn
             return back()->with('warning', $quote->notices[0] ?? 'Mã không được áp dụng.');
         }
-        session([self::COUPON_KEY => $quote->coupon->code]);
+        session([self::COUPON_KEY => $quote->coupon->code, self::CHOICE_KEY => true]);
 
         return back()->with('success', "Đã áp dụng mã {$quote->coupon->code}: giảm ".Format::money($quote->couponBenefit()).'.');
     }
@@ -115,6 +132,7 @@ class CheckoutController extends Controller
     public function removeCoupon(): RedirectResponse
     {
         session()->forget(self::COUPON_KEY);
+        session([self::CHOICE_KEY => true]);                        // khách tự bỏ mã: không tự áp lại
 
         return back()->with('success', 'Đã bỏ mã giảm giá.');
     }
@@ -140,7 +158,7 @@ class CheckoutController extends Controller
 
         $isNew = $order->wasRecentlyCreated;
         $this->cart->clear();
-        session()->forget([self::COUPON_KEY, self::TOKEN_KEY]);
+        session()->forget([self::COUPON_KEY, self::CHOICE_KEY, self::TOKEN_KEY]);
 
         if ($isNew) {
             if ($request->boolean('save_address') || ! $user->addresses()->exists()) {

@@ -1,7 +1,8 @@
 /*
- * Kịch bản trình duyệt 3 vai trò (khách / nhân viên / quản trị) — H5, bổ sung H8 (CSP, thanh toán lại, trang lỗi),
- * 26/11: quét mã từng chậu khi đóng gói, phiếu báo lỗi, in tem QR, bong bóng mạng xã hội.
- * Chuẩn bị: php artisan migrate:fresh --seed ; php artisan storage:link ; tạo nhân viên staff@greenlife.test / 123456 ;
+ * Kịch bản trình duyệt 4 vai trò (khách / NV bán hàng / NV kho / quản trị) — H5, bổ sung H8 (CSP, thanh toán lại, trang lỗi),
+ * 26/11: quét mã từng chậu khi đóng gói, phiếu báo lỗi, in tem QR, bong bóng mạng xã hội. 30/11: tách NV kho / NV bán hàng.
+ * Chuẩn bị: php artisan migrate:fresh --seed ; php artisan storage:link ; tạo NV bán hàng staff@greenlife.test và
+ *           NV kho kho@greenlife.test (role warehouse), mật khẩu 123456 ;
  *           PAYMENT_GATEWAY=fake, APP_ENV=local ; php artisan serve
  * (Máy không có internet: thêm E2E_STUB_CDN=1 để giả lập CDN, vẫn kiểm được CSP)
  * Chạy:     npm i -D playwright && npx playwright install chromium && APP_URL=http://127.0.0.1:8000 node tests/Browser/roles.e2e.cjs
@@ -43,8 +44,9 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     await p.waitForFunction(([w, c]) => [...document.querySelectorAll('[data-scan-status]')].some(s => s.textContent.includes(w + ' ' + c)), [okWord, shown], { timeout: 5000 }); };
   const expect = async (p, text) => { if (!(await p.content()).includes(text)) throw new Error('không thấy: ' + text); };
 
-  const customer = await ctx(), staff = await ctx(), admin = await ctx();
-  await login(customer, 'khach@greenlife.test'); await login(staff, 'staff@greenlife.test'); await login(admin, 'admin@greenlife.test');
+  const customer = await ctx(), staff = await ctx(), kho = await ctx(), admin = await ctx();
+  await login(customer, 'khach@greenlife.test'); await login(staff, 'staff@greenlife.test'); await login(kho, 'kho@greenlife.test');
+  await login(admin, 'admin@greenlife.test');
   let orderUrl;
 
   // ===== KHÁCH: đặt COD
@@ -62,28 +64,31 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     if (!(await customer.isVisible('#print-btn'))) throw new Error('thiếu nút in');
   });
   // ===== NHÂN VIÊN: xử lý đơn
-  await step('nhân viên: xác nhận -> quét mã từng chậu khi đóng gói -> giao -> hoàn thành', async () => {
+  await step('NV bán hàng xác nhận -> NV kho quét mã từng chậu khi đóng gói -> giao -> hoàn thành', async () => {
     await staff.goto(B + '/admin/orders'); await click(staff, 'text=Chi tiết'); await expect(staff, 'Ghi chú của khách:');
-    await click(staff, 'text=Xác nhận đơn');
-    if (!(await staff.isDisabled('[data-pack-submit]'))) throw new Error('chưa quét mà nút giao không bị khóa');
-    const lines = JSON.parse(await staff.textContent('#dong-goi [data-pack-lines]'));
+    await click(staff, 'text=Xác nhận đơn'); await expect(staff, 'Bước tiếp theo do NV kho làm');
+    if (await staff.isVisible('#dong-goi')) throw new Error('NV bán hàng thấy khung đóng gói');
+    await kho.goto(staff.url());
+    if (!(await kho.isDisabled('[data-pack-submit]'))) throw new Error('chưa quét mà nút giao không bị khóa');
+    if (await kho.isVisible('text=Hủy đơn')) throw new Error('NV kho thấy nút hủy đơn');
+    const lines = JSON.parse(await kho.textContent('#dong-goi [data-pack-lines]'));
     for (const l of lines) {
-      for (const code of await shelfCodes(staff, l.plant, l.qty)) await scan(staff, '#pack-scan-input', code, 'Đã nhận');   // máy quét USB: gõ mã + Enter
+      for (const code of await shelfCodes(kho, l.plant, l.qty)) await scan(kho, '#pack-scan-input', code, 'Đã nhận');   // máy quét USB: gõ mã + Enter
     }
-    await staff.fill('input[name=shipping_carrier]', 'GHN'); await staff.fill('input[name=tracking_code]', 'E2E-STAFF');
-    await click(staff, 'text=Giao cho vận chuyển'); await expect(staff, 'Đã giao cho đơn vị vận chuyển');
-    await click(staff, 'text=Giao thành công'); await expect(staff, 'Đơn đã hoàn thành');
+    await kho.fill('input[name=shipping_carrier]', 'GHN'); await kho.fill('input[name=tracking_code]', 'E2E-STAFF');
+    await click(kho, 'text=Giao cho vận chuyển'); await expect(kho, 'Đã giao cho đơn vị vận chuyển');
+    await click(kho, 'text=Giao thành công'); await expect(kho, 'Đơn đã hoàn thành');
   });
-  await step('nhân viên: lập phiếu báo lỗi bằng quét tem; quản trị viên duyệt -> xuất hủy', async () => {
-    const [code] = await shelfCodes(staff, 2, 1);
-    await staff.goto(B + '/admin/defect-reports/create'); await scan(staff, '#defect-scan-input', code, 'Đã thêm');
-    await click(staff, 'text=Gửi phiếu chờ duyệt'); await expect(staff, 'chờ quản trị viên duyệt');
-    const url = staff.url();
+  await step('NV kho: lập phiếu báo lỗi bằng quét tem; quản trị viên duyệt -> xuất hủy', async () => {
+    const [code] = await shelfCodes(kho, 2, 1);
+    await kho.goto(B + '/admin/defect-reports/create'); await scan(kho, '#defect-scan-input', code, 'Đã thêm');
+    await click(kho, 'text=Gửi phiếu chờ duyệt'); await expect(kho, 'chờ quản trị viên duyệt');
+    const url = kho.url();
     await admin.goto(url); await click(admin, 'text=Duyệt & xuất hủy 1 chậu'); await expect(admin, 'Đã duyệt, đã xuất hủy');
   });
   await step('in tem QR: trang tem vẽ được mã QR (thư viện tự host, CSP cho phép)', async () => {
-    await staff.goto(B + '/admin/units/labels?plant=3');
-    const svgs = await staff.$$eval('.label .qr svg', s => s.length), labels = await staff.$$eval('.label', s => s.length);
+    await kho.goto(B + '/admin/units/labels?plant=3');
+    const svgs = await kho.$$eval('.label .qr svg', s => s.length), labels = await kho.$$eval('.label', s => s.length);
     if (!labels || svgs !== labels) throw new Error('QR vẽ ' + svgs + '/' + labels + ' tem');
   });
   await step('nhân viên: không thấy menu quản trị tiền / mã / hạng', async () => {
@@ -150,18 +155,18 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     const imgs = await customer.$$eval('.gg-article-cover img, .gg-article-body img', l => l.map(i => i.complete && i.naturalWidth > 0 && i.getAttribute('src').startsWith('/storage/articles/')));
     if (imgs.length !== 2 || imgs.includes(false)) throw new Error('ảnh bài viết không hiện: ' + JSON.stringify(imgs));
   });
-  await step('nhân viên: lập yêu cầu nhập từ cây dưới ngưỡng, gửi duyệt, KHÔNG tự duyệt được', async () => {
-    await staff.goto(B + '/admin/purchase-requests'); await click(staff, 'text=Lập từ cây dưới ngưỡng');
-    await click(staff, 'button:has-text("Gửi duyệt")'); await expect(staff, 'Chờ quản trị viên khác người lập duyệt');
+  await step('NV kho: lập yêu cầu nhập từ cây dưới ngưỡng, gửi duyệt, KHÔNG tự duyệt được', async () => {
+    await kho.goto(B + '/admin/purchase-requests'); await click(kho, 'text=Lập từ cây dưới ngưỡng');
+    await click(kho, 'button:has-text("Gửi duyệt")'); await expect(kho, 'Chờ quản trị viên khác người lập duyệt');
   });
   // ===== QUẢN TRỊ: duyệt yêu cầu nhập; nhân viên nhập kho
-  await step('quản trị: duyệt yêu cầu nhập; nhân viên lập phiếu + nhập kho', async () => {
+  await step('quản trị: duyệt yêu cầu nhập; NV kho lập phiếu + nhập kho', async () => {
     await admin.goto(B + '/admin/purchase-requests'); await click(admin, 'text=Chi tiết');
     await click(admin, 'text=Duyệt (theo số'); await expect(admin, 'Đã duyệt');
-    await staff.goto(B + '/admin/purchase-requests'); await click(staff, 'text=Chi tiết');
-    await click(staff, 'button:has-text("Đã đặt hàng với NCC")'); await expect(staff, 'Đã ghi nhận đặt hàng nhà cung cấp');   // bắt buộc từ 30/11
-    await click(staff, 'text=Lập phiếu nhập'); await click(staff, 'text=Lưu phiếu nháp');
-    await click(staff, 'button:has-text("Nhập kho")'); await expect(staff, 'Đã nhập kho');
+    await kho.goto(B + '/admin/purchase-requests'); await click(kho, 'text=Chi tiết');
+    await click(kho, 'button:has-text("Đã đặt hàng với NCC")'); await expect(kho, 'Đã ghi nhận đặt hàng nhà cung cấp');   // bắt buộc từ 30/11
+    await click(kho, 'text=Lập phiếu nhập'); await click(kho, 'text=Lưu phiếu nháp');
+    await click(kho, 'button:has-text("Nhập kho")'); await expect(kho, 'Đã nhập kho');
   });
   // ===== KHÁCH: đơn VNPay rồi hủy -> quản trị hoàn tiền
   await step('khách: đơn VNPay, thanh toán, tự hủy', async () => {

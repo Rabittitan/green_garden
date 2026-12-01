@@ -47,7 +47,7 @@ class FlowOverlap30Test extends TestCase
 
     private function report(PlantUnit $pot): string
     {
-        return app(DefectReportService::class)->create(User::factory()->staff()->create(), [$pot->code => ['type' => 'dead', 'note' => 'Cây chết']], null)->code;
+        return app(DefectReportService::class)->create(User::factory()->warehouse()->create(), [$pot->code => ['type' => 'dead', 'note' => 'Cây chết']], null)->code;
     }
 
     public function test_pot_held_by_a_pending_defect_report_cannot_be_packed(): void
@@ -136,7 +136,7 @@ class FlowOverlap30Test extends TestCase
     public function test_receipt_needs_the_order_step_and_keeps_the_ordered_supplier(): void
     {
         $purchases = app(PurchaseService::class);
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         [$ordered, $other] = [Supplier::where('code', 'NCC-001')->firstOrFail(), Supplier::where('code', 'NCC-002')->firstOrFail()];
         $pr = $purchases->createRequest($staff, [1 => ['quantity' => 5, 'estimated_unit_cost' => 100000]]);
         $purchases->transition($pr, PurchaseRequestStatus::Submitted, $staff);
@@ -195,7 +195,7 @@ class FlowOverlap30Test extends TestCase
         $orders->ship($order->refresh(), 'GHN', 'H1', $this->admin());
         $orders->markReturning($order->refresh(), ActorType::Staff, $this->admin(), 'Khách không nhận');
         $item = $order->items()->sole();
-        $orders->receiveReturn($order->refresh(), [$item->id => ['good' => 2, 'damaged' => 0]], User::factory()->staff()->create(), 300000);
+        $orders->receiveReturn($order->refresh(), [$item->id => ['good' => 2, 'damaged' => 0]], User::factory()->warehouse()->create(), 300000);
         $refund = $order->refunds()->sole();
         $this->assertSame(300000, $refund->amount);                                     // nhân viên đề xuất 300.000đ
 

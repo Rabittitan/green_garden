@@ -28,6 +28,7 @@
         <form action="{{ route('admin.customers.gift', $customer) }}" method="POST" class="card card-body shadow-sm mb-3" id="tang-ma">@csrf
             <h6 class="fw-bold"><i class="fa fa-gift text-green"></i> Tặng mã cho khách</h6>
             @include('admin.coupon-gifts._fields', ['g' => null])
+            <input name="reason" maxlength="255" class="form-control form-control-sm mt-2" placeholder="Lý do (không bắt buộc, ghi vào mã)" aria-label="Lý do tặng mã">
             <button class="btn btn-green btn-sm mt-2">Tặng mã</button>
         </form>
         <form action="{{ route('admin.customers.toggle', $customer) }}" method="POST" class="mb-3">@csrf

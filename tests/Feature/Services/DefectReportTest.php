@@ -48,7 +48,7 @@ class DefectReportTest extends TestCase
     public function test_staff_reports_with_photos_and_another_admin_writes_off_exactly_those_pots(): void
     {
         Storage::fake('public');
-        $staff = User::factory()->staff()->create(['permissions' => ['inventory']]);
+        $staff = User::factory()->warehouse()->create(['permissions' => ['inventory']]);
         [$a, $b] = $this->shelf(1, 2);
         $c = $this->shelf(3, 1)[0];
         [$s1, $s3] = [$this->stock(1), $this->stock(3)];
@@ -103,7 +103,7 @@ class DefectReportTest extends TestCase
 
     public function test_only_pots_in_stock_and_not_already_reported_can_be_reported(): void
     {
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         [$a, $b] = $this->shelf(1, 2);
         $this->defects()->create($staff, [$a => ['type' => 'dead']], null);
         $o = app(OrderService::class)->confirm($this->place(cart: [3 => 1]), $this->admin());
@@ -133,7 +133,7 @@ class DefectReportTest extends TestCase
     public function test_approval_rechecks_pots_after_locking(): void
     {
         $code = $this->shelf(16, 1)[0];                                       // cây #16 chỉ có 1 chậu
-        $report = $this->defects()->create(User::factory()->staff()->create(), [$code => ['type' => 'dead']], null);
+        $report = $this->defects()->create(User::factory()->warehouse()->create(), [$code => ['type' => 'dead']], null);
         $o = app(OrderService::class)->confirm($this->place(cart: [16 => 1]), $this->admin());   // khách đặt đúng chậu cuối
         try {
             $this->defects()->approve($report, $this->admin());
@@ -157,7 +157,7 @@ class DefectReportTest extends TestCase
 
     public function test_report_groups_losses_by_type_plant_and_supplier(): void
     {
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         $purchases = app(PurchaseService::class);
         $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null, [5 => ['quantity_received' => 3, 'unit_cost' => 40000]]);
         $purchases->completeReceipt($receipt, $this->admin()->id);
@@ -193,11 +193,11 @@ class DefectReportTest extends TestCase
 
     public function test_permissions(): void
     {
-        $report = $this->defects()->create(User::factory()->staff()->create(), [$this->shelf(1, 1)[0] => ['type' => 'dead']], null);
+        $report = $this->defects()->create(User::factory()->warehouse()->create(), [$this->shelf(1, 1)[0] => ['type' => 'dead']], null);
         $this->actingAs(User::factory()->staff()->create(['permissions' => ['orders']]));
         $this->get(route('admin.defect-reports.create'))->assertNoAccess();
         $this->get(route('admin.defects.report'))->assertNoAccess();
-        $this->actingAs(User::factory()->staff()->create(['permissions' => ['inventory']]));
+        $this->actingAs(User::factory()->warehouse()->create(['permissions' => ['inventory']]));
         $this->get(route('admin.defect-reports.show', $report))->assertOk()->assertSee('chờ quản trị viên duyệt');
         $this->post(route('admin.defect-reports.reject', $report), ['reason' => 'x'])->assertNoAccess();
         $this->actingAs(User::factory()->staff()->create(['permissions' => ['reports']]))->get(route('admin.defects.report'))->assertOk();

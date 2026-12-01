@@ -13,13 +13,13 @@
 @php
     $me = auth()->user();
     $isAdmin = $me->isAdmin();
-    // [route, mẫu route để tô sáng, icon, nhãn, quyền cần có]. Nhân viên chỉ thấy mục được cấp quyền (trang Nhân viên);
+    // [route, mẫu route để tô sáng, icon, nhãn, quyền cần có (1 nhóm hoặc danh sách: có một trong các nhóm)]. Nhân viên chỉ thấy mục được cấp quyền (trang Nhân viên);
     // nhóm "Quản trị" chỉ hiện với quản trị viên (nhân viên không thấy cả tiêu đề nhóm). Nhóm rỗng thì ẩn tiêu đề.
     $groups = [
         'Bán hàng' => [
             ['admin.dashboard', 'admin.dashboard', 'fa-chart-line', 'Thống kê', 'reports'],
-            ['admin.defects.report', 'admin.defects.report', 'fa-chart-pie', 'Báo cáo hàng lỗi', 'reports'],
-            ['admin.orders.index', 'admin.orders.*', 'fa-receipt', 'Đơn hàng', 'orders'],
+            ['admin.defects.report', 'admin.defects.report', 'fa-chart-pie', 'Báo cáo hàng lỗi', ['reports', 'inventory']],
+            ['admin.orders.index', 'admin.orders.*', 'fa-receipt', 'Đơn hàng', ['orders', 'fulfillment']],
             ['admin.reviews.index', 'admin.reviews.*', 'fa-star', 'Đánh giá', 'reviews'],
             ['admin.comments.index', 'admin.comments.*', 'fa-comments', 'Hỏi đáp', 'reviews'],
             ['admin.articles.index', 'admin.articles.*', 'fa-newspaper', 'Tin tức', 'content'],
@@ -47,7 +47,7 @@
         ],
     ];
     $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items,
-        fn ($i) => $i[4] === 'admin' ? $isAdmin : $me->hasPermission($i[4]))), $groups));
+        fn ($i) => $i[4] === 'admin' ? $isAdmin : $me->hasAnyPermission(...(array) $i[4]))), $groups));
 @endphp
 <div class="gg-admin-shell">
     {{-- ===== MENU TRÁI (điện thoại: trượt ra khi bấm nút menu) ===== --}}

@@ -4,6 +4,7 @@ namespace Tests\Feature\Audit;
 
 use App\Enums\PaymentMethod;
 use App\Enums\StaffPermission;
+use App\Enums\UserRole;
 use App\Models\Article;
 use App\Models\Comment;
 use App\Models\Coupon;
@@ -22,6 +23,7 @@ use App\Models\User;
 use App\Models\UserAddress;
 use App\Services\CommentService;
 use App\Services\PurchaseService;
+use App\Support\NoAccessRedirect;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RouteDef;
 use Illuminate\Support\Facades\Route;
@@ -77,7 +79,8 @@ class RoutePermissionMatrixTest extends TestCase
     public function test_every_admin_route_is_protected_by_role(): void
     {
         $fx = $this->fixtures();
-        $staff = User::factory()->staff()->create();
+        $sales = User::factory()->staff()->create();                         // NV bán hàng, đủ quyền của vai trò
+        $warehouse = User::factory()->warehouse()->create();                 // NV kho, đủ quyền của vai trò
         $checked = 0;
 
         foreach ($this->adminRoutes() as $r) {
@@ -91,9 +94,13 @@ class RoutePermissionMatrixTest extends TestCase
             $this->call($method, $url)->assertRedirect(route('login'));
             $this->actingAs($this->customer())->call($method, $url)->assertNoAccess('home');      // khách -> trang chủ shop
 
-            $staffDenied = $this->isDenied($this->actingAs($staff)->call($method, $url));
-            $adminOnly ? $this->assertTrue($staffDenied, "Nhân viên vào được route chỉ dành cho quản trị: {$r->getName()}")
-                : $this->assertFalse($staffDenied, "Nhân viên bị chặn nhầm ở {$r->getName()}");
+            $salesDenied = $this->isDenied($this->actingAs($sales)->call($method, $url));
+            $warehouseDenied = $this->isDenied($this->actingAs($warehouse)->call($method, $url));
+            if ($adminOnly) {
+                $this->assertTrue($salesDenied && $warehouseDenied, "Nhân viên vào được route chỉ dành cho quản trị: {$r->getName()}");
+            } else {
+                $this->assertFalse($salesDenied && $warehouseDenied, "Không nhân viên nào vào được {$r->getName()}");
+            }
             $this->assertFalse($this->isDenied($this->actingAs($this->admin())->call($method, $url)), "Quản trị bị chặn ở {$r->getName()}");
             $checked++;
         }
@@ -101,8 +108,8 @@ class RoutePermissionMatrixTest extends TestCase
     }
 
     /**
-     * Phân quyền nhân viên (đợt 2): route nào gắn 'admin:<quyền>' thì nhân viên THIẾU quyền đó bị chặn (về trang đầu khu quản trị)
-     * (trước khi nạp model: không dò được id), nhân viên CHỈ có đúng quyền đó thì vào được. Tự đọc router.
+     * Phân quyền nhân viên: route gắn 'admin:<quyền>[,<quyền>...]' thì nhân viên KHÔNG có nhóm nào trong đó bị chặn (về trang đầu
+     * của mình), nhân viên CHỈ có một nhóm trong đó (đúng vai trò sở hữu nhóm) thì vào được. Tự đọc router.
      */
     public function test_staff_permission_groups_guard_their_routes(): void
     {
@@ -115,19 +122,39 @@ class RoutePermissionMatrixTest extends TestCase
             if ($needed->isEmpty() || in_array('admin:admin', $r->gatherMiddleware(), true)) {
                 continue;
             }
-            $this->assertCount(1, $needed, "Route {$r->getName()} gắn nhiều nhóm quyền");
-            $perm = $needed->first();
-            $this->assertContains($perm, $perms, "Route {$r->getName()} dùng quyền lạ: {$perm}");
+            $this->assertCount(1, $needed, "Route {$r->getName()} gắn nhiều middleware nhóm quyền");
+            $group = explode(',', $needed->first());
             $method = $r->methods()[0];
             $url = $this->url($r, $fx);
-
-            $without = User::factory()->staff()->create(['permissions' => array_values(array_diff($perms, [$perm]))]);
-            $this->actingAs($without)->call($method, $url)->assertNoAccess($perm === 'reports' ? 'admin.orders.index' : 'admin.dashboard');   // -> trang đầu của nhân viên
-            $only = User::factory()->staff()->create(['permissions' => [$perm]]);
-            $this->assertFalse($this->isDenied($this->actingAs($only)->call($method, $url)), "Nhân viên có quyền {$perm} bị chặn ở {$r->getName()}");
+            foreach ($group as $perm) {
+                $this->assertContains($perm, $perms, "Route {$r->getName()} dùng quyền lạ: {$perm}");
+                $role = UserRole::forPermission($perm);
+                $without = User::factory()->create(['role' => $role->value,
+                    'permissions' => array_values(array_diff($role->allowedPermissionValues(), $group))]);
+                $this->actingAs($without)->call($method, $url)->assertNoAccess(NoAccessRedirect::adminLanding($without));   // -> trang đầu của nhân viên
+                $only = User::factory()->create(['role' => $role->value, 'permissions' => [$perm]]);
+                $this->assertFalse($this->isDenied($this->actingAs($only)->call($method, $url)), "Nhân viên có quyền {$perm} bị chặn ở {$r->getName()}");
+            }
             $checked++;
         }
         $this->assertGreaterThan(40, $checked);
+    }
+
+    /** Vai trò mới 30/11: NV kho không xác nhận / hủy đơn được, NV bán hàng không đóng gói / giao / nhận hàng hoàn được. */
+    public function test_order_steps_are_split_between_sales_and_warehouse(): void
+    {
+        $sell = ['admin.orders.confirm', 'admin.orders.cancel', 'admin.orders.returning', 'admin.orders.cancel-return'];
+        $ship = ['admin.orders.ship', 'admin.orders.complete', 'admin.orders.receive-return'];
+        $routes = collect($this->adminRoutes())->keyBy(fn ($r) => $r->getName());
+        foreach ($sell as $name) {
+            $this->assertContains('admin:orders', $routes[$name]->gatherMiddleware(), $name);
+        }
+        foreach ($ship as $name) {
+            $this->assertContains('admin:fulfillment', $routes[$name]->gatherMiddleware(), $name);
+        }
+        $this->assertSame([], array_intersect(UserRole::Staff->allowedPermissionValues(), UserRole::Warehouse->allowedPermissionValues()));
+        $this->assertFalse(User::factory()->staff()->create()->hasPermission('fulfillment'));
+        $this->assertFalse(User::factory()->warehouse()->create(['permissions' => ['orders', 'inventory']])->hasPermission('orders'));   // không cấp chéo
     }
 
     /** F2: không lộ id nào tồn tại qua 404 / 403: id có hay không đều bị chuyển về như nhau. */

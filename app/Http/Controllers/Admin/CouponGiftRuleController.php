@@ -6,6 +6,7 @@ use App\Enums\CouponType;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\CouponGiftRule;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\CouponGiftService;
 use Illuminate\Contracts\View\View;
@@ -46,17 +47,31 @@ class CouponGiftRuleController extends Controller
         return redirect()->route('admin.coupon-gifts.index')->with('success', 'Đã cập nhật luật tặng mã (mã đã tặng trước đó giữ nguyên).');
     }
 
-    /** Tặng tay 1 mã cho 1 khách (từ trang chi tiết khách hàng). */
+    /** Tặng tay 1 mã cho 1 khách (từ trang chi tiết khách hàng, chỉ quản trị viên). */
     public function giftToCustomer(Request $request, User $user, CouponGiftService $gifts): RedirectResponse
     {
         $data = $this->validated($request, false);
         try {
-            $coupon = $gifts->giftManually($user, $data, $request->user());
+            $coupon = $gifts->giftManually($user, $data, $request->user(), $request->input('reason'));
         } catch (BusinessException $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return back()->with('success', "Đã tặng mã {$coupon->code} cho {$user->name} (đã gửi email báo khách).");
+    }
+
+    /** NV bán hàng / quản trị viên tặng mã cho khách của đơn (trang chi tiết đơn, 30/11): nhân viên có hạn mức (config/shop.php). */
+    public function giftFromOrder(Request $request, Order $order, CouponGiftService $gifts): RedirectResponse
+    {
+        $data = $this->validated($request, false);
+        $reason = $request->validate(['reason' => [$request->user()->isAdmin() ? 'nullable' : 'required', 'string', 'max:255']], [], ['reason' => 'lý do'])['reason'] ?? null;
+        try {
+            $coupon = $gifts->giftManually($order->user, $data, $request->user(), $reason, $order);
+        } catch (BusinessException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Đã tặng mã {$coupon->code} cho {$order->user->name} (đã gửi email báo khách).");
     }
 
     /** @return array<string, mixed> */

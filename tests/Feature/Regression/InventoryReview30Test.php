@@ -113,7 +113,7 @@ class InventoryReview30Test extends TestCase
 
     public function test_receipt_lines_need_a_real_unit_cost(): void
     {
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         $supplier = Supplier::where('is_active', true)->firstOrFail();
         try {
             $this->purchases()->createReceipt($staff, $supplier, null, [3 => ['quantity_received' => 100, 'unit_cost' => 0]]);
@@ -134,7 +134,7 @@ class InventoryReview30Test extends TestCase
 
     public function test_ad_hoc_receipt_must_be_received_by_another_admin(): void
     {
-        $staff = User::factory()->staff()->create();
+        $staff = User::factory()->warehouse()->create();
         $supplier = Supplier::where('is_active', true)->firstOrFail();
         $receipt = $this->purchases()->createReceipt($staff, $supplier, null, [3 => ['quantity_received' => 4, 'unit_cost' => 80000]]);
         $stock = $this->stock(3);

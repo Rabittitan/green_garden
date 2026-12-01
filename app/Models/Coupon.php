@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $starts_at
  * @property Carbon|null $ends_at
  * @property bool $is_active
+ * @property bool $is_public hiện cho mọi khách ở trang thanh toán (mã chung)
  * @property int|null $created_by
  * @property int|null $owner_user_id
  * @property int|null $gift_rule_id
@@ -48,7 +49,7 @@ class Coupon extends Model
     protected $fillable = [
         'code', 'name', 'description', 'type', 'value', 'max_discount_amount', 'min_order_amount',
         'scope', 'min_tier_id', 'combinable_with_tier', 'usage_limit', 'usage_limit_per_user',
-        'first_order_only', 'starts_at', 'ends_at', 'is_active', 'created_by',
+        'first_order_only', 'starts_at', 'ends_at', 'is_active', 'is_public', 'created_by',
     ];
 
     protected function casts(): array
@@ -65,6 +66,7 @@ class Coupon extends Model
             'combinable_with_tier' => 'boolean',
             'first_order_only' => 'boolean',
             'is_active' => 'boolean',
+            'is_public' => 'boolean',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
         ];
@@ -95,6 +97,36 @@ class Coupon extends Model
             ->where(fn ($w) => $w->whereNull('ends_at')->orWhere('ends_at', '>', now()))
             ->where(fn ($w) => $w->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'));
     }
+
+    /**
+     * Mã hiện ở trang thanh toán của 1 khách: mã riêng của khách + mã chung được bật "hiện cho khách";
+     * đang bật, đã tới giờ, chưa hết hạn, còn lượt. Điều kiện đơn / hạng / lượt của khách xét khi báo giá.
+     *
+     * @param  Builder<static>  $q
+     * @return Builder<static>
+     */
+    public function scopeOfferedTo(Builder $q, int $userId): Builder
+    {
+        return $q->where(fn ($w) => $w->where('owner_user_id', $userId)->orWhere(fn ($p) => $p->whereNull('owner_user_id')->where('is_public', true)))
+            ->where('is_active', true)
+            ->where(fn ($w) => $w->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($w) => $w->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+            ->where(fn ($w) => $w->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit'));
+    }
+
+    /** Trạng thái hiển thị cho trang quản lý: đang chạy / sắp chạy / hết hạn (hoặc hết lượt) / tắt. */
+    public function lifecycle(): string
+    {
+        return match (true) {
+            ! $this->is_active => 'off',
+            $this->ends_at !== null && $this->ends_at->isPast(), $this->usage_limit !== null && $this->used_count >= $this->usage_limit => 'ended',
+            $this->starts_at !== null && $this->starts_at->isFuture() => 'upcoming',
+            default => 'running',
+        };
+    }
+
+    public const LIFECYCLES = ['running' => ['Đang chạy', 'bg-success'], 'upcoming' => ['Sắp chạy', 'bg-info text-dark'],
+        'ended' => ['Hết hạn / hết lượt', 'bg-secondary'], 'off' => ['Đang tắt', 'bg-warning text-dark']];
 
     /** Mô tả ngắn quyền lợi, vd "Giảm 10% (tối đa 50.000đ)" / "Giảm 30.000đ" / "Miễn phí vận chuyển". */
     public function benefitText(): string

@@ -48,8 +48,15 @@ class UserFactory extends Factory
         return $this->state(fn () => ['role' => 'admin']);
     }
 
+    /** NV bán hàng (giá trị DB 'staff'). */
     public function staff(): static
     {
         return $this->state(fn () => ['role' => 'staff']);
+    }
+
+    /** NV kho. */
+    public function warehouse(): static
+    {
+        return $this->state(fn () => ['role' => 'warehouse']);
     }
 }

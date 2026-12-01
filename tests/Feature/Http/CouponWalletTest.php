@@ -121,7 +121,7 @@ class CouponWalletTest extends TestCase
         $c = app(CouponGiftService::class)->giftManually($this->customer(), ['name' => 'Quà', 'type' => 'fixed', 'value' => 20000, 'valid_days' => 7], $this->admin());
         $this->actingAs($this->customer());
         session(['cart' => [1 => 1]]);
-        $this->get(route('checkout.form'))->assertOk()->assertSee('data-testid="my-coupons"', false)->assertSee($c->code);
+        $this->get(route('checkout.form'))->assertOk()->assertSee('data-testid="voucher-list"', false)->assertSee($c->code);   // 30/11: danh sách voucher
         $this->post(route('checkout.coupon.apply'), ['coupon_code' => $c->code])->assertSessionHas('success');
     }
 }

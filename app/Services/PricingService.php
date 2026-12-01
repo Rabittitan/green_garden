@@ -8,6 +8,7 @@ use App\Models\Coupon;
 use App\Models\FlashSaleItem;
 use App\Models\Plant;
 use App\Models\User;
+use App\Services\Pricing\CouponOffer;
 use App\Services\Pricing\Quote;
 use App\Services\Pricing\QuoteLine;
 use App\Support\Allocator;
@@ -45,6 +46,62 @@ class PricingService
      */
     public function quoteCart(User $user, array $cart, ?string $couponCode = null, ?string $province = null): Quote
     {
+        $items = $this->cartItems($cart);
+        $coupon = $couponCode !== null && trim($couponCode) !== '' ? $this->coupons->find($couponCode) : null;
+
+        return $this->quote($user, $items, $coupon, $province);
+    }
+
+    /**
+     * Danh sách voucher ở trang thanh toán (30/11): mã riêng của khách + mã chung "hiện cho khách", mỗi mã kèm số tiền tiết kiệm
+     * hoặc lý do chưa dùng được; đánh dấu mã tốt nhất (tổng thanh toán thấp nhất, tính cả ưu đãi hạng và giảm ship).
+     * Chỉ đọc. Số câu SQL cố định (CouponService::preloadFor), tối đa 30 mã.
+     *
+     * @param  array<int,int>  $cart
+     * @return array{base: Quote, offers: list<CouponOffer>, best: CouponOffer|null}
+     */
+    public function couponOffers(User $user, array $cart, ?string $province = null): array
+    {
+        $items = $this->cartItems($cart);
+        $base = $this->quote($user, $items, null, $province);
+        $coupons = Coupon::offeredTo($user->id)->orderByRaw('owner_user_id IS NULL')->orderByRaw('ends_at IS NULL')->orderBy('ends_at')
+            ->orderBy('id')->limit(30)->get();
+        $offers = [];
+        $this->coupons->preloadFor($coupons, $user);
+        try {
+            foreach ($coupons as $coupon) {
+                try {
+                    $q = $this->quote($user, $items, $coupon, $province);
+                    $offers[] = $q->coupon === null                              // không cộng dồn hạng, ưu đãi hạng lợi hơn
+                        ? new CouponOffer($coupon, null, 0, $q->notices[array_key_last($q->notices) ?? 0] ?? 'Ưu đãi hạng thành viên đang lợi hơn mã này.')
+                        : new CouponOffer($coupon, $q, $base->total() - $q->total(), null);
+                } catch (CouponNotApplicableException $e) {
+                    $offers[] = new CouponOffer($coupon, null, 0, $e->getMessage());
+                }
+            }
+        } finally {
+            $this->coupons->forgetPreloaded();
+        }
+        $best = null;
+        foreach ($offers as $o) {
+            if ($o->usable() && ($best === null || $o->saving > $best->saving)) {
+                $best = $o;
+            }
+        }
+        if ($best !== null) {
+            $best->best = true;
+        }
+        usort($offers, fn (CouponOffer $a, CouponOffer $b) => [$b->usable(), $b->saving] <=> [$a->usable(), $a->saving]);
+
+        return ['base' => $base, 'offers' => $offers, 'best' => $best];
+    }
+
+    /**
+     * @param  array<int,int>  $cart  plant_id => quantity
+     * @return list<array{plant: Plant, quantity: int, flash: FlashSaleItem|null}>
+     */
+    private function cartItems(array $cart): array
+    {
         $plants = Plant::whereIn('id', array_keys($cart))->get()->keyBy('id');
         $flash = $this->flashSales->activeItems(array_map('intval', array_keys($cart)));   // xem trước: không khóa
         $items = [];
@@ -55,9 +112,8 @@ class PricingService
             }
             $items[] = ['plant' => $plant, 'quantity' => (int) $qty, 'flash' => $flash->get((int) $plantId)];
         }
-        $coupon = $couponCode !== null && trim($couponCode) !== '' ? $this->coupons->find($couponCode) : null;
 
-        return $this->quote($user, $items, $coupon, $province);
+        return $items;
     }
 
     /** @param list<array{plant: Plant, quantity: int, flash?: FlashSaleItem|null}> $items */

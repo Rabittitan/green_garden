@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Pricing\QuoteLine;
 use App\Support\Allocator;
 use App\Support\Format;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -27,11 +28,19 @@ use Illuminate\Support\Facades\DB;
  *  - shippingDiscount() : tiền giảm phí ship (free_shipping)
  *  - redeem() / release(): ghi nhận / trả lượt — gọi trong transaction đã khóa coupon
  *  - update():          admin sửa mã (khóa plants -> coupons như checkout; mã đã dùng thì giữ nguyên "luật")
+ *  - preloadFor():      nạp sẵn dữ liệu khi xét NHIỀU mã một lúc (danh sách voucher ở trang thanh toán) để số câu SQL không tăng theo số mã
  */
 class CouponService
 {
     /** Mã đã có người dùng: chỉ được đổi các cột này (không đổi code / loại / giá trị / phạm vi). */
-    public const EDITABLE_WHEN_LOCKED = ['name', 'description', 'usage_limit', 'usage_limit_per_user', 'starts_at', 'ends_at', 'is_active'];
+    public const EDITABLE_WHEN_LOCKED = ['name', 'description', 'usage_limit', 'usage_limit_per_user', 'starts_at', 'ends_at', 'is_active', 'is_public'];
+
+    /**
+     * Dữ liệu nạp sẵn cho 1 khách khi xét nhiều mã (chỉ đọc, không dùng khi đặt hàng: OrderService có instance riêng).
+     *
+     * @var array{user?: int, used?: array<int, int>, hasOrders?: bool, scope?: array<int, list<int>|null>}
+     */
+    private array $preloaded = [];
 
     public function __construct(private InventoryService $inventory) {}
 
@@ -52,6 +61,63 @@ class CouponService
 
             return $coupon;
         }, 3);
+    }
+
+    /** Bật / tắt nhanh từ danh sách mã (khóa dòng mã như sửa mã). */
+    public function toggle(Coupon $coupon): Coupon
+    {
+        return DB::transaction(function () use ($coupon) {
+            $locked = Coupon::whereKey($coupon->id)->lockForUpdate()->firstOrFail();
+            $locked->update(['is_active' => ! $locked->is_active]);
+
+            return $locked;
+        }, 3);
+    }
+
+    /**
+     * Nạp sẵn cho danh sách mã của 1 khách: hạng tối thiểu, phạm vi cây / danh mục, số lượt khách đã dùng, khách đã có đơn chưa.
+     * Số câu SQL cố định, không phụ thuộc số mã.
+     *
+     * @param  Collection<int, Coupon>  $coupons
+     */
+    public function preloadFor(Collection $coupons, User $user): void
+    {
+        $this->preloaded = ['user' => $user->id, 'used' => [], 'scope' => []];
+        if ($coupons->isEmpty()) {
+            return;
+        }
+        $coupons->load(['minTier', 'plants', 'categories']);
+        $this->preloaded['used'] = CouponRedemption::where('user_id', $user->id)->where('status', RedemptionStatus::Applied->value)
+            ->whereIn('coupon_id', $coupons->modelKeys())->groupBy('coupon_id')->selectRaw('coupon_id, COUNT(*) c')
+            ->pluck('c', 'coupon_id')->map(fn ($c) => (int) $c)->all();
+        if ($coupons->contains(fn (Coupon $c) => $c->first_order_only)) {
+            $this->preloaded['hasOrders'] = $user->orders()->where('status', '<>', OrderStatus::Cancelled->value)->exists();
+        }
+        $children = null;
+        foreach ($coupons as $c) {
+            $ids = null;
+            if ($c->scope === CouponScope::Plants) {
+                $ids = array_map('intval', $c->plants->modelKeys());
+            } elseif ($c->scope === CouponScope::Categories) {
+                $children ??= Category::query()->get(['id', 'parent_id'])->groupBy('parent_id')
+                    ->map(fn ($g) => $g->pluck('id')->map(fn ($id) => (int) $id)->all())->all();
+                $ids = $frontier = array_map('intval', $c->categories->modelKeys());
+                while ($frontier !== []) {
+                    $next = [];
+                    foreach ($frontier as $id) {
+                        $next = [...$next, ...($children[$id] ?? [])];
+                    }
+                    $frontier = array_values(array_diff($next, $ids));
+                    $ids = [...$ids, ...$frontier];
+                }
+            }
+            $this->preloaded['scope'][$c->id] = $ids;
+        }
+    }
+
+    public function forgetPreloaded(): void
+    {
+        $this->preloaded = [];
     }
 
     /** Xóa mềm: tắt rồi ẩn; đơn cũ vẫn tham chiếu được, mã không được tái sử dụng. */
@@ -134,14 +200,15 @@ class CouponService
             }
         }
 
-        $usedByUser = CouponRedemption::where('coupon_id', $coupon->id)->where('user_id', $user->id)
-            ->where('status', RedemptionStatus::Applied->value)->count();
+        $preloaded = ($this->preloaded['user'] ?? null) === $user->id;
+        $usedByUser = $preloaded ? ($this->preloaded['used'][$coupon->id] ?? 0)
+            : CouponRedemption::where('coupon_id', $coupon->id)->where('user_id', $user->id)->where('status', RedemptionStatus::Applied->value)->count();
         if ($usedByUser >= $coupon->usage_limit_per_user) {
             throw new CouponNotApplicableException('Bạn đã dùng hết lượt cho mã này.');
         }
 
-        if ($coupon->first_order_only
-            && $user->orders()->where('status', '<>', OrderStatus::Cancelled->value)->exists()) {
+        if ($coupon->first_order_only && ($preloaded && isset($this->preloaded['hasOrders']) ? $this->preloaded['hasOrders']
+            : $user->orders()->where('status', '<>', OrderStatus::Cancelled->value)->exists())) {
             throw new CouponNotApplicableException('Mã chỉ dành cho đơn hàng đầu tiên.');
         }
 
@@ -212,7 +279,7 @@ class CouponService
      */
     public function eligibleLines(Coupon $coupon, array $lines): array
     {
-        $ids = match ($coupon->scope) {
+        $ids = array_key_exists($coupon->id, $this->preloaded['scope'] ?? []) ? $this->preloaded['scope'][$coupon->id] : match ($coupon->scope) {
             CouponScope::Order => null,
             CouponScope::Plants => $coupon->plants()->pluck('plants.id')->map(fn ($id) => (int) $id)->all(),
             CouponScope::Categories => Category::withDescendantIds(

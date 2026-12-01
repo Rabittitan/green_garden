@@ -1,4 +1,4 @@
-@php $locked = $coupon->exists && $coupon->isLocked(); $sel = fn ($rel) => old($rel.'_ids', $coupon->exists ? $coupon->{$rel === 'plant' ? 'plants' : 'categories'}->pluck('id')->all() : []); @endphp
+@php $locked = $coupon->exists && $coupon->isLocked(); $sel = fn ($rel) => old($rel.'_ids', $coupon->relationLoaded($rel === 'plant' ? 'plants' : 'categories') ? $coupon->{$rel === 'plant' ? 'plants' : 'categories'}->pluck('id')->all() : []); @endphp
 @if($locked)
     <div class="alert alert-info">Mã đã có {{ $coupon->used_count }} lượt dùng: chỉ đổi được tên, mô tả, thời hạn, số lượt và bật/tắt.</div>
 @endif
@@ -56,10 +56,11 @@
     <div class="col-md-3 mb-3"><label class="form-label">Kết thúc</label>
         <input type="datetime-local" name="ends_at" value="{{ old('ends_at', $coupon->ends_at?->format('Y-m-d\TH:i')) }}" class="form-control"></div>
 </div>
-@foreach(['combinable_with_tier' => 'Cộng dồn với ưu đãi hạng (bỏ chọn: hệ thống chọn ưu đãi lợi hơn cho khách)', 'first_order_only' => 'Chỉ cho đơn đầu tiên', 'is_active' => 'Đang bật'] as $f => $label)
+@foreach(['combinable_with_tier' => 'Cộng dồn với ưu đãi hạng (bỏ chọn: hệ thống chọn ưu đãi lợi hơn cho khách)', 'first_order_only' => 'Chỉ cho đơn đầu tiên', 'is_active' => 'Đang bật',
+    'is_public' => 'Hiện cho mọi khách ở trang thanh toán (hệ thống tự áp mã tốt nhất trong danh sách; bỏ chọn: khách phải gõ mã)'] as $f => $label)
     <div class="form-check">
-        <input type="hidden" name="{{ $f }}" value="{{ $locked && $f !== 'is_active' ? (int) $coupon->{$f} : 0 }}">
-        <input class="form-check-input" type="checkbox" name="{{ $f }}" value="1" id="{{ $f }}" @checked(old($f, $coupon->{$f})) @disabled($locked && $f !== 'is_active')>
+        <input type="hidden" name="{{ $f }}" value="{{ $locked && ! in_array($f, ['is_active', 'is_public'], true) ? (int) $coupon->{$f} : 0 }}">
+        <input class="form-check-input" type="checkbox" name="{{ $f }}" value="1" id="{{ $f }}" @checked(old($f, $coupon->{$f})) @disabled($locked && ! in_array($f, ['is_active', 'is_public'], true))>
         <label class="form-check-label" for="{{ $f }}">{{ $label }}</label>
     </div>
 @endforeach

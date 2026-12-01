@@ -43,7 +43,7 @@ class ReceiptAdjustmentTest extends TestCase
         parent::setUp();
         $this->purchases = app(PurchaseService::class);
         $this->adjust = app(ReceiptAdjustmentService::class);
-        $this->staff = User::factory()->staff()->create();
+        $this->staff = User::factory()->warehouse()->create();
     }
 
     private function supplier(string $code = 'NCC-001'): Supplier
@@ -232,7 +232,7 @@ class ReceiptAdjustmentTest extends TestCase
     public function test_staff_creates_from_the_receipt_page_and_admin_approves_over_http(): void
     {
         $r = $this->receiptFromRequest(4, 4, 60000);
-        $staff = User::factory()->staff()->create(['permissions' => ['purchasing']]);
+        $staff = User::factory()->warehouse()->create(['permissions' => ['purchasing']]);
         [$a, $b] = $this->pots($r, 2);
         $this->actingAs($staff)->get(route('admin.goods-receipts.show', $r))->assertOk()->assertSee(route('admin.receipt-adjustments.create', $r), false);
         $this->get(route('admin.receipt-adjustments.create', $r))->assertOk()->assertSee('data-testid="adjust-prices"', false);

@@ -75,6 +75,9 @@ try {
         'adjust-create' => app(ReceiptAdjustmentService::class)->create(User::findOrFail((int) $args[0]), GoodsReceipt::findOrFail((int) $args[1]),
             [$args[2] => ['kind' => $args[3] ?? 'return']], [], null, 'Lập song song')->code,
         'adjust-approve-by' => app(ReceiptAdjustmentService::class)->approve(ReceiptAdjustment::findOrFail((int) $args[0]), User::findOrFail((int) $args[1]))->status,
+        // 30/11: NV bán hàng bấm tặng mã 2 lần cùng lúc khi chỉ còn 1 lượt trong hạn mức tháng
+        'gift-by' => app(CouponGiftService::class)->giftManually(User::findOrFail((int) $args[1]), ['name' => 'Quà xin lỗi', 'type' => 'fixed',
+            'value' => 20000, 'valid_days' => 7], User::findOrFail((int) $args[0]), 'Giao chậm')->code,
         // Mã từng chậu: 2 nhân viên quét CÙNG chậu cho 2 đơn khác nhau
         'ship-codes' => app(OrderService::class)->ship(Order::findOrFail((int) $args[0]), 'GHN', 'RACE', User::where('role', 'admin')->firstOrFail(),
             json_decode($args[1], true))->status->value,
