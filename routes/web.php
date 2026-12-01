@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AddressController;
 use App\Http\Controllers\Admin\ArticleController as AdminArticleController;
+use App\Http\Controllers\Admin\AssignmentController as AdminAssignmentController;
 use App\Http\Controllers\Admin\CommentController as AdminCommentController;
 use App\Http\Controllers\Admin\ContactChannelController as AdminContactChannelController;
 use App\Http\Controllers\Admin\CouponController as AdminCouponController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Admin\FlashSaleController as AdminFlashSaleController;
 use App\Http\Controllers\Admin\GoodsReceiptController as AdminGoodsReceiptController;
 use App\Http\Controllers\Admin\HomeSlideController as AdminHomeSlideController;
 use App\Http\Controllers\Admin\InventoryController as AdminInventoryController;
+use App\Http\Controllers\Admin\NoticeController as AdminNoticeController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\PlantController as AdminPlantController;
 use App\Http\Controllers\Admin\PlantUnitController as AdminPlantUnitController;
@@ -101,6 +103,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/tai-khoan/dia-chi/{address}', [AddressController::class, 'destroy'])->name('addresses.destroy');
 
     Route::get('/don-hang', [OrderController::class, 'index'])->name('orders.index');
+    // Tự cập nhật trạng thái không cần tải lại trang (01/12): JSON chỉ đọc, js/live-status.js hỏi mỗi 20 giây
+    Route::get('/don-hang/cap-nhat', [OrderController::class, 'liveList'])->name('orders.live-list')->middleware('throttle:120,1');
+    Route::get('/don-hang/{order:code}/trang-thai', [OrderController::class, 'live'])->name('orders.live')->middleware('throttle:120,1');
     Route::get('/don-hang/{order:code}', [OrderController::class, 'show'])->name('orders.show');
     Route::post('/don-hang/{order:code}/thanh-toan', [OrderController::class, 'pay'])->name('orders.pay')->middleware('throttle:20,1');
     Route::post('/don-hang/{order:code}/huy', [OrderController::class, 'cancel'])->name('orders.cancel');
@@ -140,20 +145,32 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     // Việc cần làm theo vai trò / nhóm quyền (trang đầu của nhân viên, 01/12). Chỉ đọc.
     Route::get('/viec-can-lam', [AdminWorkQueueController::class, 'index'])->name('tasks');
+    // Thông báo của chính mình (01/12): việc quản trị viên giao + báo tự động. Xem / JSON chỉ đọc; đã xem / đã xong là POST.
+    Route::get('/thong-bao', [AdminNoticeController::class, 'index'])->name('notices.index');
+    Route::get('/thong-bao/moi', [AdminNoticeController::class, 'poll'])->name('notices.poll')->middleware('throttle:120,1');
+    Route::post('/thong-bao/doc-het', [AdminNoticeController::class, 'readAll'])->name('notices.read-all');
+    Route::post('/thong-bao/{recipient}/mo', [AdminNoticeController::class, 'open'])->name('notices.open');
+    Route::post('/thong-bao/{recipient}/xong', [AdminNoticeController::class, 'done'])->name('notices.done');
 
     // Từng chậu: kiểm tra mã khi quét (giao hàng, báo lỗi, kiểm kê) + in tem (phiếu nhập, kho). Chỉ đọc.
     Route::get('/units/check', [AdminPlantUnitController::class, 'check'])->name('units.check');
     Route::get('/units/labels', [AdminPlantUnitController::class, 'labels'])->name('units.labels');
     Route::post('/units/labels/printed', [AdminPlantUnitController::class, 'markPrinted'])->name('units.labels-printed');
 
+    // Cây cảnh (01/12): nhân viên nhóm Cây cảnh xem + sửa thông tin mô tả; thêm / xóa cây (và giá, phí ship, bật tắt bán) chỉ quản trị viên
     Route::middleware('admin:catalog')->group(function () {
-        Route::resource('plants', AdminPlantController::class)->except(['show']);
+        Route::resource('plants', AdminPlantController::class)->only(['index', 'edit', 'update']);
+    });
+    Route::middleware('admin:admin')->group(function () {
+        Route::resource('plants', AdminPlantController::class)->only(['create', 'store', 'destroy']);
     });
 
     // Đơn hàng (tách vai trò 30/11): NV bán hàng xác nhận / hủy / ghi nhận khách trả hàng; NV kho đóng gói, giao, nhận hàng hoàn.
     // Cả hai xem được danh sách, chi tiết, hóa đơn (kho in hóa đơn kèm hàng).
     Route::middleware('admin:orders,fulfillment')->group(function () {
         Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/cap-nhat', [AdminOrderController::class, 'liveList'])->name('orders.live-list')->middleware('throttle:120,1');
+        Route::get('/orders/{order}/trang-thai', [AdminOrderController::class, 'live'])->name('orders.live')->middleware('throttle:120,1');
         Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
         Route::get('/orders/{order}/invoice', [AdminOrderController::class, 'invoice'])->name('orders.invoice');
     });
@@ -233,6 +250,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/defects/report', [AdminDefectReportController::class, 'report'])->middleware('admin:reports,inventory')->name('defects.report');
 
     Route::middleware('admin:admin')->group(function () {
+        // Giao việc cho nhân viên (01/12): ra lệnh kiểm kê, yêu cầu tạo flash sale... + theo dõi đã xem / đã xong
+        Route::get('/giao-viec', [AdminAssignmentController::class, 'index'])->name('assignments.index');
+        Route::post('/giao-viec', [AdminAssignmentController::class, 'store'])->name('assignments.store');
+        Route::get('/giao-viec/{notice}', [AdminAssignmentController::class, 'show'])->name('assignments.show');
         Route::post('/inventory/thresholds', [AdminInventoryController::class, 'thresholds'])->name('inventory.thresholds');   // ngưỡng nhập thêm
         Route::post('/defect-reports/{defectReport}/approve', [AdminDefectReportController::class, 'approve'])->name('defect-reports.approve');
         Route::post('/defect-reports/{defectReport}/reject', [AdminDefectReportController::class, 'reject'])->name('defect-reports.reject');

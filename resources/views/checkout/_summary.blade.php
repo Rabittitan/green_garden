@@ -37,52 +37,79 @@
     <div class="alert alert-info small py-2">{{ $notice }}</div>
 @endforeach
 
-{{-- Mã giảm giá: form riêng (không lồng form). Danh sách voucher: mã của khách + mã chung; tự áp mã tốt nhất (30/11) --}}
-@if($quote->coupon)
-    <form action="{{ route('checkout.coupon.remove') }}" method="POST" class="d-flex justify-content-between align-items-center" data-summary-form>
-        @csrf
-        <span><i class="fa fa-ticket text-success"></i> Đang dùng mã <strong>{{ $quote->coupon->code }}</strong>
-            @if($autoCoupon)<span class="badge bg-success-subtle text-success-emphasis">tự chọn mã tốt nhất</span>@endif</span>
-        <button class="btn btn-sm btn-outline-danger">Bỏ mã</button>
-    </form>
-@endif
-<form action="{{ route('checkout.coupon.apply') }}" method="POST" class="input-group mt-2" data-summary-form>
-    @csrf
-    <input type="text" name="coupon_code" class="form-control" placeholder="Nhập mã giảm giá khác" value="{{ old('coupon_code') }}" maxlength="40" aria-label="Mã giảm giá">
-    <button class="btn btn-outline-green">Áp dụng</button>
-</form>
-@if($offers !== [])
-    <div class="small fw-semibold mt-3 mb-1">Voucher dùng được cho bạn</div>
-    <div class="d-grid gap-2" data-testid="voucher-list">
-        @foreach($offers as $o)
-            @php $current = $quote->coupon?->code === $o->coupon->code; @endphp
-            <div class="border rounded-3 p-2 small d-flex align-items-center gap-2 {{ $o->usable() ? 'bg-white' : 'bg-light text-muted' }} {{ $current ? 'border-success' : '' }}"
-                 data-voucher="{{ $o->coupon->code }}">
-                <i class="fa {{ $o->coupon->owner_user_id ? 'fa-gift' : 'fa-ticket' }} {{ $o->usable() ? 'text-success' : '' }}"></i>
-                <div class="flex-grow-1">
-                    <div><strong>{{ $o->coupon->code }}</strong> · {{ $o->coupon->benefitText() }}
-                        @if($o->best)<span class="badge bg-success" data-testid="voucher-best">Tốt nhất</span>@endif
-                        @if($o->coupon->owner_user_id)<span class="badge bg-light text-dark border">Mã của bạn</span>@endif</div>
-                    <div>{{ $o->coupon->name }}@if($o->coupon->min_order_amount) · đơn từ @money($o->coupon->min_order_amount)@endif
-                        @if($o->coupon->ends_at) · hạn @vndt($o->coupon->ends_at)@endif</div>
-                    @if($o->usable())
-                        <div class="text-success">Tiết kiệm thêm @money($o->saving)</div>
-                    @else
-                        <div class="text-danger-emphasis" data-testid="voucher-reason">{{ $o->reason }}</div>
-                    @endif
-                </div>
-                @if($current)
-                    <span class="badge bg-success">Đang dùng</span>
-                @elseif($o->usable())
-                    <form action="{{ route('checkout.coupon.apply') }}" method="POST" data-summary-form>@csrf
-                        <input type="hidden" name="coupon_code" value="{{ $o->coupon->code }}">
-                        <button class="btn btn-sm btn-outline-success text-nowrap">Dùng mã</button>
-                    </form>
-                @endif
+{{-- Mã giảm giá (01/12: thu gọn theo góp ý chủ shop): chỉ hiện mã đang dùng + nút "Mã của tôi"; bấm nút mới mở danh sách,
+     mã tốt nhất đứng đầu có nhãn "Tốt nhất", mã chưa dùng được gom vào mục riêng, ô gõ mã khác nằm cuối danh sách.
+     <details> là HTML thường: không có JS vẫn mở được. Các form có data-summary-form: trang đặt hàng gửi tại chỗ (JSON). --}}
+@php
+    $usableOffers = collect($offers)->filter(fn ($o) => $o->usable())
+        ->sort(fn ($a, $b) => [$b->best, $b->saving] <=> [$a->best, $a->saving])->values();
+    $blockedOffers = collect($offers)->reject(fn ($o) => $o->usable())->values();
+@endphp
+<div class="gg-voucher-box border rounded-3 p-2" data-testid="voucher-box">
+    @if($quote->coupon)
+        <form action="{{ route('checkout.coupon.remove') }}" method="POST" class="d-flex justify-content-between align-items-center gap-2" data-summary-form>
+            @csrf
+            <span class="small"><i class="fa fa-ticket text-success"></i> Đang dùng mã <strong>{{ $quote->coupon->code }}</strong>
+                · giảm @money($quote->couponBenefit())
+                @if($autoCoupon)<span class="badge bg-success-subtle text-success-emphasis">tự chọn mã tốt nhất</span>@endif</span>
+            <button class="btn btn-sm btn-outline-danger text-nowrap">Bỏ mã</button>
+        </form>
+    @else
+        <div class="small text-muted"><i class="fa fa-ticket"></i> Chưa dùng mã giảm giá.</div>
+    @endif
+    <details class="gg-voucher-picker mt-2" data-testid="voucher-picker">
+        <summary class="btn btn-sm btn-outline-green w-100" data-testid="voucher-open">
+            <i class="fa fa-wallet"></i> Mã của tôi
+            @if($usableOffers->isNotEmpty())<span class="badge bg-success ms-1">{{ $usableOffers->count() }} dùng được</span>@endif
+        </summary>
+        <div class="gg-voucher-panel mt-2">
+            <div class="d-grid gap-2" data-testid="voucher-list">
+                @forelse($usableOffers as $o)
+                    @php $current = $quote->coupon?->code === $o->coupon->code; @endphp
+                    <div class="border rounded-3 p-2 small d-flex align-items-center gap-2 bg-white {{ $o->best ? 'gg-voucher-best' : '' }} {{ $current ? 'border-success' : '' }}"
+                         data-voucher="{{ $o->coupon->code }}">
+                        <i class="fa {{ $o->coupon->owner_user_id ? 'fa-gift' : 'fa-ticket' }} text-success"></i>
+                        <div class="flex-grow-1">
+                            <div><strong>{{ $o->coupon->code }}</strong> · {{ $o->coupon->benefitText() }}
+                                @if($o->best)<span class="badge bg-success" data-testid="voucher-best"><i class="fa fa-star"></i> Tốt nhất</span>@endif
+                                @if($o->coupon->owner_user_id)<span class="badge bg-light text-dark border">Mã của bạn</span>@endif</div>
+                            <div class="text-success">Tiết kiệm thêm @money($o->saving)
+                                @if($o->coupon->ends_at)<span class="text-muted"> · hạn @vndt($o->coupon->ends_at)</span>@endif</div>
+                        </div>
+                        @if($current)
+                            <span class="badge bg-success">Đang dùng</span>
+                        @else
+                            <form action="{{ route('checkout.coupon.apply') }}" method="POST" data-summary-form>@csrf
+                                <input type="hidden" name="coupon_code" value="{{ $o->coupon->code }}">
+                                <button class="btn btn-sm btn-outline-success text-nowrap">Dùng mã</button>
+                            </form>
+                        @endif
+                    </div>
+                @empty
+                    <div class="small text-muted">Chưa có mã nào dùng được cho đơn này.</div>
+                @endforelse
             </div>
-        @endforeach
-    </div>
-@endif
+            @if($blockedOffers->isNotEmpty())
+                <details class="mt-2">
+                    <summary class="small text-muted">Chưa dùng được ({{ $blockedOffers->count() }})</summary>
+                    <div class="d-grid gap-2 mt-2">
+                        @foreach($blockedOffers as $o)
+                            <div class="border rounded-3 p-2 small bg-light text-muted" data-voucher="{{ $o->coupon->code }}">
+                                <strong>{{ $o->coupon->code }}</strong> · {{ $o->coupon->benefitText() }}
+                                <div class="text-danger-emphasis" data-testid="voucher-reason">{{ $o->reason }}</div>
+                            </div>
+                        @endforeach
+                    </div>
+                </details>
+            @endif
+            <form action="{{ route('checkout.coupon.apply') }}" method="POST" class="input-group input-group-sm mt-2" data-summary-form>
+                @csrf
+                <input type="text" name="coupon_code" class="form-control" placeholder="Có mã khác? Nhập mã" value="{{ old('coupon_code') }}" maxlength="40" aria-label="Mã giảm giá">
+                <button class="btn btn-outline-green">Áp dụng</button>
+            </form>
+        </div>
+    </details>
+</div>
 
 @if($nextTier)
     <div class="small text-muted mt-3"><i class="fa fa-crown text-warning"></i>

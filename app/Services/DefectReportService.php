@@ -194,6 +194,8 @@ class DefectReportService
                 $item->forceFill(['unit_cost' => $movement->unit_cost])->save();
             }
             $r->forceFill(['status' => 'approved', 'decided_by' => $admin->id, 'decided_at' => now()])->save();
+            app(StaffNoticeService::class)->notify($r->created_by, 'defect', "Phiếu báo lỗi {$r->code} đã được duyệt",   // báo người lập (sau commit)
+                'Các chậu trong phiếu đã được xuất hủy khỏi kho.', route('admin.defect-reports.show', $r, false));
 
             return $r;
         }, 3);
@@ -224,6 +226,8 @@ class DefectReportService
                 }
             }
             $r->forceFill(['status' => 'rejected', 'decided_by' => $admin->id, 'decided_at' => now(), 'reject_reason' => $reason])->save();
+            app(StaffNoticeService::class)->notify($r->created_by, 'defect', "Phiếu báo lỗi {$r->code} bị từ chối",
+                'Lý do: '.$reason.'. Các chậu đã được thả về kệ.', route('admin.defect-reports.show', $r, false));
 
             return $r;
         }, 3);

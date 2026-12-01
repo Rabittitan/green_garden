@@ -4,15 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Enums\CommentStatus;
 use App\Models\Article;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
 
 class ArticleController extends Controller
 {
     // Trang danh sách tin tức
-    public function index(): View
+    public function index(Request $request): View
     {
-        // Lấy bài mới nhất trước, 6 bài mỗi trang
-        $articles = Article::published()->latest('published_at')->paginate(6);
+        // Lấy bài mới nhất trước, 6 bài mỗi trang; ô tìm theo tiêu đề / tóm tắt (01/12)
+        $q = Search::clean($request->query('q'));
+        $articles = Article::published()
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('title', 'like', Search::contains($q))->orWhere('summary', 'like', Search::contains($q))))
+            ->latest('published_at')->paginate(6)->withQueryString();
 
         // Gửi sang view resources/views/news/index.blade.php
         return view('news.index', compact('articles'));

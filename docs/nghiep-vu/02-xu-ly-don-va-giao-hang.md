@@ -51,6 +51,10 @@ stateDiagram-v2
 
 Trang đơn chỉ hiện nút của nhóm người xem có, và ghi "Bước tiếp theo do NV kho làm" / "do NV bán hàng làm" để không ai chờ nhầm.
 
+**Không cần tải lại trang (01/12):** trang đơn và danh sách đơn của quản trị hỏi máy chủ mỗi 20 giây; khi người khác vừa xác nhận,
+giao, hủy hoặc khách vừa thanh toán thì hiện thanh **"Tải lại"** (không tự tải lại vì NV kho có thể đang quét chậu dở). Trang đơn của
+khách thì tự tải lại.
+
 ## Ai được hủy đơn
 
 | Người hủy | Được hủy khi | Ghi chú |

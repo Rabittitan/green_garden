@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Supplier;
 use App\Services\SupplierService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,9 +31,15 @@ class SupplierController extends Controller
         ];
     }
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('admin.suppliers.index', ['suppliers' => Supplier::withCount('goodsReceipts')->orderByDesc('is_active')->orderBy('name')->paginate(20)]);
+        $q = Search::clean($request->query('q'));                           // 01/12: tìm theo mã, tên, điện thoại, email
+        $suppliers = Supplier::withCount('goodsReceipts')
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))->orWhere('name', 'like', Search::contains($q))
+                ->orWhere('phone', 'like', Search::contains($q))->orWhere('email', 'like', Search::contains($q))))
+            ->orderByDesc('is_active')->orderBy('name')->paginate(20)->withQueryString();
+
+        return view('admin.suppliers.index', ['suppliers' => $suppliers]);
     }
 
     public function store(Request $request, SupplierService $suppliers): RedirectResponse

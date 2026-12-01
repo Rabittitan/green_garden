@@ -30,12 +30,18 @@
         <div class="gg-mini-stat"><small>Chưa thấy (sẽ ghi thất lạc)</small><strong class="text-danger"><span data-total-missing>{{ $sum('missing') }}</span> chậu · @money($missingValue)</strong></div>
         <div class="gg-mini-stat"><small>Tìm thấy lại</small><strong class="text-success" data-total-found>{{ $sum('found') }}</strong></div>
     </div>
-    @if($secondAdmin)
+    {{-- Rà soát 01/12: cảnh báo về CHỐT phiếu chỉ dành cho quản trị viên (người chốt). NV kho chỉ thấy cảnh báo thiếu hàng khi đã bắt đầu
+         quét (lúc chưa quét, mọi chậu đều "chưa thấy" nên cảnh báo chỉ gây nhiễu); trước đây NV kho còn được khuyên "hủy phiếu và để
+         NV kho lập lại" dù chính họ là NV kho. --}}
+    @php $viewerIsAdmin = auth()->user()->isAdmin(); $started = $sum('scanned') > 0; @endphp
+    @if($secondAdmin && $viewerIsAdmin)
         <div class="alert alert-info" data-testid="count-second-admin"><i class="fa fa-user-shield"></i> Nếu chốt như hiện tại, phiếu {{ $secondAdmin }}
-            @if($count->created_by === auth()->id())<br><strong>Bạn là người tạo phiếu</strong>: người chốt phải khác người lập. Hủy phiếu và để NV kho lập + quét lại, quản trị viên chốt.@endif</div>
+            @if($count->created_by === auth()->id())<br><strong>Phiếu này do chính bạn lập</strong> (trước khi đổi quy trình): người chốt phải khác người lập.
+                Hủy phiếu và nhờ NV kho lập + quét lại, bạn chốt.@endif</div>
     @endif
-    @if($shortfalls !== [])
-        <div class="alert alert-warning" data-testid="count-shortfalls"><strong><i class="fa fa-triangle-exclamation"></i> Chưa chốt được nếu vẫn thiếu như hiện tại</strong>
+    @if($shortfalls !== [] && ($viewerIsAdmin || $started))
+        <div class="alert alert-warning" data-testid="count-shortfalls"><strong><i class="fa fa-triangle-exclamation"></i>
+            {{ $viewerIsAdmin ? 'Chưa chốt được nếu vẫn thiếu như hiện tại' : 'Nếu quét xong mà vẫn thiếu như hiện tại, quản trị viên sẽ chưa chốt được' }}</strong>
             <ul class="mb-0 mt-1 small">@foreach($shortfalls as $line)<li>{{ $line }}</li>@endforeach</ul></div>
     @endif
 @else
@@ -46,9 +52,14 @@
     </div>
 @endif
 
+<div class="d-flex align-items-center gap-2 mb-2" data-testid="table-filter">
+    <input type="search" class="form-control form-control-sm" style="max-width: 320px" data-table-filter="#count-lines" data-table-filter-count="#count-lines-count"
+           placeholder="Lọc cây trong phiếu theo tên / SKU…" aria-label="Lọc cây trong phiếu theo tên / SKU…">
+    <span class="small text-muted" id="count-lines-count"></span>
+</div>
 <form action="{{ route('admin.stock-counts.update', $count) }}" method="POST">@csrf @method('PUT')
 <div class="table-responsive">
-<table class="table bg-white shadow-sm align-middle gg-table-stack">
+<table class="table bg-white shadow-sm align-middle gg-table-stack" id="count-lines">
     <thead class="table-success"><tr><th>Cây</th><th class="text-end">Tồn trên sổ</th>
         @if($draft)<th class="text-end">Cần thấy</th><th class="text-end">Đã quét</th><th>Chưa thấy</th><th class="text-end">Tìm lại</th>
         @else<th class="text-end">Sau kiểm kê</th><th class="text-end">Chênh lệch</th><th class="text-end">Giá trị</th>@endif
@@ -130,3 +141,7 @@
 </script>
 @endpush
 @endif
+
+@push('scripts')
+<script src="{{ asset('js/table-filter.js') }}?v={{ @filemtime(public_path('js/table-filter.js')) }}"></script>
+@endpush

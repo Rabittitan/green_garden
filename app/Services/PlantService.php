@@ -9,27 +9,32 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Danh mục cây: thêm (kèm tồn đầu kỳ qua sổ kho, chỉ quản trị viên), sửa thông tin, ngừng bán + xóa mềm.
+ * Danh mục cây: thêm (kèm tồn đầu kỳ qua sổ kho), sửa thông tin, ngừng bán + xóa mềm.
  * Tồn kho / giá vốn KHÔNG sửa ở đây: chỉ đổi qua InventoryService (sổ kho).
+ *
+ * Phân quyền (chủ shop, 01/12): chỉ quản trị viên thêm cây, xóa cây và đổi các ô trong ADMIN_ONLY (tiền, mã, trạng thái bán,
+ * ngưỡng tồn). Nhân viên nhóm Cây cảnh chỉ sửa thông tin mô tả; ô ADMIN_ONLY họ gửi lên bị bỏ qua.
+ * $by = null: lệnh nội bộ (seeder, artisan, test dựng dữ liệu), không bị giới hạn.
  */
 class PlantService
 {
+    /** Ô chỉ quản trị viên đổi: giá bán, phí ship, mã SKU, bật / tắt bán, ngưỡng nhập thêm. */
+    public const ADMIN_ONLY = ['price', 'ship_base_fee', 'ship_extra_fee', 'sku', 'is_active', 'reorder_point'];
+
     public function __construct(private InventoryService $inventory) {}
 
     /** @param array<string, mixed> $fields */
     public function create(array $fields, int $openingStock, int $costPrice, bool $active, ?int $by): Plant
     {
-        $isAdmin = $by !== null && (bool) User::find($by)?->isAdmin();
-        if (! $isAdmin || ! isset($fields['reorder_point'])) {               // ngưỡng tồn: chỉ quản trị viên đặt (30/11)
+        $user = $by !== null ? User::find($by) : null;
+        if ($by !== null && ! $user?->isAdmin()) {                          // 01/12: nhân viên không thêm cây (chỉ sửa mô tả)
+            throw new BusinessException('Chỉ quản trị viên thêm cây mới. Nhân viên sửa được thông tin mô tả của cây đang có.');
+        }
+        if (! isset($fields['reorder_point'])) {                            // ngưỡng tồn: chỉ quản trị viên đặt (30/11)
             $fields['reorder_point'] = (int) config('shop.inventory.default_reorder_point', 5);
         }
-        if ($openingStock > 0) {                                            // tồn đầu kỳ không qua duyệt: chỉ quản trị viên (góp ý 30/11)
-            if (! $isAdmin) {
-                throw new BusinessException('Chỉ quản trị viên được ghi tồn đầu kỳ. Nhân viên để tồn đầu kỳ 0 rồi nhập hàng qua yêu cầu nhập / phiếu nhập.');
-            }
-            if ($costPrice < 1) {
-                throw new BusinessException('Giá nhập tồn đầu kỳ phải lớn hơn 0đ.');
-            }
+        if ($openingStock > 0 && $costPrice < 1) {                          // tồn đầu kỳ cần giá vốn > 0 (góp ý 30/11)
+            throw new BusinessException('Giá nhập tồn đầu kỳ phải lớn hơn 0đ.');
         }
 
         return DB::transaction(function () use ($fields, $openingStock, $costPrice, $active, $by) {
@@ -47,8 +52,8 @@ class PlantService
     /** @param array<string, mixed> $fields */
     public function update(Plant $plant, array $fields, ?User $by = null): Plant
     {
-        if ($by === null || ! $by->isAdmin()) {
-            unset($fields['reorder_point']);                                // ngưỡng tồn: chỉ quản trị viên đổi
+        if ($by !== null && ! $by->isAdmin()) {
+            $fields = array_diff_key($fields, array_flip(self::ADMIN_ONLY));  // nhân viên: chỉ thông tin mô tả
         }
 
         return DB::transaction(function () use ($plant, $fields) {
@@ -93,9 +98,12 @@ class PlantService
         }, 3);
     }
 
-    /** Ngừng bán rồi xóa mềm: đơn cũ, sổ kho, đánh giá vẫn giữ nguyên tham chiếu. */
-    public function delete(Plant $plant): void
+    /** Ngừng bán rồi xóa mềm: đơn cũ, sổ kho, đánh giá vẫn giữ nguyên tham chiếu. Chỉ quản trị viên (01/12). */
+    public function delete(Plant $plant, ?User $by = null): void
     {
+        if ($by !== null && ! $by->isAdmin()) {
+            throw new BusinessException('Chỉ quản trị viên xóa cây.');
+        }
         DB::transaction(function () use ($plant) {
             $plant->update(['is_active' => false]);
             $plant->delete();

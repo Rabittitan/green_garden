@@ -209,6 +209,8 @@ class StockCountService
                 $item->update(['system_qty' => $system, 'counted_qty' => $system + $found->count() - $missing->count()]);
             }
             $count->forceFill(['status' => 'completed', 'completed_by' => $admin->id, 'completed_at' => now()])->save();
+            app(StaffNoticeService::class)->notify($count->created_by, 'stock_count', "Phiếu kiểm kê {$count->code} đã được chốt",   // báo người lập
+                'Tồn kho đã được điều chỉnh theo số chậu quét được.', route('admin.stock-counts.show', $count, false));
 
             return $count;
         }, 3);

@@ -33,7 +33,9 @@ stateDiagram-v2
 ```
 
 - **Nguyên tắc 4 mắt:** người lập không được tự duyệt hay tự từ chối.
-- "Lập từ cây dưới ngưỡng" gom mọi cây đang bán có tồn ≤ ngưỡng thành một yêu cầu nháp để nhân viên sửa rồi gửi duyệt.
+- "Lập từ cây dưới ngưỡng" gom mọi cây đang bán có tồn ≤ ngưỡng thành một yêu cầu nháp (mục tiêu: ngưỡng × 3) để nhân viên sửa rồi gửi duyệt.
+  Từ 01/12 (sửa lỗi) nó **trừ phần đang đặt dở** của các yêu cầu còn mở (nháp, chờ duyệt, đã duyệt, đã đặt NCC, nhận một phần), bỏ qua cây đã
+  được đặt đủ, và báo mã yêu cầu đang mở khi mọi cây đã có yêu cầu: bấm hai lần hay hai người bấm cùng lúc không còn đặt trùng hàng.
 - Phải qua bước **Đã đặt NCC** rồi mới lập phiếu nhập. Nhà cung cấp được chọn **một lần** ở bước này; phiếu nhập của yêu cầu
   luôn dùng đúng nhà cung cấp đó.
 - Hủy yêu cầu còn phiếu nhập nháp thì phải hủy phiếu nháp trước. Yêu cầu đã nhận một phần không hủy được; nhà cung cấp
@@ -52,6 +54,7 @@ flowchart LR
 ```
 
 - Một yêu cầu có thể nhận làm nhiều lần (nhiều phiếu nhập). Phiếu nháp hủy được.
+- Bảng dòng hàng ở trang lập yêu cầu nhập / lập phiếu nhập có **ô lọc nhanh** theo tên / SKU (gõ là lọc, số đã nhập ở dòng bị ẩn vẫn giữ).
 - **Giá nhập mỗi dòng phải > 0**: giá 0 sẽ kéo giá vốn bình quân và lợi nhuận gộp trên trang Thống kê đi sai.
 - **Phiếu nhập lẻ** (không theo yêu cầu nhập) chưa qua ai duyệt, nên NV kho lập và **quản trị viên** kiểm rồi bấm Nhập kho.
   Trang Việc cần làm của quản trị viên có mục "Phiếu nhập lẻ chờ bạn nhập kho".

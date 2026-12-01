@@ -10,7 +10,10 @@ use App\Models\OrderItem;
 use App\Models\PlantReview;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Support\LiveToken;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -23,9 +26,14 @@ class OrderController extends Controller
 
     public function index(Request $request): View
     {
-        $orders = $request->user()->orders()->latest('id')->paginate(10);
+        $q = Search::clean($request->query('q'));                           // 01/12: tìm theo mã đơn hoặc tên cây
+        $orders = $request->user()->orders()
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
+                ->orWhereHas('items', fn ($i) => $i->where('plant_name', 'like', Search::contains($q)))))
+            ->latest('id')->paginate(10)->withQueryString();
 
         return view('orders.index', ['orders' => $orders, 'toReview' => $this->awaitingReview($request->user()->id),
+            'liveToken' => LiveToken::orders($request->user()->orders()->getQuery()),
             'tab' => $request->query('tab') === 'cho-danh-gia' ? 'review' : 'orders']);
     }
 
@@ -42,6 +50,22 @@ class OrderController extends Controller
             ->whereHas('plant', fn ($q) => $q->where('is_active', true)->whereNull('deleted_at'))
             ->whereNotIn('plant_id', PlantReview::where('user_id', $userId)->select('plant_id'))
             ->latest('id')->take(30)->get()->unique('plant_id')->values();
+    }
+
+    /** Trang đơn của khách tự cập nhật (01/12): dấu phiên bản của đơn. Chỉ đọc (không tự hủy đơn quá hạn ở đây). */
+    public function live(Order $order): JsonResponse
+    {
+        Gate::authorize('view', $order);
+
+        return response()->json(['token' => LiveToken::order($order),
+            'message' => "Đơn {$order->code} vừa cập nhật: {$order->status->label()}."]);
+    }
+
+    /** Danh sách "Đơn hàng của tôi" tự cập nhật: dấu phiên bản của mọi đơn của khách. Chỉ đọc. */
+    public function liveList(Request $request): JsonResponse
+    {
+        return response()->json(['token' => LiveToken::orders($request->user()->orders()->getQuery()),
+            'message' => 'Đơn hàng của bạn vừa có cập nhật.']);
     }
 
     public function show(Order $order): View

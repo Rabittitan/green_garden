@@ -1,5 +1,15 @@
-{{-- Nhận $categories và $plant (có khi sửa, không có khi thêm). Dùng ?? để tránh lỗi khi $plant không tồn tại --}}
-@php $plant = $plant ?? null; @endphp
+{{-- Nhận $categories và $plant (có khi sửa, không có khi thêm). Dùng ?? để tránh lỗi khi $plant không tồn tại.
+     01/12: chỉ quản trị viên thêm cây và sửa giá bán, phí ship, mã SKU, bật / tắt bán, ngưỡng tồn (PlantService::ADMIN_ONLY);
+     nhân viên thấy các ô đó ở dạng chỉ đọc (không gửi lên). --}}
+@php
+    $plant = $plant ?? null;
+    $canMoney = auth()->user()->isAdmin();
+@endphp
+@unless($canMoney)
+    <div class="alert alert-light border small" data-testid="plant-staff-note"><i class="fa fa-circle-info text-green"></i>
+        Bạn sửa được thông tin mô tả của cây. <strong>Giá bán, phí ship, mã SKU, bật / tắt bán</strong> và ngưỡng tồn do quản trị viên sửa;
+        cần đổi thì báo quản trị viên.</div>
+@endunless
 
 <div class="row">
     <div class="col-md-8 mb-3">
@@ -21,13 +31,21 @@
 <div class="row">
     <div class="col-md-3 mb-3">
         <label class="form-label">Giá (VNĐ) *</label>
-        <input type="number" name="price" value="{{ old('price', $plant->price ?? '') }}" class="form-control @error('price') is-invalid @enderror">
-        @error('price') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        @if($canMoney)
+            <input type="number" name="price" value="{{ old('price', $plant->price ?? '') }}" class="form-control @error('price') is-invalid @enderror">
+            @error('price') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        @else
+            <input type="text" value="@money($plant->price ?? 0)" class="form-control" disabled data-testid="price-readonly">
+        @endif
     </div>
     <div class="col-md-3 mb-3">
         <label class="form-label">Mã SKU</label>
-        <input type="text" name="sku" value="{{ old('sku', $plant->sku ?? '') }}" class="form-control @error('sku') is-invalid @enderror" placeholder="Để trống: tự sinh">
-        @error('sku') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        @if($canMoney)
+            <input type="text" name="sku" value="{{ old('sku', $plant->sku ?? '') }}" class="form-control @error('sku') is-invalid @enderror" placeholder="Để trống: tự sinh">
+            @error('sku') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        @else
+            <input type="text" value="{{ $plant->sku ?? '' }}" class="form-control" disabled>
+        @endif
     </div>
     <div class="col-md-3 mb-3">
         <label class="form-label">Ánh sáng *</label>
@@ -50,13 +68,13 @@
 <div class="row" data-testid="plant-shipping-fees">
     <div class="col-md-3 mb-3">
         <label class="form-label" for="ship_base_fee">Phí ship gốc (đ) *</label>
-        <input type="number" id="ship_base_fee" name="ship_base_fee" min="1" required value="{{ old('ship_base_fee', $plant->ship_base_fee ?? config('shop.shipping.default_base_fee')) }}" class="form-control @error('ship_base_fee') is-invalid @enderror">
+        <input type="number" id="ship_base_fee" @if($canMoney) name="ship_base_fee" min="1" required @else disabled @endif value="{{ old('ship_base_fee', $plant->ship_base_fee ?? config('shop.shipping.default_base_fee')) }}" class="form-control @error('ship_base_fee') is-invalid @enderror">
         @error('ship_base_fee') <div class="invalid-feedback">{{ $message }}</div> @enderror
         <div class="form-text">Phí giao 1 cây này (vùng hệ số 100%).</div>
     </div>
     <div class="col-md-3 mb-3">
         <label class="form-label" for="ship_extra_fee">Phí ship mỗi cây thêm (đ) *</label>
-        <input type="number" id="ship_extra_fee" name="ship_extra_fee" min="0" required value="{{ old('ship_extra_fee', $plant->ship_extra_fee ?? config('shop.shipping.default_extra_fee')) }}" class="form-control @error('ship_extra_fee') is-invalid @enderror">
+        <input type="number" id="ship_extra_fee" @if($canMoney) name="ship_extra_fee" min="0" required @else disabled @endif value="{{ old('ship_extra_fee', $plant->ship_extra_fee ?? config('shop.shipping.default_extra_fee')) }}" class="form-control @error('ship_extra_fee') is-invalid @enderror">
         @error('ship_extra_fee') <div class="invalid-feedback">{{ $message }}</div> @enderror
         <div class="form-text">Cộng thêm cho mỗi cây khác trong cùng đơn; không lớn hơn phí gốc.</div>
     </div>
@@ -114,11 +132,6 @@
                 @endif
             </div>
         </div>
-    @elseif(! auth()->user()->isAdmin())
-        <input type="hidden" name="opening_stock" value="0"><input type="hidden" name="cost_price" value="0">
-        <div class="col-md-6 mb-3 small text-muted d-flex align-items-end" data-testid="opening-admin-only">
-            <span><i class="fa fa-circle-info"></i> Cây mới bắt đầu với tồn 0. Chỉ quản trị viên ghi tồn đầu kỳ; hàng về thì lập yêu cầu nhập / phiếu nhập.</span>
-        </div>
     @else
         <div class="col-md-3 mb-3">
             <label class="form-label">Tồn đầu kỳ *</label>
@@ -132,11 +145,15 @@
         </div>
     @endif
     <div class="col-md-3 mb-3 d-flex align-items-end">
-        <div class="form-check">
-            <input type="hidden" name="is_active" value="0">
-            <input class="form-check-input" type="checkbox" name="is_active" value="1" id="is_active" @checked(old('is_active', $plant->is_active ?? true))>
-            <label class="form-check-label" for="is_active">Đang bán</label>
-        </div>
+        @if($canMoney)
+            <div class="form-check">
+                <input type="hidden" name="is_active" value="0">
+                <input class="form-check-input" type="checkbox" name="is_active" value="1" id="is_active" @checked(old('is_active', $plant->is_active ?? true))>
+                <label class="form-check-label" for="is_active">Đang bán</label>
+            </div>
+        @else
+            <span class="badge {{ ($plant->is_active ?? false) ? 'bg-success' : 'bg-secondary' }}">{{ ($plant->is_active ?? false) ? 'Đang bán' : 'Ngừng bán' }}</span>
+        @endif
     </div>
 </div>
 

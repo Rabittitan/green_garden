@@ -37,14 +37,14 @@ phiếu báo lỗi, phiếu điều chỉnh nhập, phiếu nhập lẻ, yêu c�
 Đặt hàng, hủy đơn, IPN, nhập kho, chốt chi tiêu, xác nhận hoàn tiền: nổ ở bước cuối → rollback sạch, chạy lại được.
 
 ## 4. Đua song song (tiến trình thật) — `tests/Feature/Concurrency/ConcurrencyTest.php`
-24 kịch bản, mỗi kịch bản là nhiều tiến trình PHP thật (`tests/Concurrency/worker.php`) chạy cùng lúc:
+25 kịch bản, mỗi kịch bản là nhiều tiến trình PHP thật (`tests/Concurrency/worker.php`) chạy cùng lúc:
 tranh cây cuối · bấm đúp nhiều tab · IPN vs hết hạn · hủy vs đặt mới (không deadlock) · mã chứng từ không trùng ·
 nhập kho vs đặt hàng · sửa phạm vi mã vs khách đang thanh toán · tạo mã theo cây vs đặt hàng · tặng mã theo luật chạy song song ·
 tranh suất flash sale cuối · 2 quản trị viên duyệt 2 đợt sale trùng giờ · chốt kiểm kê vs khách đặt hàng · gửi đánh giá trùng ·
 nhân viên hủy vs IPN · giao vs hủy · cùng một chậu quét cho 2 đơn · duyệt phiếu lỗi vs đóng gói cùng chậu ·
 lập phiếu lỗi vs đóng gói cùng chậu · duyệt vs từ chối phiếu lỗi hàng hoàn · trả NCC vs đóng gói cùng chậu ·
 duyệt bớt nhập thừa vs phiếu nhập khác của cùng yêu cầu · NV bán hàng tặng mã ở sát hạn mức tháng ·
-2 quản trị viên xác nhận cùng khoản hoàn · 3 quản trị viên xác nhận cùng đơn.
+2 quản trị viên xác nhận cùng khoản hoàn · 3 quản trị viên xác nhận cùng đơn · 3 người cùng bấm "Lập từ cây dưới ngưỡng" (chỉ ra 1 yêu cầu).
 
 ## 5. Trình duyệt 4 vai trò — `tests/Browser/roles.e2e.cjs`
 22 bước, chạy tay (hướng dẫn ở đầu file). Khách (COD, VNPay, thanh toán lại, hủy, ghi chú, hóa đơn, sổ địa chỉ, đánh giá, hỏi đáp,

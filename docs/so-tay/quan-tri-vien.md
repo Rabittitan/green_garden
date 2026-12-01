@@ -29,6 +29,17 @@ bạn duyệt; trang đó cũng cho bạn theo dõi việc của nhân viên.
 Phiếu kiểm kê bị **từ chối chốt** khi một cây thiếu nhiều chậu hơn tồn bán được: hệ thống nêu các đơn đang giữ chậu của cây đó;
 hủy hoặc giảm các đơn đó trước rồi chốt lại.
 
+## Giao việc cho nhân viên (01/12)
+
+Quản trị → **Giao việc**: chọn người nhận (một người / cả NV kho / cả NV bán hàng / tất cả), loại việc (vd **Kiểm kê**, **Flash sale**),
+việc cần làm, ghi chú, hạn chót. Nhân viên thấy thông báo nổi + chuông ngay trên màn hình; bấm vào là tới đúng trang cần làm. Trang Giao
+việc cho biết ai đã xem, ai đã xong; mục "Việc đã giao, nhân viên chưa xong" trong Việc cần làm giúp theo dõi.
+
+## Thống kê
+
+Chọn kỳ: **7 ngày**, **1 tháng**, **theo năm** (biểu đồ theo tháng) hoặc **tự chọn từ ngày đến ngày** (tối đa 3 năm; khoảng dài hơn 62 ngày
+vẽ theo tháng). Mọi thẻ số liệu so với kỳ liền trước dài bằng kỳ đang xem.
+
 ## Những việc bạn không tự làm
 
 Bạn không lập yêu cầu nhập, phiếu nhập lẻ, phiếu kiểm kê, phiếu báo lỗi, phiếu điều chỉnh nhập, flash sale; và không nhận hàng hoàn
@@ -45,7 +56,7 @@ Các việc bán hàng / kho khác (xác nhận đơn, đóng gói, giao) bạn 
 | Hạng thành viên | Mốc chi tiêu, % giảm, mức giảm tối đa, ngưỡng miễn ship của từng hạng |
 | Phí vận chuyển | Vùng (hệ số %) và tỉnh thuộc vùng; một vùng mặc định |
 | Kho | **Ngưỡng tồn**: sửa nhanh nhiều cây một lúc |
-| Cây cảnh | Thêm cây có **tồn đầu kỳ** (bắt buộc giá vốn > 0); nhân viên chỉ thêm cây tồn 0 |
+| Cây cảnh | **Thêm / xóa cây**, sửa **giá bán, phí ship, mã SKU, bật / tắt bán** (01/12: nhân viên chỉ sửa thông tin mô tả); cây mới có thể kèm **tồn đầu kỳ** (bắt buộc giá vốn > 0) |
 | Nhân viên | Tạo / sửa nhân viên: chọn vai trò NV bán hàng hoặc NV kho, bỏ bớt nhóm quyền, khóa tài khoản |
 
 ## Khi có sự cố

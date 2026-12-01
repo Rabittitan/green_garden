@@ -2,6 +2,8 @@
 @section('title', 'Đơn hàng ' . $order->code)
 
 @section('content')
+{{-- Tự cập nhật khi đơn đổi trạng thái (01/12): js/live-status.js hỏi mỗi 20 giây, khác thì tải lại (trừ khi đang gõ) --}}
+<div hidden data-live-url="{{ route('orders.live', $order) }}" data-live-token="{{ \App\Support\LiveToken::order($order) }}" data-live-mode="reload"></div>
 @php
     use App\Enums\OrderStatus as OS;
     // Thanh tiến trình: mỗi bước là một MỐC đã đạt, chỉ suy ra từ trạng thái hiện tại (không truy vấn).
@@ -193,3 +195,7 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script src="{{ asset('js/live-status.js') }}?v={{ @filemtime(public_path('js/live-status.js')) }}"></script>
+@endpush

@@ -2,6 +2,7 @@
 @section('title', 'Đơn hàng')
 
 @section('content')
+<div hidden data-live-url="{{ route('admin.orders.live-list') }}" data-live-token="{{ $liveToken }}" data-live-mode="banner"></div>
 <h4 class="text-green fw-bold mb-3"><i class="fa fa-receipt"></i> Đơn hàng</h4>
 
 <div class="mb-2 d-flex flex-wrap gap-1">
@@ -46,3 +47,7 @@
 </div>
 {{ $orders->links() }}
 @endsection
+
+@push('scripts')
+<script src="{{ asset('js/live-status.js') }}?v={{ @filemtime(public_path('js/live-status.js')) }}"></script>
+@endpush

@@ -228,6 +228,8 @@ class ReceiptAdjustmentService
             }
 
             $adj->forceFill(['status' => 'approved', 'decided_by' => $admin->id, 'decided_at' => now()])->save();
+            app(StaffNoticeService::class)->notify($adj->created_by, 'adjustment', "Phiếu điều chỉnh {$adj->code} đã được duyệt",   // báo người lập
+                'Kho, giá vốn và phiếu nhập đã được điều chỉnh.', route('admin.receipt-adjustments.show', $adj, false));
 
             return $adj;
         }, 3);
@@ -245,6 +247,8 @@ class ReceiptAdjustmentService
                 throw new BusinessException('Người lập phiếu không được tự xử lý phiếu của mình.');
             }
             $adj->forceFill(['status' => 'rejected', 'decided_by' => $admin->id, 'decided_at' => now(), 'reject_reason' => $reason])->save();
+            app(StaffNoticeService::class)->notify($adj->created_by, 'adjustment', "Phiếu điều chỉnh {$adj->code} bị từ chối",
+                'Lý do: '.$reason.'. Các chậu đã được thả ra.', route('admin.receipt-adjustments.show', $adj, false));
 
             return $adj;
         }, 3);

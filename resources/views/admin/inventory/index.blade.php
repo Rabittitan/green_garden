@@ -55,7 +55,7 @@
                         class="form-control form-control-sm text-end ms-auto" style="max-width:6rem" aria-label="Ngưỡng nhập thêm {{ $p->name }}">@else{{ $p->reorder_point }}@endif</td>
                 <td class="text-end">@money($p->cost_price)</td>
                 <td class="text-end">@money($p->stock * $p->cost_price)</td>
-                <td><a href="{{ route('admin.inventory.show', $p) }}" class="btn btn-sm btn-outline-success">Sổ kho / Kiểm kê</a></td>
+                <td><a href="{{ route('admin.inventory.show', $p) }}" class="btn btn-sm btn-outline-success" title="Sổ kho, từng chậu, in tem, báo lỗi">Sổ kho &amp; chậu</a></td>
             </tr>
         @endforeach
         @if($plants->isEmpty())<tr><td colspan="8" class="text-center text-muted py-4">Không có cây nào khớp bộ lọc.</td></tr>@endif

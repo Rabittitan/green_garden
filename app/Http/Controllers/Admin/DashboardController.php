@@ -33,8 +33,17 @@ class DashboardController extends Controller
     /** Giá trị dòng hàng sau giảm giá phân bổ (dùng cho doanh thu theo danh mục / theo cây). */
     private const LINE_NET = '(CAST(order_items.line_subtotal AS SIGNED) - CAST(order_items.member_discount AS SIGNED) - CAST(order_items.coupon_discount AS SIGNED))';
 
-    /** Kỳ xem được: khóa trên URL (?ky=) => [nhãn, số ngày | null = từ đầu tháng] */
-    public const PERIODS = ['7' => ['7 ngày', 7], '30' => ['30 ngày', 30], '90' => ['90 ngày', 90], 'thang' => ['Tháng này', null]];
+    /**
+     * Kỳ có sẵn (chủ shop 01/12: "chỉ cần 7 ngày, 1 tháng, tự chọn ngày hoặc năm"): khóa ?ky= => [nhãn, số ngày].
+     * Ngoài ra: ?ky=nam&nam=YYYY (cả năm; năm nay thì tới hôm nay) và ?ky=tuy-chon&tu=YYYY-MM-DD&den=YYYY-MM-DD.
+     */
+    public const PERIODS = ['7' => ['7 ngày', 7], '30' => ['1 tháng', 30]];
+
+    /** Khoảng tự chọn dài nhất (ngày). */
+    public const MAX_CUSTOM_DAYS = 1096;
+
+    /** Kỳ dài hơn số ngày này: biểu đồ gom theo tháng thay vì theo ngày. */
+    public const DAILY_MAX_DAYS = 62;
 
     /** Kỳ mặc định (cũng là độ dài biểu đồ khi mở trang). */
     public const TREND_DAYS = 30;
@@ -57,20 +66,23 @@ class DashboardController extends Controller
             return redirect()->route('admin.tasks');                         // nhân viên không có "Thống kê": trang Việc cần làm
         }
 
-        $key = array_key_exists((string) $request->query('ky'), self::PERIODS) ? (string) $request->query('ky') : (string) self::TREND_DAYS;
         $tz = (string) config('shop.display_timezone');
-        $today = now($tz)->startOfDay();
-        $days = self::PERIODS[$key][1] ?? ((int) $today->day);
-        $from = $today->copy()->subDays($days - 1);                          // ngày đầu kỳ này (giờ VN)
+        [$key, $label, $from, $to] = $this->period($request, $tz);           // ngày đầu / ngày cuối kỳ này (giờ VN, 00:00)
+        $days = (int) round($from->diffInDays($to)) + 1;
         $prevFrom = $from->copy()->subDays($days);                          // kỳ trước dài bằng kỳ này, liền trước
-        $range = ['from' => $from->copy()->utc(), 'prev' => $prevFrom->copy()->utc(), 'to' => $today->copy()->addDay()->utc()];
+        $range = ['from' => $from->copy()->utc(), 'prev' => $prevFrom->copy()->utc(), 'to' => $to->copy()->addDay()->utc()];
+        $stats = $this->stats($range);
+        $trend = $this->trend($from, $to, $range, $tz, $days > self::DAILY_MAX_DAYS);
+        $trend['previous'] = $stats['prev']['revenue'];                     // kỳ trước: cùng công thức với thẻ doanh thu
+        $trend['previousOrders'] = $stats['prev']['orders'];
 
         return view('admin.dashboard', [
             // Quản trị viên: việc chờ duyệt ngay đầu trang (dùng lại số đếm của menu, không thêm câu SQL)
             'approvals' => $user->isAdmin() ? array_values(array_filter($queue->items($user, ['admin'], rows: false), fn ($i) => $i->count > 0)) : [],
-            'period' => $key, 'periodLabel' => self::PERIODS[$key][0], 'days' => $days,
-            'stats' => $this->stats($range),
-            'trend' => $this->trend($from, $today, $range, $tz),
+            'period' => $key, 'periodLabel' => $label, 'days' => $days,
+            'from' => $from, 'to' => $to, 'prevLabel' => $prevFrom->format('d/m/Y').' – '.$from->copy()->subDay()->format('d/m/Y'),
+            'stats' => $stats,
+            'trend' => $trend,
             'rates' => $this->rates($range),
             'byCategory' => $this->byCategory($range),
             'byPayment' => $this->byPayment($range),
@@ -114,34 +126,75 @@ class DashboardController extends Controller
     }
 
     /**
-     * Doanh thu + số đơn hoàn thành theo NGÀY GIỜ VIỆT NAM trong kỳ (ngày không có đơn vẫn có mặt, giá trị 0),
-     * kèm tổng kỳ này / kỳ trước để so sánh. Một câu SQL.
+     * Kỳ đang xem: [khóa, nhãn, ngày đầu, ngày cuối] theo giờ Việt Nam (00:00). Giá trị lạ -> kỳ mặc định (có cảnh báo
+     * khi khoảng tự chọn sai). Ngày cuối không vượt quá hôm nay.
+     *
+     * @return array{0: string, 1: string, 2: Carbon, 3: Carbon}
+     */
+    private function period(Request $request, string $tz): array
+    {
+        $today = now($tz)->startOfDay();
+        $key = (string) $request->query('ky', (string) self::TREND_DAYS);
+        if ($key === 'nam') {
+            $year = max($today->year - 20, min($today->year, (int) $request->query('nam', (string) $today->year)));
+            $from = Carbon::create($year, 1, 1, 0, 0, 0, $tz);
+            $to = $year === $today->year ? $today->copy() : Carbon::create($year, 12, 31, 0, 0, 0, $tz);
+
+            return ['nam', "Năm {$year}", $from, $to];
+        }
+        if ($key === 'tuy-chon') {
+            $day = fn (string $param) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query($param)) === 1
+                ? Carbon::createFromFormat('!Y-m-d', (string) $request->query($param), $tz) : null;
+            $from = $day('tu');
+            $to = $day('den');
+            if ($from !== null && $to !== null && $from->lte($today)) {
+                $to = $to->gt($today) ? $today->copy() : $to;
+                if ($from->lte($to) && $from->diffInDays($to) < self::MAX_CUSTOM_DAYS) {
+                    return ['tuy-chon', $from->format('d/m/Y').' – '.$to->format('d/m/Y'), $from, $to];
+                }
+            }
+            session()->now('warning', 'Khoảng ngày không hợp lệ (từ ngày phải trước đến ngày, không quá 3 năm, không ở tương lai). Đang xem 1 tháng gần nhất.');
+        }
+        $key = array_key_exists($key, self::PERIODS) ? $key : (string) self::TREND_DAYS;
+        $days = self::PERIODS[$key][1];
+
+        return [$key, self::PERIODS[$key][0], $today->copy()->subDays($days - 1), $today->copy()];
+    }
+
+    /**
+     * Doanh thu + số đơn hoàn thành của kỳ, theo NGÀY giờ Việt Nam (kỳ dài: theo THÁNG); ngày / tháng không có đơn vẫn có mặt,
+     * giá trị 0. Một câu SQL. Kỳ trước (để so sánh) lấy từ stats() nên cùng một công thức.
      *
      * @param  array{from: Carbon, prev: Carbon, to: Carbon}  $r
-     * @return array{days: list<array{date: string, label: string, revenue: int, orders: int}>, total: int, orders: int, previous: int, previousOrders: int}
+     * @return array{days: list<array{date: string, label: string, revenue: int, orders: int}>, total: int, orders: int, unit: string}
      */
-    private function trend(Carbon $from, Carbon $today, array $r, string $tz): array
+    private function trend(Carbon $from, Carbon $to, array $r, string $tz, bool $byMonth = false): array
     {
-        $offset = $today->format('P');                                      // vd +07:00 (Việt Nam không đổi giờ theo mùa)
+        $offset = $to->format('P');                                         // vd +07:00 (Việt Nam không đổi giờ theo mùa)
+        $bucket = $byMonth ? "DATE_FORMAT(CONVERT_TZ(completed_at, '+00:00', ?), '%Y-%m')" : "DATE(CONVERT_TZ(completed_at, '+00:00', ?))";
         $rows = Order::status(OrderStatus::Completed)
-            ->where('completed_at', '>=', $r['prev'])->where('completed_at', '<', $r['to'])
-            ->selectRaw("DATE(CONVERT_TZ(completed_at, '+00:00', ?)) as d, SUM(".self::NET_GOODS.') as revenue, COUNT(*) as n', [$offset])
+            ->where('completed_at', '>=', $r['from'])->where('completed_at', '<', $r['to'])
+            ->selectRaw("{$bucket} as d, SUM(".self::NET_GOODS.') as revenue, COUNT(*) as n', [$offset])
             ->groupBy('d')->toBase()->get()->keyBy('d');
 
         $days = [];
-        for ($day = $from->copy(); $day->lte($today); $day->addDay()) {
-            $row = $rows->get($day->toDateString());
-            $days[] = ['date' => $day->toDateString(), 'label' => $day->format('d/m'),
-                'revenue' => (int) ($row->revenue ?? 0), 'orders' => (int) ($row->n ?? 0)];
+        if ($byMonth) {
+            for ($m = $from->copy()->startOfMonth(); $m->lte($to); $m->addMonth()) {
+                $row = $rows->get($m->format('Y-m'));
+                $days[] = ['date' => $m->format('Y-m'), 'label' => $m->format('m/Y'), 'revenue' => (int) ($row->revenue ?? 0), 'orders' => (int) ($row->n ?? 0)];
+            }
+        } else {
+            for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
+                $row = $rows->get($day->toDateString());
+                $days[] = ['date' => $day->toDateString(), 'label' => $day->format('d/m'), 'revenue' => (int) ($row->revenue ?? 0), 'orders' => (int) ($row->n ?? 0)];
+            }
         }
-        $previous = $rows->filter(fn ($row, $d) => (string) $d < $from->toDateString());
 
         return [
             'days' => $days,
             'total' => array_sum(array_column($days, 'revenue')),
             'orders' => array_sum(array_column($days, 'orders')),
-            'previous' => (int) $previous->sum('revenue'),
-            'previousOrders' => (int) $previous->sum('n'),
+            'unit' => $byMonth ? 'tháng' : 'ngày',
         ];
     }
 

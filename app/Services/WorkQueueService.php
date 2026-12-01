@@ -9,11 +9,13 @@ use App\Enums\PaymentType;
 use App\Enums\StaffPermission;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\StaffNoticeRecipient;
 use App\Models\User;
 use App\Services\WorkQueue\WorkItem;
 use App\Support\Format;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,6 +35,7 @@ class WorkQueueService
     /** Thứ tự + tên + icon các khu; 'admin' = chỉ quản trị viên, còn lại là nhóm quyền (StaffPermission). */
     public const SECTIONS = [
         'admin' => ['Chờ quản trị viên duyệt', 'fa-stamp'],
+        'mine' => ['Việc quản trị viên giao cho bạn', 'fa-bell'],        // chỉ nhân viên (01/12)
         'orders' => ['Đơn hàng: bán hàng', 'fa-receipt'],
         'fulfillment' => ['Đơn hàng: kho', 'fa-box'],
         'inventory' => ['Kho', 'fa-warehouse'],
@@ -61,7 +64,7 @@ class WorkQueueService
             $count = $counts[$key] ?? 0;
             $items[] = new WorkItem($key, $d['section'], $d['icon'], $d['title'], $d['hint'], $d['url'], $count,
                 $d['actionable'] ?? true, $counts["{$key}__urgent"] ?? 0,
-                $rows && $count > 0 && isset($d['rows']) ? ($d['rows'])() : []);
+                $rows && $count > 0 && isset($d['rows']) ? ($d['rows'])($user) : []);
         }
 
         return $items;
@@ -82,6 +85,12 @@ class WorkQueueService
         return $total;
     }
 
+    /** Số thông báo chưa xem của người xem (chuông trên đầu trang quản trị); nằm chung câu đếm của trang Việc cần làm. */
+    public function unreadNotices(User $user): int
+    {
+        return $this->counts($user)['__unread'] ?? 0;
+    }
+
     /** Nhân viên chưa được cấp nhóm quyền nào (trang "chưa được cấp quyền"). */
     public function hasNoGroups(User $user): bool
     {
@@ -100,13 +109,18 @@ class WorkQueueService
         $bindings = [];
         foreach ($this->visible($user) as $key => $d) {
             $parts[] = "({$d['sql']}) AS `{$key}`";
+            if ($d['perUser'] ?? false) {
+                $bindings[] = $user->id;                                     // truy vấn con có 1 dấu ? = người xem
+            }
             if (isset($d['urgent'])) {
                 [$sql, $values] = $d['urgent'];
                 $parts[] = "({$sql}) AS `{$key}__urgent`";
                 array_push($bindings, ...$values);
             }
         }
-        $row = $parts === [] ? [] : (array) DB::selectOne('SELECT '.implode(', ', $parts), $bindings);
+        $parts[] = '(SELECT COUNT(*) FROM staff_notice_recipients WHERE user_id = ? AND read_at IS NULL) AS `__unread`';   // chuông thông báo
+        $bindings[] = $user->id;
+        $row = (array) DB::selectOne('SELECT '.implode(', ', $parts), $bindings);
         $counts = array_map('intval', $row);
         $memo->set($memoKey, $counts);
 
@@ -117,18 +131,20 @@ class WorkQueueService
      * Định nghĩa các việc người xem được thấy.
      *
      * @return array<string, array{section: string, icon: string, title: string, hint: string, url: string, sql: string,
-     *     actionable?: bool, notForAdmin?: bool, once?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
+     *     actionable?: bool, notForAdmin?: bool, once?: bool, perUser?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(User): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
      */
     private function visible(User $user): array
     {
-        return array_filter($this->definitions(), fn (array $d) => $d['section'] === 'admin'
-            ? $user->isAdmin()
-            : $user->hasPermission($d['section']) && ! ($user->isAdmin() && ($d['notForAdmin'] ?? false)));
+        return array_filter($this->definitions(), fn (array $d) => match ($d['section']) {
+            'admin' => $user->isAdmin(),
+            'mine' => ! $user->isAdmin(),
+            default => $user->hasPermission($d['section']) && ! ($user->isAdmin() && ($d['notForAdmin'] ?? false)),
+        });
     }
 
     /**
      * @return array<string, array{section: string, icon: string, title: string, hint: string, url: string, sql: string,
-     *     actionable?: bool, notForAdmin?: bool, once?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
+     *     actionable?: bool, notForAdmin?: bool, once?: bool, perUser?: bool, urgent?: array{0: string, 1: list<mixed>}, rows?: Closure(User): list<array{code: string, title: string, meta: string, url: string, urgent: bool}>}>
      */
     private function definitions(): array
     {
@@ -175,6 +191,17 @@ class WorkQueueService
                 'hint' => 'Duyệt thì kho, giá vốn và phiếu nhập mới đổi; từ chối thì chậu được thả ra.',
                 'url' => route('admin.receipt-adjustments.index', ['status' => 'submitted']),
                 'sql' => "SELECT COUNT(*) FROM receipt_adjustments WHERE status = 'submitted'"],
+            'assigned_open' => ['section' => 'admin', 'icon' => 'fa-list-check', 'title' => 'Việc đã giao, nhân viên chưa xong', 'actionable' => false,
+                'hint' => 'Theo dõi: mở để xem ai đã xem, ai đã xong; giao việc mới ở trang Giao việc.',
+                'url' => route('admin.assignments.index'),
+                'sql' => "SELECT COUNT(*) FROM staff_notice_recipients r JOIN staff_notices n ON n.id = r.staff_notice_id WHERE n.kind = 'assignment' AND r.done_at IS NULL"],
+
+            // ===== Nhân viên: việc quản trị viên giao (01/12)
+            'my_assignments' => ['section' => 'mine', 'icon' => 'fa-bell', 'title' => 'Việc quản trị viên giao chưa xong', 'perUser' => true,
+                'hint' => 'Làm xong thì bấm "Đã xong" trong trang Thông báo để quản trị viên biết.',
+                'url' => route('admin.notices.index', ['loc' => 'chua-xong']),
+                'sql' => "SELECT COUNT(*) FROM staff_notice_recipients r JOIN staff_notices n ON n.id = r.staff_notice_id WHERE r.user_id = ? AND n.kind = 'assignment' AND r.done_at IS NULL",
+                'rows' => fn (User $u) => $this->assignmentRows($u)],
             'flash_approve' => ['section' => 'admin', 'icon' => 'fa-bolt', 'title' => 'Flash sale chờ duyệt',
                 'hint' => 'Kiểm giá sale, số suất và thời gian rồi duyệt hoặc từ chối.',
                 'url' => route('admin.flash-sales.index'),
@@ -287,6 +314,21 @@ class WorkQueueService
 
                 return ['code' => $o->code, 'title' => (string) $o->getAttribute('customer_name'), 'meta' => $text,
                     'url' => route('admin.orders.show', $o), 'urgent' => $urgent];
+            })->values()->all();
+    }
+
+    /** @return list<array{code: string, title: string, meta: string, url: string, urgent: bool}> */
+    private function assignmentRows(User $user): array
+    {
+        return StaffNoticeRecipient::query()->join('staff_notices', 'staff_notices.id', '=', 'staff_notice_recipients.staff_notice_id')
+            ->where('staff_notice_recipients.user_id', $user->id)->where('staff_notices.kind', 'assignment')->whereNull('staff_notice_recipients.done_at')
+            ->orderByRaw('staff_notices.due_at IS NULL')->orderBy('staff_notices.due_at')->orderBy('staff_notice_recipients.id')->limit(self::PREVIEW)
+            ->get(['staff_notice_recipients.id', 'staff_notices.title', 'staff_notices.due_at'])
+            ->map(function (StaffNoticeRecipient $r) {
+                $due = $r->getAttribute('due_at') !== null ? Carbon::parse((string) $r->getAttribute('due_at'), 'UTC') : null;
+
+                return ['code' => 'Việc', 'title' => (string) $r->getAttribute('title'), 'meta' => $due !== null ? 'hạn '.Format::datetime($due) : 'không có hạn',
+                    'url' => route('admin.notices.index', ['loc' => 'chua-xong']), 'urgent' => $due !== null && $due->isPast()];
             })->values()->all();
     }
 

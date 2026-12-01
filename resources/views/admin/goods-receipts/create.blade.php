@@ -25,7 +25,12 @@
             <input name="note" value="{{ old('note') }}" class="form-control"></div>
     </div>
     <p class="small text-muted">"Đạt" = cây tốt, được cộng vào kho. "Loại" = chết, dập, không đạt (trả NCC, không cộng kho). Để trống dòng không nhập.</p>
-    <table class="table table-sm align-middle">
+<div class="d-flex align-items-center gap-2 mb-2" data-testid="table-filter">
+    <input type="search" class="form-control form-control-sm" style="max-width: 320px" data-table-filter="#receipt-lines" data-table-filter-count="#receipt-lines-count"
+           placeholder="Lọc cây theo tên / SKU…" aria-label="Lọc cây theo tên / SKU…">
+    <span class="small text-muted" id="receipt-lines-count"></span>
+</div>
+    <table class="table table-sm align-middle" id="receipt-lines">
         <thead class="table-light"><tr><th>Cây</th>@if($pr)<th class="text-end">Còn phải nhận</th>@endif<th style="width:120px">Đạt</th><th style="width:120px">Loại</th><th style="width:160px">Đơn giá nhập *</th></tr></thead>
         <tbody>
             @foreach($pr ? $pr->items->where('remaining', '>', 0) : $plants as $row)
@@ -46,3 +51,7 @@
         <a href="{{ $pr ? route('admin.purchase-requests.show', $pr) : route('admin.goods-receipts.index') }}" class="btn btn-outline-secondary">Hủy</a></div>
 </form>
 @endsection
+
+@push('scripts')
+<script src="{{ asset('js/table-filter.js') }}?v={{ @filemtime(public_path('js/table-filter.js')) }}"></script>
+@endpush

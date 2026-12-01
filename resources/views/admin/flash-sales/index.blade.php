@@ -10,6 +10,7 @@
 </div>
 <p class="small text-muted">Nhân viên tạo đợt sale (khung giờ, cây, giá sale, số suất) rồi gửi duyệt; quản trị viên duyệt hoặc từ chối.
     Trong khung giờ, khách mua theo giá sale và <strong>vẫn được</strong> ưu đãi hạng + mã giảm giá. Hết suất thì về giá thường.</p>
+@include('admin.partials.list-search', ['placeholder' => 'Tên đợt sale hoặc tên cây…'])
 <div class="table-responsive">
 <table class="table bg-white shadow-sm align-middle gg-table-stack">
     <thead class="table-success"><tr><th>Đợt sale</th><th>Khung giờ</th><th>Số cây</th><th>Trạng thái</th><th>Người tạo</th><th></th></tr></thead>

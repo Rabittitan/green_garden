@@ -7,6 +7,7 @@ use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\Comment;
 use App\Services\CommentService;
+use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,10 @@ class CommentController extends Controller
     public function index(Request $request): View
     {
         $filter = $request->validate(['filter' => ['nullable', Rule::in(['unanswered', 'hidden', 'all'])]])['filter'] ?? 'unanswered';
+        $q = Search::clean($request->query('q'));                           // 01/12: tìm theo nội dung câu hỏi / tên khách
         $comments = Comment::with(['user', 'commentable', 'replies.user'])->whereNull('parent_id')
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('content', 'like', Search::contains($q))
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', Search::contains($q)))))
             ->when($filter === 'unanswered', fn ($q) => $q->where('status', CommentStatus::Published->value)
                 ->whereDoesntHave('replies', fn ($r) => $r->where('is_pinned', true)))
             ->when($filter === 'hidden', fn ($q) => $q->where('status', CommentStatus::Hidden->value))

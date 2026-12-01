@@ -16,6 +16,7 @@ use App\Models\OrderItem;
 use App\Models\Plant;
 use App\Models\PlantReview;
 use App\Models\PlantUnit;
+use App\Models\PurchaseRequest;
 use App\Models\ReceiptAdjustment;
 use App\Models\Supplier;
 use App\Models\User;
@@ -144,10 +145,20 @@ class ConcurrencyTest extends TestCase
     /** B7: nhiều người cùng tạo yêu cầu nhập hàng -> mã chứng từ không trùng, không lỗi hệ thống. */
     public function test_document_codes_are_unique_under_concurrency(): void
     {
-        $results = $this->race(array_fill(0, 5, ['draft-pr', (string) User::factory()->staff()->create()->id]));   // nhân viên lập
+        $results = $this->race(array_fill(0, 5, ['create-pr', (string) User::factory()->staff()->create()->id]));   // nhân viên lập
 
         $codes = collect($results)->pluck('result');
         $this->assertSame(5, $codes->filter()->unique()->count(), 'Mã yêu cầu nhập bị trùng: '.$codes->implode(', '));
+    }
+
+    /** Rà soát kho 01/12: nhiều người cùng bấm "Lập từ cây dưới ngưỡng" -> chỉ 1 yêu cầu, người sau được báo đã có yêu cầu đang mở. */
+    public function test_parallel_low_stock_drafts_create_a_single_request(): void
+    {
+        $results = $this->race(array_map(fn () => ['draft-pr', (string) User::factory()->warehouse()->create()->id], range(1, 3)));
+
+        $this->assertSame(1, collect($results)->where('ok', true)->count(), 'Lập trùng yêu cầu nhập: '.json_encode($results));
+        $this->assertSame(1, PurchaseRequest::count());
+        $this->assertStringContainsString('đã có yêu cầu nhập đang mở', (string) collect($results)->firstWhere('ok', false)['error']);
     }
 
     /** Nhập kho chạy song song với đặt hàng trên cùng cây: không deadlock, kho khớp sổ. */

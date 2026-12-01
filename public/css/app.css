@@ -539,6 +539,18 @@ a { text-underline-offset: 3px; }
 .gg-toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .gg-toast-text ul { margin: .25rem 0 0; padding-left: 1.1rem; }
 .gg-toast-close { border: 0; background: transparent; color: var(--gg-muted); font-size: 1.35rem; line-height: 1; padding: 0 .25rem; cursor: pointer; }
+.gg-toast-link { font-weight: 600; color: var(--gg-green); white-space: nowrap; }
+/* Chuông thông báo trên đầu trang quản trị (01/12) */
+.gg-bell { position: relative; line-height: 1; }
+.gg-bell-count { position: absolute; top: -6px; right: -8px; font-size: .62rem; }
+/* Voucher ở trang đặt hàng (01/12): thu gọn, bấm "Mã của tôi" mới mở danh sách */
+.gg-voucher-picker > summary { list-style: none; }
+.gg-voucher-picker > summary::-webkit-details-marker { display: none; }
+.gg-voucher-panel { max-height: 360px; overflow: auto; }
+.gg-voucher-best { border-color: var(--gg-green) !important; box-shadow: 0 0 0 2px rgba(46, 125, 50, .15); }
+/* Thanh "Tải lại" khi trang có cập nhật mới (js/live-status.js) */
+.gg-live-bar { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1080; display: flex; align-items: center; gap: .75rem;
+    max-width: calc(100vw - 2rem); padding: .6rem .9rem; border-radius: 12px; background: #1f3d2a; color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
 .gg-toast-close:hover { color: var(--gg-ink); }
 .gg-toast.hide { opacity: 0; transform: translateX(16px); transition: opacity .22s, transform .22s; }
 .gg-admin-content .gg-toasts { top: 70px; }            /* dưới thanh trên cùng (dính) của trang quản trị */

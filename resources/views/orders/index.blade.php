@@ -2,6 +2,7 @@
 @section('title', 'Đơn hàng của tôi')
 
 @section('content')
+<div hidden data-live-url="{{ route('orders.live-list') }}" data-live-token="{{ $liveToken }}" data-live-mode="reload"></div>
 @include('account._nav')
 <div class="gg-page-head">
     <h1><i class="fa fa-clock-rotate-left text-green"></i> Đơn hàng của tôi</h1>
@@ -12,6 +13,14 @@
     <li class="nav-item"><a class="nav-link {{ $tab === 'review' ? 'active' : '' }}" href="{{ route('orders.index', ['tab' => 'cho-danh-gia']) }}">
         <i class="fa fa-star"></i> Chờ đánh giá @if($toReview->isNotEmpty())<span class="badge bg-danger ms-1">{{ $toReview->count() }}</span>@endif</a></li>
 </ul>
+
+@if($tab !== 'review')
+    <form method="GET" class="d-flex gap-2 mb-3" role="search" style="max-width: 480px" data-testid="orders-search">
+        <input name="q" value="{{ request('q') }}" maxlength="50" class="form-control" placeholder="Tìm theo mã đơn hoặc tên cây" aria-label="Tìm đơn hàng">
+        <button class="btn btn-green"><i class="fa fa-magnifying-glass"></i></button>
+        @if(request()->filled('q'))<a href="{{ route('orders.index') }}" class="btn btn-link">Bỏ tìm</a>@endif
+    </form>
+@endif
 
 @if($tab === 'review')
     {{-- Chấm sao ngay tại đây: gửi vào cùng luồng đánh giá ở trang cây (ReviewController::store), đánh giá đăng ngay --}}
@@ -73,3 +82,7 @@
     <div class="mt-3">{{ $orders->links() }}</div>
 @endif
 @endsection
+
+@push('scripts')
+<script src="{{ asset('js/live-status.js') }}?v={{ @filemtime(public_path('js/live-status.js')) }}"></script>
+@endpush

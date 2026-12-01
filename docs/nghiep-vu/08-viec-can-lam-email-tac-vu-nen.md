@@ -1,4 +1,4 @@
-# 8. Việc cần làm, email, tác vụ nền
+# 8. Việc cần làm, thông báo, email, tác vụ nền
 
 [← Mục lục luồng nghiệp vụ](README.md)
 
@@ -22,6 +22,8 @@ Mỗi người chỉ thấy việc thuộc **nhóm quyền** của mình. Số t
 | | Phiếu báo lỗi chờ duyệt | Quản trị viên |
 | | Điều chỉnh nhập / trả NCC chờ duyệt | Quản trị viên |
 | | Flash sale chờ duyệt | Quản trị viên |
+| | Việc đã giao, nhân viên chưa xong *(theo dõi)* | Quản trị viên |
+| **Việc quản trị viên giao cho bạn** | Việc được giao chưa xong (tô đỏ việc quá hạn) | Mỗi nhân viên, chỉ việc của chính họ |
 | **Đơn hàng: bán hàng** | Đơn chờ xác nhận | Nhóm Đơn hàng |
 | | Khách yêu cầu trả hàng | Nhóm Đơn hàng |
 | **Đơn hàng: kho** | Đơn chờ đóng gói & giao | Nhóm Đóng gói |
@@ -42,6 +44,31 @@ Mỗi người chỉ thấy việc thuộc **nhóm quyền** của mình. Số t
 
 Quản trị viên thấy cả các khu của nhân viên để theo dõi, trừ những việc chỉ người lập chứng từ làm được (quản trị viên không lập
 các chứng từ đó). Trang và menu dùng chung một lần đếm (một câu SQL cho mọi việc), số câu SQL không tăng theo dữ liệu.
+
+## Giao việc và thông báo cho nhân viên (01/12)
+
+```mermaid
+sequenceDiagram
+    actor Q as Quản trị viên
+    participant S as Hệ thống
+    actor N as Nhân viên
+    Q->>S: Giao việc: người nhận, loại việc, nội dung, hạn chót
+    S->>S: Chọn người nhận đang làm việc và có quyền làm loại việc đó
+    S-->>N: Chuông tăng số + thông báo nổi (trong khoảng 30 giây, không cần tải lại)
+    N->>S: Bấm "Mở để làm" (đã xem, tới đúng trang cần làm)
+    N->>S: Làm xong, bấm "Đã xong"
+    S-->>Q: Trang Giao việc: ai đã xem, ai đã xong, lúc nào
+```
+
+- **Giao việc** (Quản trị → Giao việc, chỉ quản trị viên): giao cho một nhân viên, cả NV kho, cả NV bán hàng hoặc tất cả. Loại việc:
+  kiểm kê, flash sale, nhập hàng, phiếu nhập kho, hàng lỗi, điều chỉnh nhập / trả NCC, cây cảnh, đơn hàng, khác. Gửi cho cả nhóm thì chỉ
+  người có quyền làm loại việc đó nhận (vd việc kiểm kê không gửi cho NV bán hàng); giao cho một người không có quyền thì bị báo lỗi.
+- **Báo tự động** cho người lập chứng từ khi quản trị viên quyết định: yêu cầu nhập được duyệt / bị từ chối, flash sale được duyệt /
+  bị từ chối / bị hủy, phiếu báo lỗi và phiếu điều chỉnh nhập được duyệt / bị từ chối, phiếu kiểm kê được chốt, phiếu nhập lẻ được nhập kho.
+  Thông báo được ghi sau khi việc duyệt đã lưu xong; ghi thông báo lỗi cũng không làm hỏng việc duyệt.
+- **Nhân viên thấy**: chuông trên đầu trang quản trị (số chưa xem), thông báo nổi cho thông báo mới (mỗi thông báo hiện một lần), trang
+  Thông báo (lọc chưa xem / việc chưa xong, ô tìm) và mục "Việc quản trị viên giao cho bạn" trong trang Việc cần làm.
+- Mỗi người chỉ đánh dấu đã xem / đã xong thông báo của chính mình.
 
 ## Email tự động
 

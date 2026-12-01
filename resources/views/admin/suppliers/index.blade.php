@@ -3,6 +3,7 @@
 
 @section('content')
 <h4 class="text-green fw-bold mb-3"><i class="fa fa-handshake"></i> Nhà cung cấp</h4>
+@include('admin.partials.list-search', ['placeholder' => 'Mã, tên, điện thoại, email nhà cung cấp…'])
 <div class="row g-4">
     <div class="col-lg-8">
         <table class="table bg-white shadow-sm align-middle">
