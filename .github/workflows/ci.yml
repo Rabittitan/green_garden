@@ -98,7 +98,7 @@ jobs:
           php artisan storage:link
       - name: Cài Playwright + Chromium (thư mục riêng, không đổi package.json)
         run: |
-          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.49.1
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.63.0   # cùng bản đã chạy đạt khi kiểm ở máy dev
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
       - name: Chạy kịch bản trình duyệt (khách, NV bán hàng, NV kho, quản trị)
         run: |

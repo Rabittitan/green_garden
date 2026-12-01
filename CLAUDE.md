@@ -27,7 +27,7 @@ Browser E2E (also runs in CI as job `e2e`, 01/12): `tests/Browser/roles.e2e.cjs`
 
 `phpunit.xml` pins `APP_LOCALE=vi` and `APP_NAME="GreenGarden Shop"`, so tests pass even if a local `.env` still says `en` / `Laravel`; the app itself shows English validation messages until `.env` is fixed.
 
-CI (`.github/workflows/ci.yml`) runs PHP 8.4 + a MySQL 8 service. Steps: Pint → tests → `migrate:fresh --seed` + `shop:reconcile` → config/route/view/event cache smoke → `composer audit`, plus a separate Larastan job and an `e2e` job (seeded DB + E2E staff accounts, `php artisan serve` with 4 workers, Playwright 1.49.1 Chromium installed under `$RUNNER_TEMP` so `package.json` is untouched, `E2E_STUB_CDN=1`, then `shop:reconcile`; logs uploaded on failure).
+CI (`.github/workflows/ci.yml`) runs PHP 8.4 + a MySQL 8 service. Steps: Pint → tests → `migrate:fresh --seed` + `shop:reconcile` → config/route/view/event cache smoke → `composer audit`, plus a separate Larastan job and an `e2e` job (seeded DB + E2E staff accounts, `php artisan serve` with 4 workers, Playwright 1.63.0 Chromium installed under `$RUNNER_TEMP` so `package.json` is untouched, `E2E_STUB_CDN=1`, then `shop:reconcile`; logs uploaded on failure).
 
 ## Architecture
 

@@ -22,7 +22,7 @@ Hệ thống bao trọn vòng đời một chậu cây: nhập hàng từ nhà c
 | Dữ liệu | 52 bảng MySQL; quy tắc quan trọng khóa thêm ở tầng DB (CHECK, UNIQUE trên cột sinh) |
 | Email tự động | 15 loại (12 gửi khách, 3 gửi quản trị viên / nhân viên) |
 | Tác vụ chạy nền | 7 lệnh định kỳ (hủy đơn quá hạn, nhắc chuyển khoản, cộng chi tiêu, tặng mã, báo hàng sắp hết, đối soát, dọn nhật ký) |
-| Kiểm thử tự động | 601 test trên MySQL thật; 25 kịch bản đua bằng nhiều tiến trình thật; kịch bản trình duyệt 4 vai trò 23 bước chạy trên CI |
+| Kiểm thử tự động | 606 test trên MySQL thật; 25 kịch bản đua bằng nhiều tiến trình thật; kịch bản trình duyệt 4 vai trò 23 bước chạy trên CI |
 | Chất lượng code | Larastan level 6: 0 lỗi; Pint sạch; đối soát 10 bất biến: 10/10 |
 
 **Kết luận:**
@@ -129,7 +129,7 @@ Sổ tay thao tác từng vai trò: [quản trị viên](so-tay/quan-tri-vien.md
 
 | Lớp kiểm tra | Nội dung | Kết quả |
 |---|---|---|
-| Test tự động | 601 test trên MySQL thật: nghiệp vụ, phân quyền, chống ghi DB ở trang xem, giới hạn số câu SQL | Đạt hết (CI mỗi lần đẩy code) |
+| Test tự động | 606 test trên MySQL thật: nghiệp vụ, phân quyền, chống ghi DB ở trang xem, giới hạn số câu SQL | Đạt hết (CI mỗi lần đẩy code) |
 | Ma trận trạng thái đơn | Mọi cặp trạng thái × mọi thao tác: thao tác được phép giữ đối soát sạch; thao tác bị cấm không để lại dấu vết | Đạt |
 | Đua tiến trình thật | 25 kịch bản: tranh cây cuối, bấm đúp, IPN vs hết hạn, 2 quản trị viên duyệt cùng lúc, quét cùng chậu cho 2 đơn... | Đạt |
 | Phân quyền | Tự đọc mọi route quản trị, thử với từng vai trò và từng nhóm quyền bị bớt | Đạt |
