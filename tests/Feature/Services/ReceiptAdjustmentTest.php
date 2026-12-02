@@ -51,10 +51,16 @@ class ReceiptAdjustmentTest extends TestCase
         return Supplier::where('code', $code)->firstOrFail();
     }
 
-    /** Phiếu nhập KHÔNG theo yêu cầu cho cây 1, nhân viên lập, quản trị viên khác nhập kho. */
+    /** Phiếu nhập đã nhập kho cho cây 1, theo yêu cầu nhập giá $cost (02/12: mọi phiếu nhập đều theo yêu cầu). */
     private function receipt(int $qty, int $cost): GoodsReceipt
     {
-        $r = $this->purchases->createReceipt($this->staff, $this->supplier(), null, [1 => ['quantity_received' => $qty, 'unit_cost' => $cost]]);
+        return $this->receiveGoods([1 => [$qty, $cost]], $this->supplier(), $this->staff);
+    }
+
+    /** Phiếu nhập lẻ lập trước 02/12 (không theo yêu cầu), quản trị viên khác người lập đã nhập kho. */
+    private function legacyReceipt(int $qty, int $cost): GoodsReceipt
+    {
+        $r = $this->legacyAdHocDraft($this->staff, $this->supplier(), [1 => [$qty, $cost]]);
         $this->purchases->completeReceipt($r, $this->admin());
 
         return $r->refresh();
@@ -67,7 +73,7 @@ class ReceiptAdjustmentTest extends TestCase
         $this->purchases->transition($pr, PR::Submitted, $this->staff);
         $this->purchases->approve($pr, $this->admin());
         $this->purchases->markOrdered($pr->refresh(), $this->supplier(), $this->staff);
-        $r = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr->refresh(), [1 => ['quantity_received' => $received, 'unit_cost' => $cost]]);
+        $r = $this->purchases->createReceipt($this->staff, $pr->refresh(), [1 => ['quantity_received' => $received]]);
         $this->purchases->completeReceipt($r, $this->staff);
 
         return $r->refresh();
@@ -155,7 +161,7 @@ class ReceiptAdjustmentTest extends TestCase
         $this->assertLedgerConsistent();
 
         // Nhận nốt 3 chậu theo yêu cầu: yêu cầu về "đã nhận đủ"
-        $more = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr, [1 => ['quantity_received' => 3, 'unit_cost' => 90000]]);
+        $more = $this->purchases->createReceipt($this->staff, $pr, [1 => ['quantity_received' => 3]]);
         $this->purchases->completeReceipt($more, $this->staff);
         $this->assertSame(PR::Received, $pr->refresh()->status);
     }
@@ -185,7 +191,7 @@ class ReceiptAdjustmentTest extends TestCase
 
     public function test_supplier_fix_only_for_receipts_without_a_request(): void
     {
-        $r = $this->receipt(2, 50000);
+        $r = $this->legacyReceipt(2, 50000);                                         // chỉ còn ở phiếu lẻ cũ (trước 02/12)
         $adj = $this->adjust->create($this->staff, $r, [], [], $this->supplier('NCC-002')->id, 'Chọn nhầm nhà cung cấp');
         $this->adjust->approve($adj, $this->admin());
         $this->assertSame($this->supplier('NCC-002')->id, $r->refresh()->supplier_id);
@@ -210,7 +216,7 @@ class ReceiptAdjustmentTest extends TestCase
         };
         $fail(fn () => $this->adjust->create($this->staff, $r, [$this->pots($other, 1)[0] => ['kind' => 'return']], [], null, 'Sai phiếu'), 'không thuộc phiếu nhập');
         $fail(fn () => $this->adjust->create($this->staff, $r, [], [], null, 'Không đổi gì'), 'chưa có thay đổi');
-        $draft = $this->purchases->createReceipt($this->staff, $this->supplier(), null, [1 => ['quantity_received' => 1, 'unit_cost' => 1000]]);
+        $draft = $this->receiveGoods([1 => [1, 1000]], $this->supplier(), $this->staff, complete: false);
         $fail(fn () => $this->adjust->create($this->staff, $draft, [], [], null, 'Nháp'), 'chưa nhập kho');
 
         $defect = app(DefectReportService::class)->create($this->staff, [$this->pots($r, 1)[0] => ['type' => 'dead']], null);

@@ -1,6 +1,6 @@
 # Báo cáo tổng kết: GreenGarden Shop
 
-**Ngày:** 01/12/2026 · **Phiên bản:** nhánh `main` sau đợt rà soát clean code (H9) · **Dành cho:** chủ shop, nhân viên, người tiếp quản dự án
+**Ngày:** 01/12/2026, cập nhật 02/12/2026 (mục 8) · **Phiên bản:** nhánh `main` sau đợt rà soát clean code (H9) · **Dành cho:** chủ shop, nhân viên, người tiếp quản dự án
 
 Báo cáo này tổng hợp **hệ thống đang có gì**: tính năng theo vai trò, luồng nghiệp vụ, mức độ kiểm thử.
 Cuối báo cáo là **đề xuất cải tiến**, xếp theo ưu tiên. Chi tiết từng phần nằm ở các tài liệu được dẫn link.
@@ -22,7 +22,7 @@ Hệ thống bao trọn vòng đời một chậu cây: nhập hàng từ nhà c
 | Dữ liệu | 52 bảng MySQL; quy tắc quan trọng khóa thêm ở tầng DB (CHECK, UNIQUE trên cột sinh) |
 | Email tự động | 15 loại (12 gửi khách, 3 gửi quản trị viên / nhân viên) |
 | Tác vụ chạy nền | 7 lệnh định kỳ (hủy đơn quá hạn, nhắc chuyển khoản, cộng chi tiêu, tặng mã, báo hàng sắp hết, đối soát, dọn nhật ký) |
-| Kiểm thử tự động | 606 test trên MySQL thật; 25 kịch bản đua bằng nhiều tiến trình thật; kịch bản trình duyệt 4 vai trò 23 bước chạy trên CI |
+| Kiểm thử tự động | 623 test trên MySQL thật; 25 kịch bản đua bằng nhiều tiến trình thật; kịch bản trình duyệt 4 vai trò 24 bước chạy trên CI |
 | Chất lượng code | Larastan level 6: 0 lỗi; Pint sạch; đối soát 10 bất biến: 10/10 |
 
 **Kết luận:**
@@ -55,7 +55,7 @@ Năm nguyên tắc xuyên suốt (chi tiết: [luồng nghiệp vụ](nghiep-vu/
 | Xem và tìm cây | Lọc theo danh mục, khoảng giá, ánh sáng, mệnh; ô tìm gợi ý ngay khi gõ; trang cây có thông số, cách chăm sóc, đánh giá, hỏi đáp; trang chủ có slide và "Sản phẩm hot" |
 | Giỏ hàng & đặt hàng | Thêm giỏ không mất chỗ đang xem; địa chỉ theo địa giới mới (tỉnh → phường, 34 tỉnh); sổ địa chỉ; phí ship theo cây và theo vùng; giá đổi khi đang đặt thì báo lại, không tạo đơn sai số |
 | Voucher | Hệ thống tự áp mã lợi nhất; "Mã của tôi" liệt kê mã dùng được (mã tốt nhất đứng đầu) và lý do mã chưa dùng được; đổi tỉnh thì tự tính lại |
-| Thanh toán | COD, VNPay (giữ hàng 15 phút, trả lại được), chuyển khoản (giữ 24 giờ); quá hạn thì tự hủy, trả hàng về kho |
+| Thanh toán | COD, VNPay (giữ hàng 15 phút, trả lại được), chuyển khoản (giữ 24 giờ, **mã QR VietQR** điền sẵn số tiền + nội dung từ 02/12); quá hạn thì tự hủy, trả hàng về kho |
 | Sau mua | Đơn hàng của tôi: tự cập nhật, không cần tải lại; tìm theo mã / tên cây; ghi chú cho shop; hủy đơn chưa xác nhận; in hóa đơn; yêu cầu trả hàng trong 7 ngày; tab "Chờ đánh giá" |
 | Ưu đãi | Hạng thành viên (Thành viên → Bạc → Vàng → Kim cương) theo chi tiêu trọn đời, chỉ lên không xuống; ví mã quà tặng; flash sale |
 | Khác | Tin tức có tìm kiếm; bong bóng Zalo / Facebook / TikTok; email ở mỗi mốc của đơn |
@@ -73,7 +73,7 @@ Năm nguyên tắc xuyên suốt (chi tiết: [luồng nghiệp vụ](nghiep-vu/
 |---|---|
 | NV bán hàng | Xác nhận / hủy đơn (ghi lý do); chuyển giao thất bại sang hoàn hàng; hủy yêu cầu trả hàng; tặng mã cho khách (≤ 50.000đ, ≤ 30 ngày, ≤ 20 mã / tháng); sửa thông tin mô tả cây; kiểm duyệt đánh giá, trả lời hỏi đáp; tin tức (Markdown, ảnh, hẹn giờ đăng), slide, kênh liên hệ; tạo flash sale và gửi duyệt |
 | NV kho | Đóng gói: quét tem từng chậu, nút giao chỉ mở khi đủ chậu; giao thành công; nhận hàng hoàn: chỉ quét chậu hỏng, chậu hỏng tự vào phiếu báo lỗi; in tem QR 50×30 mm, đánh dấu đã in; tra cứu chậu (lịch sử từng chậu); phiếu báo lỗi kèm ảnh; kiểm kê bằng quét tem; yêu cầu nhập (lập từ cây dưới ngưỡng, không trùng hàng đang đặt); đặt NCC; phiếu nhập (phát mã chậu); phiếu nhập lẻ; điều chỉnh nhập / trả NCC; nhà cung cấp |
-| Quản trị viên | Duyệt: yêu cầu nhập, phiếu nhập lẻ, chốt kiểm kê, phiếu báo lỗi, điều chỉnh nhập, flash sale. Tiền: xác nhận chuyển khoản (khớp tuyệt đối), chốt hoàn tiền ("Đề xuất X, chốt Y"). Chính sách: mã giảm giá (lọc, nhân bản, xem đơn đã dùng), luật tặng mã tự động, hạng thành viên, phí ship theo vùng, ngưỡng tồn, thêm / xóa cây và giá. Người: nhân viên (vai trò + nhóm quyền), khách hàng (đổi hạng, khóa, tặng mã), giao việc. Thống kê: 7 ngày / 1 tháng / năm / tự chọn ngày, so kỳ trước; doanh thu, giá vốn, lãi gộp; theo danh mục, theo cách thanh toán; top cây, top khách; báo cáo hàng lỗi |
+| Quản trị viên | Duyệt: yêu cầu nhập (kèm giá nhập), chốt kiểm kê, phiếu báo lỗi, điều chỉnh nhập, flash sale. Tiền: xác nhận chuyển khoản (khớp tuyệt đối), chốt hoàn tiền ("Đề xuất X, chốt Y"). Chính sách: mã giảm giá (lọc, nhân bản, xem đơn đã dùng), luật tặng mã tự động, hạng thành viên, phí ship theo vùng, ngưỡng tồn, thêm / xóa cây và giá. Người: nhân viên (vai trò + nhóm quyền), khách hàng (đổi hạng, khóa, tặng mã), giao việc. Thống kê: 7 ngày / 1 tháng / năm / tự chọn ngày, so kỳ trước; doanh thu, giá vốn, lãi gộp; theo danh mục, theo cách thanh toán; top cây, top khách; báo cáo hàng lỗi |
 
 ### 3.4. Tự động phía sau
 
@@ -117,7 +117,7 @@ stateDiagram-v2
 | 2 | Xử lý đơn và giao hàng | NV bán hàng xác nhận, NV kho quét tem từng chậu rồi giao. Mọi đổi trạng thái đều có lịch sử. Ai được hủy ở bước nào được quy định rõ | [02](nghiep-vu/02-xu-ly-don-va-giao-hang.md) |
 | 3 | Trả hàng và hoàn tiền | Chậu tốt về kệ; chậu hỏng vào phiếu báo lỗi chờ duyệt. Hệ thống đề xuất hoàn toàn bộ, quản trị viên chốt số tiền thực chuyển | [03](nghiep-vu/03-tra-hang-va-hoan-tien.md) |
 | 4 | Kho, từng chậu, kiểm kê, hàng lỗi | Sổ kho chỉ ghi thêm, mỗi chậu có mã và lịch sử. Chậu nằm trong phiếu chờ duyệt bị giữ lại. Kiểm kê bằng quét tem, không tính oan chậu đang di chuyển. Thất lạc vượt mức thì cần người khác chốt | [04](nghiep-vu/04-kho-tung-chau-kiem-ke-hang-loi.md) |
-| 5 | Nhập hàng và nhà cung cấp | Yêu cầu nhập (4 mắt) → đặt NCC → phiếu nhập → phát mã chậu, giá vốn bình quân. Phiếu nhập lẻ do quản trị viên nhập kho. Điều chỉnh nhập / trả NCC phải được duyệt | [05](nghiep-vu/05-nhap-hang-va-nha-cung-cap.md) |
+| 5 | Nhập hàng và nhà cung cấp | Yêu cầu nhập có giá (4 mắt) → đặt NCC → phiếu nhập gõ / quét mã yêu cầu là tự điền, NV kho chỉ đếm (không nhập giá, không còn phiếu lẻ, 02/12) → phát mã chậu, giá vốn bình quân. Hàng lỗi của phiếu: trả NCC (điều chỉnh nhập) hoặc báo hủy (phiếu báo lỗi theo phiếu nhập); đều phải được duyệt | [05](nghiep-vu/05-nhap-hang-va-nha-cung-cap.md) |
 | 6 | Voucher, flash sale, hạng thành viên | Mã chung / mã riêng trong ví, tặng mã theo luật sau 7 ngày, tặng tay có hạn mức. Flash sale cần duyệt, không trùng giờ, chỉ áp khi rẻ hơn giá thường. Hạng theo chi tiêu thực trả | [06](nghiep-vu/06-voucher-flash-sale-hang-thanh-vien.md) |
 | 7 | Đánh giá, hỏi đáp, nội dung | Chỉ khách đã nhận cây mới được đánh giá; đánh giá hiện ngay, nhân viên gỡ được. Hỏi đáp có câu trả lời ghim. Tin tức Markdown an toàn, ảnh tự dọn | [07](nghiep-vu/07-danh-gia-hoi-dap-noi-dung.md) |
 | 8 | Việc cần làm, tìm nhanh, thông báo, email, tác vụ nền | Hàng việc theo quyền, giao việc, chuông, ô tìm nhanh, email sau khi dữ liệu đã lưu, đối soát hằng đêm | [08](nghiep-vu/08-viec-can-lam-email-tac-vu-nen.md) |
@@ -129,11 +129,11 @@ Sổ tay thao tác từng vai trò: [quản trị viên](so-tay/quan-tri-vien.md
 
 | Lớp kiểm tra | Nội dung | Kết quả |
 |---|---|---|
-| Test tự động | 606 test trên MySQL thật: nghiệp vụ, phân quyền, chống ghi DB ở trang xem, giới hạn số câu SQL | Đạt hết (CI mỗi lần đẩy code) |
+| Test tự động | 623 test trên MySQL thật: nghiệp vụ, phân quyền, chống ghi DB ở trang xem, giới hạn số câu SQL | Đạt hết (CI mỗi lần đẩy code) |
 | Ma trận trạng thái đơn | Mọi cặp trạng thái × mọi thao tác: thao tác được phép giữ đối soát sạch; thao tác bị cấm không để lại dấu vết | Đạt |
 | Đua tiến trình thật | 25 kịch bản: tranh cây cuối, bấm đúp, IPN vs hết hạn, 2 quản trị viên duyệt cùng lúc, quét cùng chậu cho 2 đơn... | Đạt |
 | Phân quyền | Tự đọc mọi route quản trị, thử với từng vai trò và từng nhóm quyền bị bớt | Đạt |
-| Trình duyệt 4 vai trò | 23 bước trên Chromium, kiểm cả lỗi JS / 5xx / CSP và giao diện điện thoại. **Từ 01/12 chạy trên CI** | 23/23 |
+| Trình duyệt 4 vai trò | 24 bước trên Chromium, kiểm cả lỗi JS / 5xx / CSP và giao diện điện thoại. **Từ 01/12 chạy trên CI** | 24/24 |
 | Phân tích tĩnh / định dạng | Larastan level 6, Pint | 0 lỗi / sạch |
 | Đối soát dữ liệu | 10 bất biến sau test, sau kịch bản trình duyệt và hằng đêm | 10/10 |
 | Code | Rà soát clean code theo 8 luồng ([H9](H9-ra-soat-clean-code.md)): đã sửa 15 điểm và làm hết 6 đề xuất | Hoàn tất |
@@ -180,3 +180,28 @@ Các đề xuất **kỹ thuật** không đổi nghiệp vụ.
 1. Trước khi mở bán thật: làm hết mục 6, rồi **K2** và **K1**.
 2. Khi vận hành ổn định: **N1** và **N3** (giảm việc tay nhiều nhất), rồi **N2**.
 3. Khi đơn tăng: **N4**, **N5**, **K4**.
+
+## 8. Cập nhật 02/12/2026
+
+Đợt yêu cầu ngày 02/12 của chủ shop (chi tiết ở [H8](H8-nghiem-thu.md), mục "Thay đổi sau nghiệm thu"):
+
+| Yêu cầu | Đã làm |
+|---|---|
+| Lỗi giao diện khung lọc khi tìm ra đúng 1 sản phẩm | Khung lọc bị tụt 96px, đè chân trang (lớp CSS của ô gợi ý tìm kiếm đè kiểu "dính" của khung). Đã sửa; kịch bản trình duyệt có bước kiểm riêng |
+| Nhập mã phiếu thì tự cập nhật thông tin phiếu nhập kho | Trang Lập phiếu nhập: gõ / quét / chọn mã yêu cầu nhập là tự điền nhà cung cấp và các cây còn phải nhận |
+| Bỏ mục giá | Phiếu nhập không còn ô giá: lấy giá quản trị viên đã duyệt trên yêu cầu nhập; giá trên hóa đơn khác thì sửa qua Điều chỉnh nhập |
+| Bỏ nhập lẻ | Không lập phiếu nhập lẻ được nữa; phiếu lẻ cũ vẫn xem / nhập kho / hủy như trước |
+| Chỉnh lại UI báo lỗi sản phẩm nhập từ NCC | Trang phiếu nhập có khung "Hàng lỗi / sai lệch" với 2 cách (trả NCC hoặc báo hủy); báo hủy mở danh sách chậu của phiếu để bấm chọn |
+| Thanh toán thêm QR | Mã QR VietQR trên trang đơn chuyển khoản (cần khai `SHOP_BANK_BIN`) |
+| Sửa UI tạo mã | Form mã giảm giá chia 5 nhóm, chỉ hiện ô cần thiết, tích cây / danh mục, mã ngẫu nhiên, khung xem trước |
+
+Trong lúc làm, tìm thêm **1 lỗi** do đợt chuyển trạng thái sang enum ngày 01/12: trang duyệt phiếu điều chỉnh nhập không hiện chậu /
+dòng sửa giá, và trang phiếu nhập vẫn mở nút lập phiếu điều chỉnh thứ hai. Đã sửa, có test đỏ trên code cũ (`EnumViews0212Test`).
+
+**Chờ chủ shop quyết** (chưa làm vì đổi nghiệp vụ lớn hoặc chưa rõ luật):
+
+- **Trừ kho khi nào**: hiện đặt hàng (kể cả thanh toán online) là trừ "tồn bán được" ngay để không bán trùng, còn chậu chỉ rời kệ khi
+  quét đóng gói. Chủ shop muốn kho chỉ trừ khi giao cho đơn vị vận chuyển: cần chọn giữa *đổi sổ kho* (ghi xuất kho lúc giao, tồn bán
+  được = tồn thực − hàng đang giữ cho đơn) và *chỉ đổi cách hiển thị* (trang Kho tách "Trên kệ / Đang giữ cho đơn / Còn bán được").
+- **Hạng thành viên theo số lần mua + thời gian**: cần luật cụ thể (số đơn tối thiểu mỗi hạng, tính trong bao lâu, hạng có hết hạn
+  không) và đồng ý thêm cột cấu hình hạng (đổi schema).

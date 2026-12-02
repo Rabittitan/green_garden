@@ -143,7 +143,7 @@ class FlowOverlap30Test extends TestCase
         $purchases->approve($pr, $this->admin());
 
         try {                                                                            // đã duyệt nhưng chưa đặt NCC
-            $purchases->createReceipt($staff, $ordered, $pr->refresh(), [1 => ['quantity_received' => 5, 'unit_cost' => 90000]]);
+            $purchases->createReceipt($staff, $pr->refresh(), [1 => ['quantity_received' => 5]]);
             $this->fail('Phải "Đặt hàng nhà cung cấp" trước khi lập phiếu nhập.');
         } catch (BusinessException $e) {
             $this->assertStringContainsString('Đã đặt hàng với NCC', $e->getMessage());
@@ -152,17 +152,12 @@ class FlowOverlap30Test extends TestCase
         $this->get(route('admin.purchase-requests.show', $pr))->assertSee('data-testid="pr-order-first"', false);
 
         $purchases->markOrdered($pr->refresh(), $ordered, $staff);
-        try {                                                                            // đổi NCC ở phiếu nhập: chặn
-            $purchases->createReceipt($staff, $other, $pr->refresh(), [1 => ['quantity_received' => 5, 'unit_cost' => 90000]]);
-            $this->fail('Phiếu nhập theo yêu cầu phải đúng NCC đã đặt.');
-        } catch (BusinessException $e) {
-            $this->assertStringContainsString('nhà cung cấp đã đặt', $e->getMessage());
-        }
         $this->get(route('admin.goods-receipts.create', ['purchase_request' => $pr->id]))->assertOk()
             ->assertSee('data-testid="receipt-supplier-fixed"', false)->assertSeeText($ordered->name);
+        // 02/12: phiếu nhập không nhận NCC, giá từ form nữa: NCC = NCC đã đặt, giá = giá đã duyệt trên yêu cầu
         $this->post(route('admin.goods-receipts.store'), ['supplier_id' => $other->id, 'purchase_request_id' => $pr->id,
             'lines' => [1 => ['quantity_received' => 5, 'unit_cost' => 90000]]])->assertRedirect();
-        $this->assertSame($ordered->id, GoodsReceipt::sole()->supplier_id);              // form gửi NCC khác cũng không đổi được
+        $this->assertSame([$ordered->id, 100000], [GoodsReceipt::sole()->supplier_id, GoodsReceipt::sole()->items()->sole()->unit_cost]);
     }
 
     public function test_gift_rule_uses_the_same_order_value_as_membership_in_one_job(): void

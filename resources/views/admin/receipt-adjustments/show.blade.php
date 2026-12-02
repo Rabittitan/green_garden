@@ -4,8 +4,10 @@
 @section('content')
 @php
     $me = auth()->user();
-    $pots = $adj->items->whereIn('kind', ['return', 'excess']);
-    $prices = $adj->items->where('kind', 'price');
+    // kind là enum (từ 01/12): so với enum, không so với chuỗi (so chuỗi luôn sai -> trang duyệt trống, sửa 02/12)
+    $K = \App\Enums\ReceiptAdjustmentKind::class;
+    $pots = $adj->items->whereIn('kind', $K::perPot());
+    $prices = $adj->items->where('kind', $K::Price);
     $approved = $adj->status === \App\Enums\ReceiptAdjustmentStatus::Approved;
     $value = $pots->sum('old_unit_cost');
 @endphp
@@ -75,8 +77,8 @@
                 <form method="POST" action="{{ route('admin.receipt-adjustments.approve', $adj) }}" class="gg-panel gg-panel-body mb-3"
                       onsubmit="return confirm('Duyệt phiếu {{ $adj->code }}? Kho, giá vốn và phiếu nhập sẽ được điều chỉnh, không hoàn tác được.')">@csrf
                     <ul class="small mb-2 ps-3">
-                        @if($pots->where('kind', 'return')->isNotEmpty())<li>Trừ kho {{ $pots->where('kind', 'return')->count() }} chậu trả NCC (theo giá nhập của lô).</li>@endif
-                        @if($pots->where('kind', 'excess')->isNotEmpty())<li>Hủy mã {{ $pots->where('kind', 'excess')->count() }} chậu ghi thừa, bớt số đã nhận của phiếu nhập{{ $adj->receipt->purchaseRequest ? ' và yêu cầu nhập' : '' }}.</li>@endif
+                        @if($pots->where('kind', $K::Return)->isNotEmpty())<li>Trừ kho {{ $pots->where('kind', $K::Return)->count() }} chậu trả NCC (theo giá nhập của lô).</li>@endif
+                        @if($pots->where('kind', $K::Excess)->isNotEmpty())<li>Hủy mã {{ $pots->where('kind', $K::Excess)->count() }} chậu ghi thừa, bớt số đã nhận của phiếu nhập{{ $adj->receipt->purchaseRequest ? ' và yêu cầu nhập' : '' }}.</li>@endif
                         @if($prices->isNotEmpty())<li>Sửa giá nhập {{ $prices->count() }} dòng, tính lại giá vốn cho chậu còn trong kho.</li>@endif
                         @if($adj->new_supplier_id)<li>Đổi nhà cung cấp của phiếu nhập.</li>@endif
                     </ul>

@@ -64,15 +64,20 @@ máy in tem nhiệt 50×30 mm.
 
 ## Nhập hàng
 
-1. **Yêu cầu nhập**: lập tay hoặc bấm **"Lập từ cây dưới ngưỡng"** (đã trừ hàng đang đặt dở, không lập trùng); sửa số lượng, giá dự kiến
-   (ô **lọc nhanh** giúp tìm cây trong bảng dài); **Gửi duyệt**. Bạn không tự duyệt được.
+1. **Yêu cầu nhập**: lập tay hoặc bấm **"Lập từ cây dưới ngưỡng"** (đã trừ hàng đang đặt dở, không lập trùng); sửa số lượng và
+   **giá nhập** mỗi cây (phải > 0: đây là giá nhập kho khi hàng về; ô **lọc nhanh** giúp tìm cây trong bảng dài); **Gửi duyệt**.
+   Bạn không tự duyệt được.
 2. Quản trị viên duyệt xong: gửi đơn cho nhà cung cấp rồi bấm **"Đã đặt hàng với NCC"** (chọn nhà cung cấp một lần).
-3. Hàng về: **Lập phiếu nhập** từ yêu cầu (nhà cung cấp cố định), đếm số thực nhận, nhập **giá nhập > 0** từng dòng,
-   **Lưu phiếu nháp** rồi bấm **"Nhập kho"**. Chậu được phát mã; in tem ngay.
+3. Hàng về: Phiếu nhập kho → **Lập phiếu nhập** → **gõ hoặc quét mã yêu cầu** (YCN-…; gõ vài số cuối hay tên NCC cũng được,
+   hoặc bấm từ danh sách "Yêu cầu đang chờ hàng về"). Trang tự điền nhà cung cấp và các cây còn phải nhận. Bạn chỉ đếm **Đạt / Loại**,
+   **không nhập giá** (lấy giá đã duyệt), **Lưu phiếu nháp** rồi bấm **"Nhập kho"**. Chậu được phát mã; in tem ngay.
 4. Nhận thiếu thì yêu cầu ở trạng thái "Đã nhận một phần", nhận tiếp ở phiếu sau. Nhà cung cấp không giao nữa thì đóng yêu cầu (ghi lý do).
-5. **Phiếu nhập lẻ** (không có yêu cầu): bạn lập, quản trị viên kiểm và bấm Nhập kho.
-6. Sai sót sau khi nhập (trả hàng NCC, ghi thừa, sai giá, sai NCC): từ trang phiếu nhập → **Điều chỉnh nhập / trả NCC**,
-   quét chậu hoặc sửa giá, ghi lý do, gửi duyệt.
+5. **Không còn phiếu nhập lẻ** (02/12): hàng nào về cũng phải có yêu cầu nhập đã duyệt và đã đặt NCC.
+6. Hàng lỗi / sai lệch sau khi nhập: trang phiếu nhập có khung **"Hàng lỗi / sai lệch của phiếu này"**:
+   - **Trả lại NCC / điều chỉnh nhập** (NCC nhận lại, hoàn tiền / đổi hàng; ghi thừa; hóa đơn ghi giá khác): quét chậu hoặc sửa giá,
+     ghi lý do, gửi duyệt.
+   - **Báo lỗi để xuất hủy** (NCC không nhận lại, shop chịu): mở danh sách chậu của phiếu, bấm vào mã các chậu lỗi, chụp ảnh, gửi duyệt.
+     Cũng mở được bằng cách gõ / quét mã phiếu nhập (PN-…) ở đầu trang Lập phiếu báo lỗi.
 
 Chi tiết luồng: [Giao hàng](../nghiep-vu/02-xu-ly-don-va-giao-hang.md) · [Trả hàng](../nghiep-vu/03-tra-hang-va-hoan-tien.md) ·
 [Kho, kiểm kê, hàng lỗi](../nghiep-vu/04-kho-tung-chau-kiem-ke-hang-loi.md) · [Nhập hàng](../nghiep-vu/05-nhap-hang-va-nha-cung-cap.md)

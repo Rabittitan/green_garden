@@ -6,6 +6,7 @@ use App\Enums\GoodsReceiptStatus;
 use App\Enums\PurchaseRequestStatus as PR;
 use App\Enums\StockMovementType;
 use App\Exceptions\BusinessException;
+use App\Models\GoodsReceipt;
 use App\Models\Plant;
 use App\Models\PurchaseRequest;
 use App\Models\StockMovement;
@@ -39,11 +40,17 @@ class PurchasingTest extends TestCase
         return Supplier::where('code', 'NCC-001')->firstOrFail();
     }
 
-    /** @param array<int,int> $items plant_id => số lượng */
-    /** @param array<int,int> $items plant_id => số lượng; $order = true: đã "Đặt hàng nhà cung cấp" (bắt buộc trước khi nhập, 30/11) */
-    private function approvedRequest(array $items = [1 => 20, 3 => 10], array $approve = [], bool $order = true): PurchaseRequest
+    /**
+     * @param  array<int,int>  $items  plant_id => số lượng; $order = true: đã "Đặt hàng nhà cung cấp" (bắt buộc trước khi nhập, 30/11)
+     * @param  array<int,int>  $prices  plant_id => giá nhập (mặc định 100.000đ); 02/12: phiếu nhập lấy đúng giá này
+     */
+    private function approvedRequest(array $items = [1 => 20, 3 => 10], array $approve = [], bool $order = true, array $prices = []): PurchaseRequest
     {
-        $pr = $this->purchases->createRequest($this->staff, array_map(fn ($q) => ['quantity' => $q, 'estimated_unit_cost' => 100000], $items));
+        $lines = [];
+        foreach ($items as $id => $q) {
+            $lines[$id] = ['quantity' => $q, 'estimated_unit_cost' => $prices[$id] ?? 100000];
+        }
+        $pr = $this->purchases->createRequest($this->staff, $lines);
         $this->purchases->transition($pr, PR::Submitted, $this->staff);
         $this->purchases->approve($pr, $this->admin(), $approve);
         if ($order) {
@@ -55,14 +62,14 @@ class PurchasingTest extends TestCase
 
     public function test_full_flow_with_partial_receipts_and_weighted_average_cost(): void
     {
-        $pr = $this->approvedRequest([1 => 20, 3 => 10], [], false);
+        $pr = $this->approvedRequest([1 => 20, 3 => 10], [], false, [1 => 180000, 3 => 50000]);
         $this->assertSame(PR::Approved, $pr->status);
         $this->assertMatchesRegularExpression('/^YCN-\d{4}-0001$/', $pr->code);
         $this->purchases->markOrdered($pr, $this->supplier(), $this->staff);
 
-        // Đợt 1: cây #1 về 10 tốt + 2 chết, giá 180k
-        $r1 = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr->refresh(),
-            [1 => ['quantity_received' => 10, 'quantity_rejected' => 2, 'unit_cost' => 180000]], 'HD-01');
+        // Đợt 1: cây #1 về 10 tốt + 2 chết, giá 180k (giá đã duyệt trên yêu cầu; NV kho không nhập giá, 02/12)
+        $r1 = $this->purchases->createReceipt($this->staff, $pr->refresh(), [1 => ['quantity_received' => 10, 'quantity_rejected' => 2]], 'HD-01');
+        $this->assertSame([180000, 10 * 180000], [$r1->items()->sole()->unit_cost, $r1->refresh()->total_cost]);
         $this->assertSame(30, $this->stock(1));                              // nháp: chưa đổi kho
         $this->purchases->completeReceipt($r1, $this->staff);
 
@@ -73,12 +80,12 @@ class PurchasingTest extends TestCase
         $this->assertSame(StockMovementType::PurchaseReceipt, StockMovement::latest('id')->first()->type);
 
         // Đợt 2: phần còn lại
-        $r2 = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr,
-            [1 => ['quantity_received' => 10, 'unit_cost' => 150000], 3 => ['quantity_received' => 10, 'unit_cost' => 50000]]);
+        $r2 = $this->purchases->createReceipt($this->staff, $pr, [1 => ['quantity_received' => 10], 3 => ['quantity_received' => 10]]);
         $this->purchases->completeReceipt($r2, $this->staff);
         $this->assertSame(PR::Received, $pr->refresh()->status);
         $this->assertSame(GoodsReceiptStatus::Completed, $r2->refresh()->status);
-        $this->assertSame(10 * 150000 + 10 * 50000, $r2->total_cost);
+        $this->assertSame(10 * 180000 + 10 * 50000, $r2->total_cost);
+        $this->assertSame(162000, Plant::find(1)->cost_price);                // (40*157,5k + 10*180k) / 50
         $this->assertLedgerConsistent();
     }
 
@@ -133,19 +140,20 @@ class PurchasingTest extends TestCase
         $this->purchases->approve($pr2, $this->admin(), [$ids[0] => 2, $ids[1] => 0]);
         $this->purchases->markOrdered($pr2->refresh(), $this->supplier(), $this->staff);
         $this->expectExceptionMessage('không có trong yêu cầu');              // dòng bị duyệt 0 vẫn trong PR nhưng remaining = 0
-        $this->purchases->createReceipt($this->staff, $this->supplier(), $pr2->refresh(), [5 => ['quantity_received' => 1, 'unit_cost' => 1]]);
+        $this->purchases->createReceipt($this->staff, $pr2->refresh(), [5 => ['quantity_received' => 1]]);
     }
 
     public function test_receipt_rules(): void
     {
         $pr = $this->approvedRequest([1 => 5]);
         foreach ([
-            'vượt số còn phải nhận' => [1 => ['quantity_received' => 6, 'unit_cost' => 1]],
-            'không có trong yêu cầu' => [3 => ['quantity_received' => 1, 'unit_cost' => 1]],
-            'ít nhất 1 dòng' => [1 => ['quantity_received' => 0, 'unit_cost' => 1]],
+            'vượt số còn phải nhận' => [1 => ['quantity_received' => 6]],
+            'không có trong yêu cầu' => [3 => ['quantity_received' => 1]],
+            'ít nhất 1 dòng' => [1 => ['quantity_received' => 0]],
+            'không được âm' => [1 => ['quantity_received' => -1, 'quantity_rejected' => 3]],
         ] as $msg => $lines) {
             try {
-                $this->purchases->createReceipt($this->staff, $this->supplier(), $pr, $lines);
+                $this->purchases->createReceipt($this->staff, $pr, $lines);
                 $this->fail("Phải chặn: {$msg}");
             } catch (BusinessException $e) {
                 $this->assertStringContainsString($msg, $e->getMessage());
@@ -154,14 +162,14 @@ class PurchasingTest extends TestCase
 
         $draftPr = $this->purchases->createRequest($this->staff, [1 => ['quantity' => 5, 'estimated_unit_cost' => 1]]);
         $this->expectExceptionMessage('không lập phiếu nhập được');
-        $this->purchases->createReceipt($this->staff, $this->supplier(), $draftPr, [1 => ['quantity_received' => 1, 'unit_cost' => 1]]);
+        $this->purchases->createReceipt($this->staff, $draftPr, [1 => ['quantity_received' => 1]]);
     }
 
     public function test_two_draft_receipts_cannot_both_receive_the_full_remaining(): void
     {
         $pr = $this->approvedRequest([1 => 5]);
-        $a = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr, [1 => ['quantity_received' => 5, 'unit_cost' => 1]]);
-        $b = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr, [1 => ['quantity_received' => 5, 'unit_cost' => 1]]);
+        $a = $this->purchases->createReceipt($this->staff, $pr, [1 => ['quantity_received' => 5]]);
+        $b = $this->purchases->createReceipt($this->staff, $pr, [1 => ['quantity_received' => 5]]);
         $this->purchases->completeReceipt($a);
         try {
             $this->purchases->completeReceipt($b);
@@ -177,7 +185,7 @@ class PurchasingTest extends TestCase
     public function test_cancel_request_blocked_while_draft_receipt_exists_and_close_short(): void
     {
         $pr = $this->approvedRequest([1 => 10]);
-        $draft = $this->purchases->createReceipt($this->staff, $this->supplier(), $pr, [1 => ['quantity_received' => 4, 'unit_cost' => 1]]);
+        $draft = $this->purchases->createReceipt($this->staff, $pr, [1 => ['quantity_received' => 4]]);
         try {
             $this->purchases->transition($pr, PR::Cancelled, $this->staff, 'Đổi NCC');
             $this->fail();
@@ -195,13 +203,19 @@ class PurchasingTest extends TestCase
         $this->purchases->transition($pr, PR::Received, $this->staff, 'NCC hết hàng');
         $this->assertSame([PR::Received, 'NCC hết hàng'], [$pr->refresh()->status, $pr->rejected_reason]);
         $this->expectExceptionMessage('không lập phiếu nhập được');            // phiếu mới cho PR đã đóng
-        $this->purchases->createReceipt($this->staff, $this->supplier(), $pr, [1 => ['quantity_received' => 1, 'unit_cost' => 1]]);
+        $this->purchases->createReceipt($this->staff, $pr, [1 => ['quantity_received' => 1]]);
     }
 
-    public function test_ad_hoc_receipt_without_request_and_low_stock_draft(): void
+    /** 02/12 (chủ shop: "bỏ nhập lẻ"): không còn đường lập phiếu nhập không theo yêu cầu, kể cả gửi form tay. */
+    public function test_no_more_ad_hoc_receipts_and_low_stock_draft(): void
     {
-        $r = $this->purchases->createReceipt($this->staff, $this->supplier(), null, [16 => ['quantity_received' => 4, 'unit_cost' => 5000000]]);
-        $this->purchases->completeReceipt($r, $this->admin());            // không theo yêu cầu nhập: quản trị viên nhập kho
+        $this->actingAs($this->staff)->get(route('admin.goods-receipts.create'))->assertOk()
+            ->assertSee('data-testid="receipt-code-input"', false)->assertDontSee('name="supplier_id"', false)->assertDontSee('[unit_cost]', false);
+        $this->post(route('admin.goods-receipts.store'), ['supplier_id' => $this->supplier()->id,
+            'lines' => [16 => ['quantity_received' => 4, 'unit_cost' => 5000000]]])->assertSessionHasErrors('purchase_request_id');
+        $this->assertSame(0, GoodsReceipt::count());
+
+        $this->receiveGoods([16 => [4, 5000000]], $this->supplier(), $this->staff);   // hàng về theo yêu cầu nhập
         $this->assertSame(5, $this->stock(16));
 
         $this->place(cart: [3 => $this->stock(3) - 2]);         // bán gần hết: cây #3 xuống dưới ngưỡng

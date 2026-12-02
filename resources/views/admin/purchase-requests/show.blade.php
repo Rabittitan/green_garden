@@ -21,7 +21,7 @@
     <div class="col-lg-8">
         <form action="{{ route('admin.purchase-requests.approve', $pr) }}" method="POST" id="approve-form">@csrf
         <table class="table bg-white shadow-sm align-middle">
-            <thead class="table-success"><tr><th>Cây</th><th class="text-end">Tồn lúc lập</th><th class="text-end">Đề xuất</th><th class="text-end">Duyệt</th><th class="text-end">Đã nhận</th><th class="text-end">Còn lại</th><th class="text-end">Đơn giá DK</th></tr></thead>
+            <thead class="table-success"><tr><th>Cây</th><th class="text-end">Tồn lúc lập</th><th class="text-end">Đề xuất</th><th class="text-end">Duyệt</th><th class="text-end">Đã nhận</th><th class="text-end">Còn lại</th><th class="text-end" title="Giá dùng khi hàng về (phiếu nhập lấy đúng giá này)">Giá nhập</th></tr></thead>
             <tbody>
                 @foreach($pr->items as $item)
                     <tr>

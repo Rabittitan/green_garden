@@ -66,6 +66,7 @@ Cài cron, supervisor, nginx theo 3 file mẫu trong `deploy/` (đổi `shop.exa
 | `PAYMENT_GATEWAY` | `vnpay` | để `fake` ở production → tự **tắt** thanh toán online (COD vẫn chạy) |
 | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_URL` | lấy từ VNPay | thiếu → thanh toán online tự ẩn |
 | `SHOP_BANK_ACCOUNT_NO` (+ tên/ngân hàng) | số TK thật | trống → ẩn phương thức chuyển khoản |
+| `SHOP_BANK_BIN` (02/12) | mã ngân hàng NAPAS 6 số **đúng ngân hàng của số TK trên** (vd Vietcombank 970436, BIDV 970418; danh sách mẫu trong `.env.example`) | trống → trang đơn không hiện mã QR VietQR, chỉ thông tin chữ. BIN sai ngân hàng thì app ngân hàng của khách báo sai tài khoản: thử quét bằng app của mình và chuyển 1 đơn nhỏ trước khi bật |
 | `SHOP_RETURN_ADDRESS` | địa chỉ nhận hàng trả | in trong email trả hàng |
 | (không phải `.env`) Phí ship | Form từng cây: **phí ship gốc** + **phí mỗi cây thêm** (mặc định 30.000đ / 5.000đ trong `config/shop.php`). Admin → Phí vận chuyển: tạo vùng, gán tỉnh, đặt **hệ số %** | chưa tạo vùng nào = mọi tỉnh hệ số 100%. Phí đơn = gốc cao nhất + phí thêm của các cây còn lại, × hệ số vùng, làm tròn lên 1.000đ |
 | `SHOP_SELLER_NAME`, `SHOP_SELLER_ADDRESS`, `SHOP_SELLER_PHONE`, `SHOP_SELLER_EMAIL`, `SHOP_SELLER_TAX_CODE` | thông tin người bán thật | in trên **hóa đơn bán lẻ** của đơn hàng; dòng nào để trống thì không in. Đây không phải hóa đơn GTGT |

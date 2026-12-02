@@ -189,10 +189,14 @@ class PurchaseService
 
             $total = 0;
             $kept = 0;
-            foreach ($pr->items()->lockForUpdate()->get() as $item) {
+            $items = $pr->items()->with('plant')->lockForUpdate()->get();
+            foreach ($items as $item) {
                 $qty = array_key_exists($item->id, $approvedQuantities) ? (int) $approvedQuantities[$item->id] : $item->quantity_requested;
                 if ($qty < 0 || $qty > $item->quantity_requested) {
                     throw new BusinessException("Số duyệt của dòng #{$item->id} phải từ 0 đến {$item->quantity_requested}.");
+                }
+                if ($qty > 0) {                                              // yêu cầu gửi trước 02/12 có thể còn dòng giá 0
+                    $this->assertPriced(collect([$item]), 'chưa có giá nhập: trả về nháp để nhân viên nhập giá');
                 }
                 $item->update(['quantity_approved' => $qty]);
                 $total += $qty * $item->estimated_unit_cost;
@@ -234,9 +238,11 @@ class PurchaseService
 
             $data = ['status' => $to] + $extra;
             if ($to === PurchaseRequestStatus::Submitted) {
-                if (! $pr->items()->exists()) {
+                $items = $pr->items()->with('plant')->get();
+                if ($items->isEmpty()) {
                     throw new BusinessException('Yêu cầu chưa có dòng hàng nào.');
                 }
+                $this->assertPriced($items, 'nhập giá nhập (lớn hơn 0đ) trước khi gửi duyệt');
                 $data['submitted_at'] = now();
             }
             if (in_array($to, [PurchaseRequestStatus::Rejected, PurchaseRequestStatus::Cancelled], true) || $pr->status === PurchaseRequestStatus::PartiallyReceived) {
@@ -266,43 +272,56 @@ class PurchaseService
         }
     }
 
+    /**
+     * Mỗi dòng yêu cầu phải có giá nhập > 0: từ 02/12 phiếu nhập lấy đúng giá này (NV kho không nhập giá khi hàng về),
+     * nên quản trị viên duyệt luôn cả giá.
+     *
+     * @param  Collection<int, PurchaseRequestItem>  $items
+     */
+    private function assertPriced(Collection $items, string $hint): void
+    {
+        $unpriced = $items->first(fn (PurchaseRequestItem $i) => $i->estimated_unit_cost < 1);
+        if ($unpriced !== null) {
+            throw new BusinessException("Cây \"{$unpriced->plant?->name}\": {$hint}. Giá này là giá nhập kho khi hàng về.");
+        }
+    }
+
     // ================================================================ PHIẾU NHẬP
 
     /**
-     * Lập phiếu nhập (nháp). Chưa đổi kho.
+     * Lập phiếu nhập (nháp) cho một yêu cầu nhập đã "Đặt hàng nhà cung cấp". Chưa đổi kho.
      *
-     * @param  array<int, array{quantity_received:int, quantity_rejected?:int, unit_cost:int, note?:?string}>  $lines  plant_id => ...
+     * Từ 02/12 không còn phiếu nhập lẻ (chủ shop: "bỏ nhập lẻ", "bỏ mục giá"): mọi phiếu nhập đi theo một yêu cầu nhập,
+     * NV kho chỉ đếm hàng đạt / loại. Nhà cung cấp lấy từ bước đặt hàng; giá nhập lấy từ giá trên yêu cầu mà quản trị viên
+     * đã duyệt. Giá trên hóa đơn NCC khác giá đã duyệt thì lập "Điều chỉnh nhập" (sửa giá, quản trị viên duyệt).
+     *
+     * @param  array<int, array{quantity_received:int, quantity_rejected?:int, note?:?string}>  $lines  plant_id => ...
      */
-    public function createReceipt(User $by, Supplier $supplier, ?PurchaseRequest $pr, array $lines, ?string $invoiceNo = null, ?string $note = null): GoodsReceipt
+    public function createReceipt(User $by, PurchaseRequest $pr, array $lines, ?string $invoiceNo = null, ?string $note = null): GoodsReceipt
     {
-        if (! $supplier->is_active) {
-            throw new BusinessException('Nhà cung cấp đang ngừng hợp tác.');
-        }
-        if ($pr === null && $by->isAdmin()) {                              // phiếu lẻ: quản trị viên khác người lập nhập kho; shop có 1 quản trị viên (01/12)
-            throw new BusinessException('Phiếu nhập lẻ do NV kho lập; quản trị viên kiểm hàng rồi bấm Nhập kho.');
-        }
-        $lines = array_filter($lines, fn ($l) => $l['quantity_received'] + ($l['quantity_rejected'] ?? 0) > 0);
+        $lines = array_filter($lines, fn ($l) => (int) $l['quantity_received'] + (int) ($l['quantity_rejected'] ?? 0) > 0);
         if ($lines === []) {
             throw new BusinessException('Phiếu nhập phải có ít nhất 1 dòng có số lượng.');
         }
 
-        return DB::transaction(function () use ($by, $supplier, $pr, $lines, $invoiceNo, $note) {
-            $pr = $pr !== null ? $this->lockReceivableRequest($pr, $supplier) : null;
-            $prItems = $pr !== null ? $pr->items()->get()->keyBy('plant_id') : collect();
+        return DB::transaction(function () use ($by, $pr, $lines, $invoiceNo, $note) {
+            $pr = $this->lockReceivableRequest($pr);
+            $prItems = $pr->items()->get()->keyBy('plant_id');
             $this->assertReceiptLines($lines, $pr, $prItems);
 
             $receipt = $this->codes->create('PN', 'goods_receipts', fn (string $code) => GoodsReceipt::create([
-                'code' => $code, 'purchase_request_id' => $pr?->id, 'supplier_id' => $supplier->id,
+                'code' => $code, 'purchase_request_id' => $pr->id, 'supplier_id' => $pr->supplier_id,
                 'status' => GoodsReceiptStatus::Draft, 'supplier_invoice_no' => $invoiceNo, 'received_by' => $by->id, 'note' => $note,
             ]));
             $total = 0;
             foreach ($lines as $plantId => $l) {
+                $item = $prItems[$plantId];
                 $receipt->items()->create([
-                    'plant_id' => $plantId, 'purchase_request_item_id' => $pr ? $prItems[$plantId]->id : null,
+                    'plant_id' => $plantId, 'purchase_request_item_id' => $item->id,
                     'quantity_received' => (int) $l['quantity_received'], 'quantity_rejected' => (int) ($l['quantity_rejected'] ?? 0),
-                    'unit_cost' => (int) $l['unit_cost'], 'note' => $l['note'] ?? null,
+                    'unit_cost' => $item->estimated_unit_cost, 'note' => $l['note'] ?? null,
                 ]);
-                $total += (int) $l['quantity_received'] * (int) $l['unit_cost'];
+                $total += (int) $l['quantity_received'] * $item->estimated_unit_cost;
             }
             $receipt->update(['total_cost' => $total]);
 
@@ -310,46 +329,50 @@ class PurchaseService
         }, 3);
     }
 
-    /** Khóa yêu cầu nhập của phiếu: phải đang nhận được hàng và phiếu phải đúng nhà cung cấp đã đặt hàng (chọn 1 lần, 30/11). */
-    private function lockReceivableRequest(PurchaseRequest $pr, Supplier $supplier): PurchaseRequest
+    /**
+     * Khóa yêu cầu nhập của phiếu: phải đang nhận được hàng (đã đặt NCC, chưa nhận đủ) và NCC đã đặt còn hợp tác.
+     * NCC chọn một lần ở bước đặt hàng (30/11), phiếu nhập không chọn lại.
+     */
+    private function lockReceivableRequest(PurchaseRequest $pr): PurchaseRequest
     {
-        $pr = PurchaseRequest::lockForUpdate()->findOrFail($pr->id);
+        $pr = PurchaseRequest::with('supplier')->lockForUpdate()->findOrFail($pr->id);
         if (! $pr->status->isReceivable()) {
             throw new BusinessException("Yêu cầu {$pr->code} đang \"{$pr->status->label()}\", không lập phiếu nhập được"
                 .($pr->status === PurchaseRequestStatus::Approved ? ': chọn nhà cung cấp và bấm "Đã đặt hàng với NCC" trên trang yêu cầu trước.' : '.'));
         }
-        if ($pr->supplier_id !== $supplier->id) {
-            throw new BusinessException("Phiếu nhập theo yêu cầu {$pr->code} phải đúng nhà cung cấp đã đặt hàng.");
+        if ($pr->supplier === null) {
+            throw new BusinessException("Yêu cầu {$pr->code} chưa có nhà cung cấp: bấm \"Đã đặt hàng với NCC\" trên trang yêu cầu trước.");
+        }
+        if (! $pr->supplier->is_active) {
+            throw new BusinessException("Nhà cung cấp {$pr->supplier->name} đang ngừng hợp tác.");
         }
 
         return $pr;
     }
 
     /**
-     * Kiểm từng dòng phiếu nhập: cây có thật, số không âm, giá nhập > 0 (giá 0 kéo giá vốn bình quân xuống, lãi gộp ảo),
-     * phiếu theo yêu cầu thì chỉ cây trong yêu cầu và không vượt số còn phải nhận.
+     * Kiểm từng dòng phiếu nhập: chỉ cây có trong yêu cầu, số không âm, không vượt số còn phải nhận; dòng có hàng đạt
+     * thì giá nhập đã duyệt phải > 0 (giá 0 kéo giá vốn bình quân xuống, lãi gộp ảo; chỉ còn ở yêu cầu lập trước 02/12).
      *
-     * @param  array<int, array{quantity_received:int, quantity_rejected?:int, unit_cost:int, note?:?string}>  $lines  plant_id => ...
+     * @param  array<int, array{quantity_received:int, quantity_rejected?:int, note?:?string}>  $lines  plant_id => ...
      * @param  Collection<int, PurchaseRequestItem>  $prItems  theo plant_id
      */
-    private function assertReceiptLines(array $lines, ?PurchaseRequest $pr, Collection $prItems): void
+    private function assertReceiptLines(array $lines, PurchaseRequest $pr, Collection $prItems): void
     {
-        $plants = Plant::whereIn('id', array_keys($lines))->get()->keyBy('id');
+        $plants = Plant::whereIn('id', array_keys($lines))->pluck('name', 'id');
         foreach ($lines as $plantId => $l) {
-            if (! $plants->has($plantId)) {
-                throw new BusinessException('Có cây không tồn tại hoặc đã bị xóa.');
+            $name = $plants[$plantId] ?? throw new BusinessException('Có cây không tồn tại hoặc đã bị xóa.');
+            $item = $prItems->get($plantId) ?? throw new BusinessException("Cây \"{$name}\" không có trong yêu cầu {$pr->code}.");
+            $received = (int) $l['quantity_received'];
+            if ($received < 0 || (int) ($l['quantity_rejected'] ?? 0) < 0) {
+                throw new BusinessException('Số lượng không được âm.');
             }
-            if ((int) $l['quantity_received'] < 0 || (int) ($l['quantity_rejected'] ?? 0) < 0 || (int) $l['unit_cost'] < 0) {
-                throw new BusinessException('Số lượng và đơn giá không được âm.');
+            if ($received > $item->remaining) {
+                throw new BusinessException("Cây \"{$name}\": nhận {$received} vượt số còn phải nhận ({$item->remaining}).");
             }
-            if ((int) $l['quantity_received'] > 0 && (int) $l['unit_cost'] < 1) {
-                throw new BusinessException("Cây \"{$plants[$plantId]->name}\": nhập giá nhập mỗi cây (lớn hơn 0đ).");
-            }
-            if ($pr) {
-                $item = $prItems->get($plantId) ?? throw new BusinessException("Cây \"{$plants[$plantId]->name}\" không có trong yêu cầu {$pr->code}.");
-                if ((int) $l['quantity_received'] > $item->remaining) {
-                    throw new BusinessException("Cây \"{$plants[$plantId]->name}\": nhận {$l['quantity_received']} vượt số còn phải nhận ({$item->remaining}).");
-                }
+            if ($received > 0 && $item->estimated_unit_cost < 1) {
+                throw new BusinessException("Cây \"{$name}\" trong yêu cầu {$pr->code} chưa có giá nhập (0đ), không nhập kho được: "
+                    .'hủy yêu cầu và lập yêu cầu mới có giá nhập.');
             }
         }
     }

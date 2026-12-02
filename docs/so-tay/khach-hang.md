@@ -17,7 +17,7 @@ Tài liệu này để nhân viên trả lời khách, hoặc để đưa lên t
 |---|---|---|
 | Trả khi nhận hàng (COD) | Trả tiền cho người giao | |
 | VNPay | Thanh toán trên trang VNPay; lỗi thì bấm "Thanh toán" lại trên trang đơn | 15 phút |
-| Chuyển khoản | Chuyển **đúng số tiền**, nội dung là **mã đơn** (trang đơn có số tài khoản). Shop xác nhận khi nhận được tiền | 24 giờ |
+| Chuyển khoản | Trên trang đơn có **mã QR**: mở app ngân hàng, quét là điền sẵn tài khoản, số tiền và nội dung (mã đơn). Không quét được thì chuyển **đúng số tiền**, nội dung là **mã đơn** theo thông tin bên cạnh. Shop xác nhận khi nhận được tiền | 24 giờ |
 
 Quá thời gian giữ hàng mà chưa thanh toán thì đơn tự hủy. Nếu tiền tới sau khi đơn đã hủy, shop hoàn lại tiền và báo qua email.
 Mỗi tài khoản giữ tối đa 3 đơn chờ thanh toán cùng lúc.

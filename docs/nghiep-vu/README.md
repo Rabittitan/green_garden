@@ -37,7 +37,7 @@ thuộc nhóm của người xem, và ghi rõ bước tiếp theo do ai làm.
 
 1. **Nhân viên lập, quản trị viên duyệt.** Shop có đúng một quản trị viên (chủ shop). Mọi luật "người duyệt phải khác người
    lập" đều được thỏa bằng cách nhân viên lập chứng từ, quản trị viên chỉ duyệt. Quản trị viên không tự lập: phiếu kiểm kê,
-   phiếu báo lỗi, phiếu điều chỉnh nhập, phiếu nhập lẻ, yêu cầu nhập, flash sale. Quản trị viên cũng không tự nhận hàng hoàn
+   phiếu báo lỗi, phiếu điều chỉnh nhập, yêu cầu nhập, flash sale (phiếu nhập lẻ đã bỏ từ 02/12). Quản trị viên cũng không tự nhận hàng hoàn
    có chậu hỏng, vì phiếu báo lỗi tự sinh sẽ đứng tên người nhận.
 2. **Người làm hàng không quyết tiền.** NV kho đếm chậu; số tiền hoàn do hệ thống đề xuất (toàn bộ số khách đã trả) và quản trị viên
    chốt khi chuyển. NV bán hàng tặng mã trong hạn mức; quản trị viên tặng không giới hạn.
@@ -82,11 +82,11 @@ flowchart LR
 
 | # | Luồng | Nội dung chính |
 |---|---|---|
-| 1 | [Đặt hàng và thanh toán](01-dat-hang-va-thanh-toan.md) | Giỏ hàng, báo giá, phí ship theo vùng, voucher tự chọn mã tốt nhất, COD / VNPay / chuyển khoản, giữ hàng, tự hủy |
+| 1 | [Đặt hàng và thanh toán](01-dat-hang-va-thanh-toan.md) | Giỏ hàng, báo giá, phí ship theo vùng, voucher tự chọn mã tốt nhất, COD / VNPay / chuyển khoản (có mã QR VietQR), giữ hàng, tự hủy |
 | 2 | [Xử lý đơn và giao hàng](02-xu-ly-don-va-giao-hang.md) | Trạng thái đơn, ai làm bước nào, quét tem khi đóng gói, hủy đơn |
 | 3 | [Trả hàng và hoàn tiền](03-tra-hang-va-hoan-tien.md) | Khách trả hàng, giao thất bại, nhận hàng hoàn, đề xuất và chốt hoàn tiền, tiền đến sau khi đơn đã hủy |
 | 4 | [Kho, từng chậu, kiểm kê, hàng lỗi](04-kho-tung-chau-kiem-ke-hang-loi.md) | Sổ kho, mã chậu, tem QR, chậu bị giữ, phiếu báo lỗi, kiểm kê, ngưỡng tồn |
-| 5 | [Nhập hàng và nhà cung cấp](05-nhap-hang-va-nha-cung-cap.md) | Yêu cầu nhập, đặt NCC, phiếu nhập, phiếu nhập lẻ, điều chỉnh nhập / trả NCC |
+| 5 | [Nhập hàng và nhà cung cấp](05-nhap-hang-va-nha-cung-cap.md) | Yêu cầu nhập (có giá nhập), đặt NCC, phiếu nhập bằng mã yêu cầu (không nhập lẻ, không ô giá), hàng lỗi của phiếu: trả NCC hoặc báo hủy |
 | 6 | [Voucher, flash sale, hạng thành viên](06-voucher-flash-sale-hang-thanh-vien.md) | Mã giảm giá, ví mã, tặng mã, luật tặng, flash sale, hạng và chi tiêu trọn đời |
 | 7 | [Đánh giá, hỏi đáp, nội dung](07-danh-gia-hoi-dap-noi-dung.md) | Đánh giá, hỏi đáp, tin tức, slide trang chủ, kênh liên hệ |
 | 8 | [Việc cần làm, tìm nhanh, thông báo, email, tác vụ nền](08-viec-can-lam-email-tac-vu-nen.md) | Trang Việc cần làm theo vai trò, ô tìm nhanh trên đầu trang (theo quyền), giao việc + chuông thông báo, mọi email tự động, lịch chạy nền, đối soát |

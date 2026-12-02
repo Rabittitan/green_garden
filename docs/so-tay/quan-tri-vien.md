@@ -11,8 +11,8 @@ bạn duyệt; trang đó cũng cho bạn theo dõi việc của nhân viên.
    bấm **"Xác nhận chuyển khoản"**. Số tiền phải khớp tuyệt đối; lệch thì liên hệ khách.
 2. **Hoàn tiền chờ chuyển**: mở đơn, xem dải nhắc (số chậu tốt / hỏng, ghi chú kho). Chuyển tiền cho khách; nếu trừ phí thì sửa
    số tiền ở dòng hoàn tiền; nhập mã giao dịch, bấm **"Đã hoàn"**. Hệ thống ghi "Đề xuất X, chốt Y" và email khách.
-3. **Duyệt chứng từ** theo thứ tự trên trang Việc cần làm: yêu cầu nhập, phiếu nhập lẻ, phiếu kiểm kê chờ chốt, phiếu báo lỗi,
-   điều chỉnh nhập / trả NCC, flash sale.
+3. **Duyệt chứng từ** theo thứ tự trên trang Việc cần làm: yêu cầu nhập, phiếu kiểm kê chờ chốt, phiếu báo lỗi,
+   điều chỉnh nhập / trả NCC, flash sale (phiếu nhập lẻ cũ nếu còn).
 4. Xem email **Hàng sắp hết** (07:47) và email **Đối soát** nếu có (02:17, chỉ gửi khi lệch).
 
 ## Tìm nhanh
@@ -25,8 +25,8 @@ Nhân viên dùng cùng ô này nhưng chỉ thấy phần thuộc nhóm quyền
 
 | Chứng từ | Bạn làm | Kết quả |
 |---|---|---|
-| Yêu cầu nhập | Duyệt (sửa được số lượng duyệt) hoặc từ chối kèm lý do | Nhân viên đặt hàng NCC, lập phiếu nhập |
-| Phiếu nhập lẻ | Kiểm số lượng, giá nhập, bấm **Nhập kho** | Hàng vào kho, chậu được phát mã |
+| Yêu cầu nhập | Xem số lượng và **giá nhập** từng cây, duyệt (sửa được số lượng duyệt) hoặc từ chối kèm lý do | Nhân viên đặt hàng NCC; hàng về thì phiếu nhập lấy đúng giá bạn duyệt (02/12: NV kho không nhập giá) |
+| Phiếu nhập lẻ cũ (lập trước 02/12) | Kiểm số lượng, giá nhập, bấm **Nhập kho** hoặc hủy | Không lập phiếu lẻ mới được nữa |
 | Phiếu kiểm kê | Xem chênh lệch, bấm **Chốt phiếu** | Chậu không thấy thành thất lạc, chậu tìm lại về kệ |
 | Phiếu báo lỗi | Xem ảnh, duyệt hoặc từ chối | Duyệt: xuất hủy chậu. Từ chối: chậu về kệ |
 | Điều chỉnh nhập / trả NCC | Duyệt hoặc từ chối | Duyệt: kho, giá vốn, phiếu nhập được điều chỉnh |
@@ -48,7 +48,7 @@ vẽ theo tháng). Mọi thẻ số liệu so với kỳ liền trước dài b�
 
 ## Những việc bạn không tự làm
 
-Bạn không lập yêu cầu nhập, phiếu nhập lẻ, phiếu kiểm kê, phiếu báo lỗi, phiếu điều chỉnh nhập, flash sale; và không nhận hàng hoàn
+Bạn không lập yêu cầu nhập, phiếu kiểm kê, phiếu báo lỗi, phiếu điều chỉnh nhập, flash sale; và không nhận hàng hoàn
 có chậu hỏng. Lý do: người duyệt phải khác người lập, mà shop chỉ có một quản trị viên. Nút lập bị ẩn với bạn; hãy giao cho nhân viên.
 Các việc bán hàng / kho khác (xác nhận đơn, đóng gói, giao) bạn vẫn làm được khi cần.
 
@@ -56,7 +56,7 @@ Các việc bán hàng / kho khác (xác nhận đơn, đóng gói, giao) bạn 
 
 | Trang | Việc |
 |---|---|
-| Mã giảm giá | Tạo, sửa, bật / tắt, nhân bản mã; xem các đơn đã dùng mã. Mã đã có người dùng thì không sửa được quyền lợi |
+| Mã giảm giá | Tạo, sửa, bật / tắt, nhân bản mã; xem các đơn đã dùng mã. Mã đã có người dùng thì không sửa được quyền lợi. Form tạo mã (02/12) chia 5 nhóm, chỉ hiện ô cần cho loại mã và phạm vi đang chọn (vd "Giảm tối đa" chỉ có ở mã giảm %), tích cây / danh mục thay vì giữ Ctrl để chọn, nút tạo mã ngẫu nhiên, khung **Xem trước** nói bằng một câu mã giảm gì cho ai |
 | Quà tặng khi mua | Luật tặng mã tự động sau khi đơn qua 7 ngày đổi trả |
 | Khách hàng | Xem chi tiêu, đơn; tặng mã tay (không giới hạn); đổi hạng (hạ hạng thành "sàn"); khóa / mở tài khoản |
 | Hạng thành viên | Mốc chi tiêu, % giảm, mức giảm tối đa, ngưỡng miễn ship của từng hạng |

@@ -39,11 +39,20 @@ enum PurchaseRequestStatus: string
         };
     }
 
-    /** Đang chờ hàng về: được lập / hoàn tất phiếu nhập cho yêu cầu này. */
+    /**
+     * Trạng thái "đang chờ hàng về": được lập / hoàn tất phiếu nhập. 30/11: phải qua bước "Đặt nhà cung cấp" (chọn NCC 1 lần)
+     * rồi mới lập phiếu nhập; 02/12: trang "Lập phiếu nhập" liệt kê đúng các yêu cầu này để gõ / chọn mã.
+     *
+     * @return list<self>
+     */
+    public static function receivable(): array
+    {
+        return [self::Ordered, self::PartiallyReceived];
+    }
+
     public function isReceivable(): bool
     {
-        // 30/11: phải qua bước "Đặt nhà cung cấp" (chọn NCC 1 lần) rồi mới lập phiếu nhập / nhập kho
-        return in_array($this, [self::Ordered, self::PartiallyReceived], true);
+        return in_array($this, self::receivable(), true);
     }
 
     /** Chuyển trạng thái THỦ CÔNG (các trạng thái "đã nhận" do phiếu nhập tự đặt, không qua đây). */

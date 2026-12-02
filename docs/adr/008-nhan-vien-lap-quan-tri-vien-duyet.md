@@ -53,3 +53,11 @@ menu và trang dùng chung kết quả trong request, nên thêm vào mọi tran
 ## Action Items
 1. [x] Test: `FlowReview01Test`, `StockCountTest`, `DefectReportTest`, `ReceiptAdjustmentTest`, `PurchasingTest`, `QueryBudgetTest` (trang Việc cần làm)
 2. [x] Tài liệu: [luồng nghiệp vụ](../nghiep-vu/README.md), [sổ tay quản trị viên](../so-tay/quan-tri-vien.md)
+
+## Cập nhật 02/12/2026
+
+Chủ shop: "bỏ nhập lẻ", "bỏ mục giá". **Không còn phiếu nhập lẻ**: mọi phiếu nhập đi theo một yêu cầu nhập đã được quản trị viên duyệt
+và đã đặt nhà cung cấp, nên luật "phiếu lẻ phải do quản trị viên khác người lập nhập kho" chỉ còn cho phiếu nháp lẻ cũ. Giá nhập
+nằm trên yêu cầu nhập (phải > 0 khi gửi duyệt) và quản trị viên duyệt cùng số lượng; phiếu nhập lấy đúng giá đó, NV kho chỉ đếm hàng.
+Đây là nguyên tắc 2 ("người làm hàng không quyết tiền") áp sang nhập hàng; giá trên hóa đơn khác thì sửa qua phiếu điều chỉnh nhập,
+cũng do quản trị viên duyệt.

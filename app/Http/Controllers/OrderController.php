@@ -12,6 +12,7 @@ use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Support\LiveToken;
 use App\Support\Search;
+use App\Support\VietQr;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -79,7 +80,8 @@ class OrderController extends Controller
             ? PlantReview::where('user_id', $order->user_id)->whereIn('plant_id', $order->items->pluck('plant_id'))->get()->keyBy('plant_id')
             : collect();
 
-        return view('orders.show', ['order' => $order, 'bank' => config('shop.bank_transfer'), 'myReviews' => $myReviews]);
+        return view('orders.show', ['order' => $order, 'bank' => config('shop.bank_transfer'), 'myReviews' => $myReviews,
+            'vietqr' => VietQr::forOrder($order)]);                       // 02/12: mã QR chuyển khoản (null = chỉ hiện thông tin chữ)
     }
 
     /** Sang cổng thanh toán (lần đầu hoặc trả tiếp: cùng một giao dịch đang chờ). */

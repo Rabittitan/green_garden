@@ -32,8 +32,11 @@ gọi JSON vẫn nhận 403. Từ 01/12 trang đầu của nhân viên là **Vi�
 phiếu): `AdminQuickSearchTest` kiểm từng vai trò và từng nhóm quyền bị bớt, cả gợi ý (JSON) lẫn trang kết quả.
 
 Luật "người duyệt khác người lập" (shop chỉ có 1 quản trị viên, 01/12): service từ chối quản trị viên lập phiếu kiểm kê,
-phiếu báo lỗi, phiếu điều chỉnh nhập, phiếu nhập lẻ, yêu cầu nhập, flash sale; CHECK ở tầng DB chặn tự duyệt
+phiếu báo lỗi, phiếu điều chỉnh nhập, yêu cầu nhập, flash sale; CHECK ở tầng DB chặn tự duyệt
 (`chk_dr_four_eyes`, `chk_ra_four_eyes`). Các test: `StockCountTest`, `DefectReportTest`, `ReceiptAdjustmentTest`, `PurchasingTest`.
+Từ 02/12 không lập được phiếu nhập lẻ nữa (mọi phiếu nhập theo yêu cầu nhập đã duyệt + đặt NCC, giá lấy từ yêu cầu): form không còn
+đường lập phiếu lẻ, `POST` không có `purchase_request_id` bị từ chối; phiếu nháp lẻ cũ vẫn cần quản trị viên khác người lập
+(`PurchasingTest::test_no_more_ad_hoc_receipts_and_low_stock_draft`, `InventoryReview30Test`, `ReceiptByCodeTest`).
 
 ## 3. Gây lỗi giữa chừng — `tests/Feature/Audit/FailureInjectionTest.php`
 Đặt hàng, hủy đơn, IPN, nhập kho, chốt chi tiêu, xác nhận hoàn tiền: nổ ở bước cuối → rollback sạch, chạy lại được.
@@ -49,7 +52,7 @@ duyệt bớt nhập thừa vs phiếu nhập khác của cùng yêu cầu · NV
 2 quản trị viên xác nhận cùng khoản hoàn · 3 quản trị viên xác nhận cùng đơn · 3 người cùng bấm "Lập từ cây dưới ngưỡng" (chỉ ra 1 yêu cầu).
 
 ## 5. Trình duyệt 4 vai trò — `tests/Browser/roles.e2e.cjs`
-23 bước, chạy trên CI mỗi lần đẩy code (job `e2e`, từ 01/12) và chạy tay được (hướng dẫn ở đầu file). Khách (COD, VNPay, thanh toán lại, hủy, ghi chú, hóa đơn, sổ địa chỉ, đánh giá, hỏi đáp,
+24 bước, chạy trên CI mỗi lần đẩy code (job `e2e`, từ 01/12) và chạy tay được (hướng dẫn ở đầu file). Khách (COD, VNPay, thanh toán lại, hủy, ghi chú, hóa đơn, sổ địa chỉ, đánh giá, hỏi đáp,
 áp mã tại chỗ, đổi tỉnh tính lại tiền) · NV bán hàng (xác nhận đơn, gỡ đánh giá, trả lời hỏi đáp, slide, tin tức có ảnh,
 không vào được chức năng quản trị, tìm đơn ở ô tìm nhanh, không thấy mã chậu) · NV kho (đăng nhập vào Việc cần làm, quét tem đóng gói,
 phiếu báo lỗi, in tem QR, yêu cầu nhập, đặt NCC, nhập kho, gõ / quét mã chậu vào ô tìm nhanh) · quản trị (duyệt phiếu lỗi, duyệt nhập,

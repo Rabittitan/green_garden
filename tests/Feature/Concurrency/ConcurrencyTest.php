@@ -170,7 +170,7 @@ class ConcurrencyTest extends TestCase
         $purchases->transition($pr, PurchaseRequestStatus::Submitted, $staff);
         $purchases->approve($pr, $this->admin());
         $purchases->markOrdered($pr->refresh(), Supplier::firstOrFail(), $staff);
-        $receipt = $purchases->createReceipt($staff, Supplier::firstOrFail(), $pr->refresh(), [1 => ['quantity_received' => 20, 'unit_cost' => 120000]]);
+        $receipt = $purchases->createReceipt($staff, $pr->refresh(), [1 => ['quantity_received' => 20]]);
         $users = User::factory()->count(4)->create();
 
         $jobs = [['complete-receipt', (string) $receipt->id]];
@@ -394,8 +394,7 @@ class ConcurrencyTest extends TestCase
     public function test_supplier_return_racing_packing_of_the_same_pot(): void
     {
         $staff = User::factory()->staff()->create();
-        $receipt = app(PurchaseService::class)->createReceipt($staff, Supplier::firstOrFail(), null, [1 => ['quantity_received' => 2, 'unit_cost' => 50000]]);
-        app(PurchaseService::class)->completeReceipt($receipt, $this->admin());
+        $receipt = $this->receiveGoods([1 => [2, 50000]], null, $staff);
         $code = PlantUnit::whereIn('goods_receipt_item_id', $receipt->items()->pluck('id'))->orderBy('id')->value('code');
         $o = app(OrderService::class)->confirm($this->place(cart: [1 => 1]), $this->admin());
         $results = $this->race([['adjust-create', (string) $staff->id, (string) $receipt->id, $code], ['ship-codes', (string) $o->id, json_encode([$code])]]);
@@ -420,9 +419,9 @@ class ConcurrencyTest extends TestCase
         $purchases->transition($pr, PurchaseRequestStatus::Submitted, $staff);
         $purchases->approve($pr, $this->admin());
         $purchases->markOrdered($pr->refresh(), $supplier, $staff);
-        $first = $purchases->createReceipt($staff, $supplier, $pr->refresh(), [1 => ['quantity_received' => 5, 'unit_cost' => 90000]]);
+        $first = $purchases->createReceipt($staff, $pr->refresh(), [1 => ['quantity_received' => 5]]);
         $purchases->completeReceipt($first, $staff);
-        $second = $purchases->createReceipt($staff, $supplier, $pr->refresh(), [1 => ['quantity_received' => 5, 'unit_cost' => 90000]]);
+        $second = $purchases->createReceipt($staff, $pr->refresh(), [1 => ['quantity_received' => 5]]);
         $ghost = PlantUnit::whereIn('goods_receipt_item_id', $first->items()->pluck('id'))->orderBy('id')->limit(2)->pluck('code')->all();
         $adj = app(ReceiptAdjustmentService::class)->create($staff, $first, array_fill_keys($ghost, ['kind' => 'excess']), [], null, 'Ghi thừa 2');
         $stock = $this->stock(1);

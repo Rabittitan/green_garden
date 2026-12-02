@@ -57,14 +57,26 @@
         @endcan
     </div>
     @if($order->payment_method === \App\Enums\PaymentMethod::BankTransfer)
-        <div class="card card-body shadow-sm mb-3 border-warning">
-            <h6 class="fw-bold"><i class="fa fa-building-columns"></i> Thông tin chuyển khoản</h6>
-            <div>Ngân hàng: <strong>{{ $bank['bank_name'] }}</strong></div>
-            <div>Số tài khoản: <strong>{{ $bank['account_no'] ?: '(shop chưa cấu hình)' }}</strong></div>
-            <div>Chủ tài khoản: <strong>{{ $bank['account_name'] }}</strong></div>
-            <div>Số tiền: <strong class="text-danger">@money($order->total)</strong> (chuyển đúng số tiền)</div>
-            <div>Nội dung: <strong>{{ $order->code }}</strong></div>
-            <small class="text-muted">Shop xác nhận khi nhận được tiền, sau đó đơn chuyển sang chờ xác nhận.</small>
+        <div class="card card-body shadow-sm mb-3 border-warning" data-testid="bank-transfer-info">
+            <div class="d-flex flex-wrap gap-3 align-items-start">
+                <div class="flex-grow-1">
+                    <h6 class="fw-bold"><i class="fa fa-building-columns"></i> Thông tin chuyển khoản</h6>
+                    <div>Ngân hàng: <strong>{{ $bank['bank_name'] }}</strong></div>
+                    <div>Số tài khoản: <strong>{{ $bank['account_no'] ?: '(shop chưa cấu hình)' }}</strong></div>
+                    <div>Chủ tài khoản: <strong>{{ $bank['account_name'] }}</strong></div>
+                    <div>Số tiền: <strong class="text-danger">@money($order->total)</strong> (chuyển đúng số tiền)</div>
+                    <div>Nội dung: <strong>{{ $order->code }}</strong></div>
+                    <small class="text-muted">Shop xác nhận khi nhận được tiền, sau đó đơn chuyển sang chờ xác nhận.</small>
+                </div>
+                @if($vietqr)
+                    {{-- 02/12: VietQR (chuẩn NAPAS 247): quét bằng app ngân hàng là điền sẵn tài khoản, số tiền, nội dung --}}
+                    <figure class="gg-vietqr text-center mb-0" data-testid="vietqr">
+                        <div class="gg-vietqr-code" data-vietqr="{{ $vietqr }}" role="img"
+                             aria-label="Mã QR chuyển khoản {{ \App\Support\Format::money($order->total) }}, nội dung {{ $order->code }}"></div>
+                        <figcaption class="small text-muted mt-1">Quét bằng app ngân hàng:<br>số tiền và nội dung đã điền sẵn</figcaption>
+                    </figure>
+                @endif
+            </div>
         </div>
     @endif
 @endif
@@ -198,4 +210,8 @@
 
 @push('scripts')
 <script src="{{ asset('js/live-status.js') }}?v={{ @filemtime(public_path('js/live-status.js')) }}"></script>
+@if($vietqr)
+<script src="{{ asset('js/vendor/qrcode-generator-2.0.4.js') }}"></script>
+<script src="{{ asset('js/vietqr.js') }}?v={{ @filemtime(public_path('js/vietqr.js')) }}"></script>
+@endif
 @endpush

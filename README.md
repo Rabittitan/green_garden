@@ -26,9 +26,9 @@ Nhân viên đăng nhập là vào trang **Việc cần làm** của vai trò m�
 |---|---|
 | Bán hàng | Giỏ hàng, một công thức báo giá cho cả xem trước và lúc đặt, phí ship theo cây + vùng, giữ hàng khi chờ thanh toán, tự hủy đơn quá hạn, chống đặt trùng |
 | Voucher | Giảm % / số tiền / miễn ship, phạm vi cả đơn / cây / danh mục, ví "Mã của tôi", danh sách voucher ở trang đặt hàng, **tự áp mã tốt nhất** (chọn lại khi đổi tỉnh), luật tặng mã sau khi mua, nhân viên tặng mã có hạn mức |
-| Thanh toán | COD, VNPay (HMAC-SHA512, IPN idempotent), chuyển khoản (quản trị viên xác nhận, **email báo ngay + nhắc trước giờ tự hủy**), hoàn tiền đề xuất → chốt |
+| Thanh toán | COD, VNPay (HMAC-SHA512, IPN idempotent), chuyển khoản (**mã QR VietQR** điền sẵn số tiền + mã đơn, quản trị viên xác nhận, **email báo ngay + nhắc trước giờ tự hủy**), hoàn tiền đề xuất → chốt |
 | Kho | Sổ kho chỉ ghi thêm; **mỗi chậu một mã**, tem QR 50×30 mm, quét bằng máy quét USB hoặc camera điện thoại; kiểm kê bằng quét tem; phiếu báo lỗi có ảnh; báo cáo hàng lỗi theo nhà cung cấp |
-| Nhập hàng | Yêu cầu nhập (4 mắt) → đặt NCC → phiếu nhập (nhận nhiều lần), phiếu nhập lẻ, điều chỉnh nhập / trả NCC, giá vốn bình quân |
+| Nhập hàng | Yêu cầu nhập có giá (4 mắt) → đặt NCC → phiếu nhập **gõ / quét mã yêu cầu là tự điền** (nhận nhiều lần, không nhập lẻ, không ô giá), hàng lỗi của phiếu: trả NCC hoặc báo hủy, điều chỉnh nhập, giá vốn bình quân |
 | Khuyến mãi | Flash sale (nhân viên lập, quản trị viên duyệt, giới hạn suất), hạng thành viên Bạc / Vàng / Kim cương theo chi tiêu trọn đời |
 | Vận hành | Trang **Việc cần làm** theo vai trò, email nhắc hàng sắp hết, đối soát 10 bất biến mỗi đêm (lệch thì email), thống kê doanh thu / giá vốn / lợi nhuận gộp |
 | Nội dung | Đánh giá (chỉ người đã nhận cây), hỏi đáp, tin tức Markdown có ảnh và hẹn giờ, slide trang chủ, bong bóng Zalo / Facebook / TikTok |
@@ -81,7 +81,7 @@ php artisan shop:reconcile     # đối soát dữ liệu (kho, từng chậu, t
 
 Test chạy trên **MySQL thật** (không SQLite) vì nghiệp vụ dựa vào CHECK constraint, khóa dòng và cột sinh UNIQUE.
 CI trên GitHub chạy Pint, toàn bộ test, `migrate:fresh --seed` + đối soát, kiểm cache cấu hình / route / view, `composer audit` và Larastan
-ở mỗi lần push, cùng kịch bản trình duyệt 4 vai trò (`tests/Browser/roles.e2e.cjs`, 23 bước; chạy tay được, hướng dẫn ở đầu file).
+ở mỗi lần push, cùng kịch bản trình duyệt 4 vai trò (`tests/Browser/roles.e2e.cjs`, 24 bước; chạy tay được, hướng dẫn ở đầu file).
 
 ## Cấu trúc
 

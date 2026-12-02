@@ -2,17 +2,24 @@
 
 namespace Tests\Concerns;
 
+use App\Enums\GoodsReceiptStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\PurchaseRequestStatus;
+use App\Models\GoodsReceipt;
 use App\Models\MembershipTier;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Plant;
 use App\Models\PlantUnit;
+use App\Models\PurchaseRequest;
+use App\Models\Supplier;
 use App\Models\User;
+use App\Services\DocumentCodeService;
 use App\Services\Orders\PlaceOrderData;
 use App\Services\OrderService;
 use App\Services\Payments\PaymentGateway;
 use App\Services\PaymentService;
+use App\Services\PurchaseService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -73,6 +80,60 @@ trait BuildsOrders
         }
 
         return app(PaymentService::class)->handleCallback($query, '127.0.0.1');
+    }
+
+    /**
+     * Yêu cầu nhập đã "Đặt hàng nhà cung cấp", sẵn để lập phiếu nhập: NV kho lập (có giá) -> gửi duyệt -> quản trị viên duyệt
+     * -> đặt NCC. Từ 02/12 đây là đường duy nhất để hàng vào kho (không còn phiếu nhập lẻ).
+     *
+     * @param  array<int, array{0: int, 1: int}>  $lines  plant_id => [số lượng, giá nhập]
+     */
+    protected function orderedRequest(array $lines, ?Supplier $supplier = null, ?User $by = null): PurchaseRequest
+    {
+        $by ??= $this->kho();
+        $purchases = app(PurchaseService::class);
+        $pr = $purchases->createRequest($by, array_map(fn (array $l) => ['quantity' => $l[0], 'estimated_unit_cost' => $l[1]], $lines));
+        $purchases->transition($pr, PurchaseRequestStatus::Submitted, $by);
+        $purchases->approve($pr, $this->admin());
+        $purchases->markOrdered($pr->refresh(), $supplier ?? Supplier::where('code', 'NCC-001')->firstOrFail(), $by);
+
+        return $pr->refresh();
+    }
+
+    /**
+     * Hàng về theo yêu cầu nhập: lập phiếu nhập cho đủ số đã đặt, $complete = true thì bấm "Nhập kho" luôn (chậu được phát mã).
+     *
+     * @param  array<int, array{0: int, 1: int}>  $lines  plant_id => [số lượng, giá nhập]
+     */
+    protected function receiveGoods(array $lines, ?Supplier $supplier = null, ?User $by = null, bool $complete = true, ?string $invoiceNo = null): GoodsReceipt
+    {
+        $by ??= $this->kho();
+        $purchases = app(PurchaseService::class);
+        $receipt = $purchases->createReceipt($by, $this->orderedRequest($lines, $supplier, $by),
+            array_map(fn (array $l) => ['quantity_received' => $l[0]], $lines), $invoiceNo);
+        if ($complete) {
+            $purchases->completeReceipt($receipt, $by);
+        }
+
+        return $receipt->refresh();
+    }
+
+    /**
+     * Phiếu nhập lẻ NHÁP lập trước 02/12 (không theo yêu cầu nhập): dữ liệu cũ vẫn có trong DB, nay không lập mới được nữa
+     * nên test dựng thẳng bằng model. Quản trị viên khác người lập vẫn nhập kho được, hoặc hủy.
+     *
+     * @param  array<int, array{0: int, 1: int}>  $lines  plant_id => [số lượng, giá nhập]
+     */
+    protected function legacyAdHocDraft(User $by, Supplier $supplier, array $lines): GoodsReceipt
+    {
+        $receipt = GoodsReceipt::create(['code' => app(DocumentCodeService::class)->next('PN', 'goods_receipts'), 'supplier_id' => $supplier->id,
+            'status' => GoodsReceiptStatus::Draft, 'received_by' => $by->id]);
+        foreach ($lines as $plantId => [$qty, $cost]) {
+            $receipt->items()->create(['plant_id' => $plantId, 'quantity_received' => $qty, 'unit_cost' => $cost]);
+        }
+        $receipt->update(['total_cost' => array_sum(array_map(fn (array $l) => $l[0] * $l[1], $lines))]);
+
+        return $receipt->refresh();
     }
 
     protected function stock(int $plantId): int

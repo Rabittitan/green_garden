@@ -9,7 +9,6 @@ use App\Models\Plant;
 use App\Models\PlantUnit;
 use App\Models\StockCount;
 use App\Models\StockMovement;
-use App\Models\Supplier;
 use App\Models\User;
 use App\Services\OrderService;
 use App\Services\PurchaseService;
@@ -52,7 +51,7 @@ class StockCountTest extends TestCase
         // Trong lúc đếm: khách đặt 3 cây #1 (chậu vẫn trên kệ, được quét); nhập thêm 4 chậu #1 mà chưa kịp quét
         $this->place(cart: [1 => 3]);
         $staff = User::factory()->staff()->create();
-        $receipt = app(PurchaseService::class)->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null, [1 => ['quantity_received' => 4, 'unit_cost' => 150000]]);
+        $receipt = $this->receiveGoods([1 => [4, 150000]], null, $staff, complete: false);
         $newCodes = PlantUnit::where('plant_id', 1)->pluck('code')->all();
         app(PurchaseService::class)->completeReceipt($receipt, $this->admin());
         $fresh = PlantUnit::where('plant_id', 1)->whereNotIn('code', $newCodes)->pluck('code')->all();

@@ -4,20 +4,20 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\GoodsReceiptStatus;
 use App\Enums\PlantUnitStatus;
+use App\Enums\PurchaseRequestStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\GoodsReceipt;
-use App\Models\Plant;
 use App\Models\PlantUnit;
 use App\Models\PurchaseRequest;
-use App\Models\Supplier;
 use App\Services\PurchaseService;
 use App\Support\Search;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
-/** Phiếu nhập kho: lập (nháp) -> kiểm hàng -> hoàn tất (cộng kho) | hủy (nháp). */
+/** Phiếu nhập kho: lập theo yêu cầu nhập đã đặt NCC (nháp) -> kiểm hàng -> hoàn tất (cộng kho) | hủy (nháp). Không còn nhập lẻ (02/12). */
 class GoodsReceiptController extends Controller
 {
     public function __construct(private PurchaseService $purchases) {}
@@ -37,48 +37,78 @@ class GoodsReceiptController extends Controller
         return view('admin.goods-receipts.index', compact('receipts'));
     }
 
+    /**
+     * Lập phiếu nhập (02/12: không còn phiếu nhập lẻ). Gõ / quét / chọn mã yêu cầu nhập đã đặt hàng NCC (?ma=YCN-…, gõ vài số
+     * cuối cũng được) hoặc bấm từ trang yêu cầu (?purchase_request=id): trang tự điền NCC và các cây còn phải nhận.
+     * Chưa chọn yêu cầu nào: hiện ô gõ mã + danh sách yêu cầu đang chờ hàng về.
+     */
     public function create(Request $request): RedirectResponse|View
     {
-        $pr = $request->filled('purchase_request') ? PurchaseRequest::with(['items.plant', 'supplier'])->findOrFail($request->integer('purchase_request')) : null;
-        if ($pr === null && $request->user()->isAdmin()) {                   // phiếu lẻ: quản trị viên khác người lập nhập kho (shop có 1 quản trị viên)
-            return redirect()->route('admin.goods-receipts.index')->with('error', 'Phiếu nhập lẻ do NV kho lập; quản trị viên kiểm hàng rồi bấm Nhập kho.');
-        }
+        $code = Search::clean($request->query('ma'));
+        [$pr, $matches] = match (true) {
+            $request->filled('purchase_request') => [PurchaseRequest::findOrFail($request->integer('purchase_request')), collect()],
+            $code !== '' => $this->findByCode($code),
+            default => [null, collect()],
+        };
         if ($pr && ! $pr->status->isReceivable()) {
-            return redirect()->route('admin.purchase-requests.show', $pr)->with('error', "Yêu cầu {$pr->code} chưa đặt hàng nhà cung cấp hoặc đã đóng.");
+            return redirect()->route('admin.purchase-requests.show', $pr)->with('error', $pr->status === PurchaseRequestStatus::Approved
+                ? "Yêu cầu {$pr->code} chưa đặt hàng nhà cung cấp: chọn NCC và bấm \"Đã đặt hàng với NCC\" trước khi lập phiếu nhập."
+                : "Yêu cầu {$pr->code} đang \"{$pr->status->label()}\", không lập phiếu nhập được.");
         }
 
         return view('admin.goods-receipts.create', [
-            'pr' => $pr,
-            'suppliers' => Supplier::where('is_active', true)->orderBy('name')->get(),
-            'plants' => $pr ? collect() : Plant::active()->orderBy('name')->get(),
+            'pr' => $pr?->load(['items.plant', 'supplier', 'requester']),
+            'code' => $pr->code ?? $code,
+            'matches' => $matches,                                           // gõ mã không khớp đúng 1 yêu cầu: các yêu cầu gần đúng
+            'receivable' => $this->receivable(),                             // gợi ý mã khi gõ (cả lúc đổi sang yêu cầu khác)
         ]);
+    }
+
+    /**
+     * Mã gõ / quét: khớp đúng mã (không phân biệt hoa thường) thì lấy yêu cầu đó, kể cả khi chưa nhận hàng được (để báo lý do);
+     * không thì tìm gần đúng trong các yêu cầu đang chờ hàng về: đúng 1 kết quả thì lấy luôn.
+     *
+     * @return array{0: ?PurchaseRequest, 1: Collection<int, PurchaseRequest>}
+     */
+    private function findByCode(string $code): array
+    {
+        $exact = PurchaseRequest::where('code', $code)->first();
+        if ($exact) {
+            return [$exact, collect()];
+        }
+        $matches = $this->receivable()->filter(fn (PurchaseRequest $r) => str_contains(mb_strtoupper($r->code), mb_strtoupper($code))
+            || str_contains(mb_strtolower((string) $r->supplier?->name), mb_strtolower($code)))->values();
+
+        return $matches->count() === 1 ? [$matches->first(), collect()] : [null, $matches];
+    }
+
+    /** @return Collection<int, PurchaseRequest> yêu cầu đã đặt NCC, chưa nhận đủ (cũ nhất trước: hàng về theo thứ tự đặt) */
+    private function receivable(): Collection
+    {
+        return PurchaseRequest::with(['supplier', 'items'])
+            ->whereIn('status', array_map(fn (PurchaseRequestStatus $s) => $s->value, PurchaseRequestStatus::receivable()))
+            ->orderBy('id')->limit(200)->get();
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'supplier_id' => ['required_without:purchase_request_id', 'nullable', 'exists:suppliers,id'],
-            'purchase_request_id' => ['nullable', 'exists:purchase_requests,id'],
+            'purchase_request_id' => ['required', 'integer', 'exists:purchase_requests,id'],
             'supplier_invoice_no' => ['nullable', 'string', 'max:50'],
             'note' => ['nullable', 'string', 'max:1000'],
             'lines' => ['required', 'array'],
             'lines.*.quantity_received' => ['nullable', 'integer', 'min:0'],
             'lines.*.quantity_rejected' => ['nullable', 'integer', 'min:0'],
-            'lines.*.unit_cost' => ['nullable', 'integer', 'min:0'],
-        ], [], ['supplier_id' => 'nhà cung cấp']);
+        ], [], ['purchase_request_id' => 'yêu cầu nhập']);
 
         $lines = [];
         foreach ($data['lines'] as $plantId => $l) {
-            $lines[(int) $plantId] = ['quantity_received' => (int) ($l['quantity_received'] ?? 0),
-                'quantity_rejected' => (int) ($l['quantity_rejected'] ?? 0), 'unit_cost' => (int) ($l['unit_cost'] ?? 0)];
+            $lines[(int) $plantId] = ['quantity_received' => (int) ($l['quantity_received'] ?? 0), 'quantity_rejected' => (int) ($l['quantity_rejected'] ?? 0)];
         }
-        $pr = isset($data['purchase_request_id']) ? PurchaseRequest::findOrFail($data['purchase_request_id']) : null;
-        // Theo yêu cầu: NCC lấy từ bước "Đặt hàng nhà cung cấp", không chọn lại ở phiếu nhập (30/11)
-        $supplierId = $pr ? $pr->supplier_id : (int) $data['supplier_id'];
         try {
-            $receipt = $this->purchases->createReceipt($request->user(),
-                Supplier::find($supplierId) ?? throw new BusinessException('Yêu cầu nhập chưa có nhà cung cấp: bấm "Đã đặt hàng với NCC" trên trang yêu cầu trước.'),
-                $pr, $lines, $data['supplier_invoice_no'] ?? null, $data['note'] ?? null);
+            // NCC lấy từ bước "Đặt hàng nhà cung cấp" (30/11), giá nhập lấy từ giá đã duyệt của yêu cầu (02/12): form không gửi 2 thứ này
+            $receipt = $this->purchases->createReceipt($request->user(), PurchaseRequest::findOrFail($data['purchase_request_id']), $lines,
+                $data['supplier_invoice_no'] ?? null, $data['note'] ?? null);
         } catch (BusinessException $e) {
             return back()->with('error', $e->getMessage())->withInput();
         }

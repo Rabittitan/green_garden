@@ -72,7 +72,7 @@ class SearchAndFiltersTest extends TestCase
         $purchases = app(PurchaseService::class);
         $pr = $purchases->createRequest($kho, [3 => ['quantity' => 5, 'estimated_unit_cost' => 50000]]);
         $other = $purchases->createRequest($kho, [1 => ['quantity' => 2, 'estimated_unit_cost' => 50000]]);
-        $receipt = $purchases->createReceipt($kho, Supplier::where('code', 'NCC-002')->firstOrFail(), null, [1 => ['quantity_received' => 1, 'unit_cost' => 1000]], 'HD-777');
+        $receipt = $this->receiveGoods([1 => [1, 1000]], Supplier::where('code', 'NCC-002')->firstOrFail(), $kho, complete: false, invoiceNo: 'HD-777');
         $pot = PlantUnit::where('plant_id', 5)->where('status', 'in_stock')->orderBy('id')->firstOrFail();
         $report = app(DefectReportService::class)->create($kho, [$pot->code => ['type' => 'dead']], null);
 

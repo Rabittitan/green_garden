@@ -3,6 +3,7 @@
  * 26/11: quét mã từng chậu khi đóng gói, phiếu báo lỗi, in tem QR, bong bóng mạng xã hội. 30/11: tách NV kho / NV bán hàng.
  * 01/12: trang "Việc cần làm" (trang đầu của nhân viên), áp mã / đổi tỉnh ở trang đặt hàng không tải lại trang,
  *        ô tìm nhanh trên đầu trang quản trị (gợi ý theo quyền, Enter / máy quét ra trang kết quả).
+ * 02/12: khung lọc danh sách cây khi chỉ có 1 kết quả, lập phiếu nhập bằng mã yêu cầu (không nhập lẻ, không ô giá).
  * Chuẩn bị: php artisan migrate:fresh --seed ; php artisan storage:link ; tạo NV bán hàng staff@greenlife.test và
  *           NV kho kho@greenlife.test (role warehouse), mật khẩu 123456 ;
  *           PAYMENT_GATEWAY=fake, APP_ENV=local ; php artisan serve
@@ -128,6 +129,18 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     const after = await customer.evaluate(() => scrollY);
     if (before < 200 || Math.abs(after - before) > 40) throw new Error('trang nhảy: ' + before + ' -> ' + after);
   });
+  // 02/12: lớp "gg-suggest-host" của ô gợi ý tìm từng đè kiểu sticky của khung lọc thành relative (+ top 96px): khung tụt xuống,
+  // đè chân trang khi trang chỉ có 1 cây
+  await step('khách: tìm ra đúng 1 cây -> khung lọc vẫn đúng chỗ, không đè chân trang', async () => {
+    await customer.goto(B + '/cay-canh?keyword=' + encodeURIComponent('Kim Ngân'));
+    const n = await customer.$$eval('.plant-card', c => c.length); if (n !== 1) throw new Error('cần đúng 1 kết quả, thấy ' + n);
+    const r = await customer.evaluate(() => { const f = document.querySelector('.gg-filter'), box = e => e.getBoundingClientRect();
+      return { pos: getComputedStyle(f).position, top: box(f).top, parentTop: box(f.parentElement).top, bottom: box(f).bottom,
+        footer: box(document.querySelector('footer')).top }; });
+    if (r.pos !== 'sticky') throw new Error('khung lọc không "dính" (sticky): ' + r.pos);
+    if (Math.abs(r.top - r.parentTop) > 2) throw new Error('khung lọc tụt ' + Math.round(r.top - r.parentTop) + 'px so với chỗ của nó');
+    if (r.bottom > r.footer) throw new Error('khung lọc đè chân trang');
+  });
   await step('khách: bong bóng mạng xã hội mở / đóng, link mở tab mới', async () => {
     await customer.goto(B + '/'); await customer.click('.gg-social-toggle');
     const links = await customer.$$eval('.gg-social-item', as => as.filter(a => a.getBoundingClientRect().width > 0 && a.target === '_blank').length);
@@ -181,12 +194,19 @@ const B = process.env.APP_URL || 'http://127.0.0.1:8000';
     await click(kho, 'button:has-text("Gửi duyệt")'); await expect(kho, 'Chờ quản trị viên khác người lập duyệt');
   });
   // ===== QUẢN TRỊ: duyệt yêu cầu nhập; nhân viên nhập kho
-  await step('quản trị: duyệt yêu cầu nhập; NV kho lập phiếu + nhập kho', async () => {
+  await step('quản trị: duyệt yêu cầu nhập; NV kho gõ mã yêu cầu -> phiếu nhập tự điền (không ô giá, không nhập lẻ) -> nhập kho', async () => {
     await admin.goto(B + '/admin/purchase-requests'); await click(admin, 'text=Chi tiết');
     await click(admin, 'text=Duyệt (theo số'); await expect(admin, 'Đã duyệt');
     await kho.goto(B + '/admin/purchase-requests'); await click(kho, 'text=Chi tiết');
     await click(kho, 'button:has-text("Đã đặt hàng với NCC")'); await expect(kho, 'Đã ghi nhận đặt hàng nhà cung cấp');   // bắt buộc từ 30/11
-    await click(kho, 'text=Lập phiếu nhập'); await click(kho, 'text=Lưu phiếu nháp');
+    const code = ((await kho.content()).match(/YCN-\d{4}-\d{4}/) || [])[0]; if (!code) throw new Error('không thấy mã yêu cầu');
+    // 02/12: trang Lập phiếu nhập chỉ nhận mã yêu cầu; gõ đúng mã thì trang tự mở thông tin (code-autofill.js), không cần bấm
+    await kho.goto(B + '/admin/goods-receipts'); await click(kho, '[data-testid="receipt-create"]');
+    if (await kho.$('select[name="supplier_id"]')) throw new Error('còn form nhập lẻ (chọn NCC)');
+    await Promise.all([kho.waitForNavigation(), kho.fill('#receipt-code', code.toLowerCase())]);
+    if (!(await kho.$('[data-testid="receipt-lines"] input[name$="[quantity_received]"]'))) throw new Error('không tự điền dòng hàng');
+    if (await kho.$('input[name$="[unit_cost]"]')) throw new Error('còn ô giá nhập');
+    await click(kho, 'text=Lưu phiếu nháp');
     await click(kho, 'button:has-text("Nhập kho")'); await expect(kho, 'Đã nhập kho');
   });
   // ===== KHÁCH: đơn VNPay rồi hủy -> quản trị hoàn tiền

@@ -6,7 +6,6 @@ use App\Enums\PurchaseRequestStatus as PR;
 use App\Models\GoodsReceipt;
 use App\Models\Plant;
 use App\Models\PlantUnit;
-use App\Models\Supplier;
 use App\Models\User;
 use App\Notifications\Admin\LowStockDigest;
 use App\Services\PurchaseService;
@@ -58,10 +57,8 @@ class LowStockAndLabelsTest extends TestCase
 
     public function test_label_page_marks_pots_printed_and_pages_show_what_is_left(): void
     {
-        $purchases = app(PurchaseService::class);
         $staff = User::factory()->warehouse()->create();
-        $receipt = $purchases->createReceipt($staff, Supplier::firstOrFail(), null, [1 => ['quantity_received' => 3, 'unit_cost' => 70000]]);
-        $purchases->completeReceipt($receipt, $this->admin());
+        $receipt = $this->receiveGoods([1 => [3, 70000]], null, $staff);
         $ids = PlantUnit::whereIn('goods_receipt_item_id', $receipt->items()->pluck('id'))->orderBy('id')->pluck('id')->all();
 
         $this->actingAs($staff)->get(route('admin.goods-receipts.show', $receipt))->assertOk()->assertSee('data-testid="receipt-unlabeled"', false);

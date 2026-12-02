@@ -13,7 +13,6 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\DefectReportService;
 use App\Services\OrderService;
-use App\Services\PurchaseService;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -164,9 +163,7 @@ class DefectReportTest extends TestCase
     public function test_report_groups_losses_by_type_plant_and_supplier(): void
     {
         $staff = User::factory()->warehouse()->create();
-        $purchases = app(PurchaseService::class);
-        $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null, [5 => ['quantity_received' => 3, 'unit_cost' => 40000]]);
-        $purchases->completeReceipt($receipt, $this->admin());
+        $receipt = $this->receiveGoods([5 => [3, 40000]], Supplier::where('code', 'NCC-001')->firstOrFail(), $staff);
         $fromReceipt = PlantUnit::where('goods_receipt_item_id', $receipt->items()->sole()->id)->orderBy('id')->take(2)->pluck('code')->all();
 
         $r = $this->defects()->create($staff, [$fromReceipt[0] => ['type' => 'supplier'], $fromReceipt[1] => ['type' => 'supplier'],

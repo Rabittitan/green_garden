@@ -3,15 +3,21 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\DefectReportStatus;
+use App\Enums\GoodsReceiptStatus;
+use App\Enums\PlantUnitStatus;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\DefectReport;
 use App\Models\DefectReportItem;
+use App\Models\GoodsReceipt;
+use App\Models\PlantUnit;
 use App\Services\DefectReportService;
 use App\Services\ImageStorage;
+use App\Services\PlantUnitService;
 use App\Support\Search;
 use App\Support\UnitCode;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -44,13 +50,31 @@ class DefectReportController extends Controller
         ]);
     }
 
+    /**
+     * Lập phiếu báo lỗi: quét tem từng chậu lỗi; hoặc (02/12, hàng NCC giao lỗi) gõ / quét mã phiếu nhập (?phieu=PN-…) để mở
+     * danh sách chậu của phiếu đó, tích chậu lỗi, loại lỗi đặt sẵn "Nhà cung cấp giao lỗi".
+     */
     public function create(Request $request): View|RedirectResponse
     {
         if ($request->user()->isAdmin()) {                                   // shop có 1 quản trị viên: người duyệt khác người lập
             return redirect()->route('admin.defect-reports.index')->with('error', 'Quản trị viên chỉ duyệt phiếu báo lỗi. NV kho quét chậu lỗi và lập phiếu.');
         }
+        $code = mb_strtoupper(Search::clean($request->query('phieu')));
+        $receipt = $code === '' ? null : GoodsReceipt::with('supplier')->where('code', $code)->where('status', GoodsReceiptStatus::Completed->value)->first();
+        $pots = $receipt ? PlantUnit::with('plant')->whereIn('goods_receipt_item_id', $receipt->items()->select('id'))
+            ->orderBy('plant_id')->orderBy('id')->get() : new EloquentCollection;
 
-        return view('admin.defect-reports.create');
+        return view('admin.defect-reports.create', [
+            'receiptCode' => $code,
+            'receipt' => $receipt,
+            'receiptPots' => $pots->groupBy('plant_id'),
+            'heldBy' => PlantUnitService::heldBy($pots->modelKeys()),        // chậu đang nằm trong phiếu khác chờ duyệt: không chọn được
+            // Gợi ý mã khi gõ: phiếu nhập đã nhập kho gần đây còn chậu trong kho
+            'recentReceipts' => GoodsReceipt::with('supplier')->where('status', GoodsReceiptStatus::Completed->value)
+                ->whereExists(fn ($q) => $q->from('plant_units as u')->join('goods_receipt_items as gi', 'gi.id', '=', 'u.goods_receipt_item_id')
+                    ->whereColumn('gi.goods_receipt_id', 'goods_receipts.id')->where('u.status', PlantUnitStatus::InStock->value))
+                ->latest('received_at')->limit(50)->get(['id', 'code', 'supplier_id', 'received_at']),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

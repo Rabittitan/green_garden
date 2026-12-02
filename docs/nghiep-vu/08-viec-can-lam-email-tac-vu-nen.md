@@ -17,7 +17,7 @@ Mỗi người chỉ thấy việc thuộc **nhóm quyền** của mình. Số t
 | **Chờ quản trị viên duyệt** | Chuyển khoản chờ xác nhận (tô đỏ đơn còn dưới 3 giờ là tự hủy) | Quản trị viên |
 | | Hoàn tiền chờ chuyển cho khách | Quản trị viên |
 | | Yêu cầu nhập chờ duyệt | Quản trị viên |
-| | Phiếu nhập lẻ chờ bạn nhập kho | Quản trị viên |
+| | Phiếu nhập lẻ cũ chờ bạn nhập kho (chỉ phiếu lập trước 02/12) | Quản trị viên |
 | | Phiếu kiểm kê chờ chốt | Quản trị viên |
 | | Phiếu báo lỗi chờ duyệt | Quản trị viên |
 | | Điều chỉnh nhập / trả NCC chờ duyệt | Quản trị viên |

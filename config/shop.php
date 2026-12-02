@@ -51,6 +51,9 @@ return [
         'bank_name' => env('SHOP_BANK_NAME', 'Vietcombank'),
         'account_no' => env('SHOP_BANK_ACCOUNT_NO', ''),
         'account_name' => env('SHOP_BANK_ACCOUNT_NAME', 'GREENGARDEN SHOP'),
+        // Mã ngân hàng NAPAS (BIN 6 số) của tài khoản trên, để trang đơn hiện mã QR VietQR (02/12). Để trống = không hiện QR,
+        // chỉ hiện thông tin chữ. Không đặt mặc định: BIN sai ngân hàng thì tiền chuyển nhầm nơi. Xem .env.example.
+        'bank_bin' => env('SHOP_BANK_BIN', ''),
     ],
 
     // NV bán hàng tặng mã thủ công cho khách (trang đơn hàng, 30/11): có hạn mức; quản trị viên không giới hạn.

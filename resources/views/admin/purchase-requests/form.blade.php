@@ -19,7 +19,8 @@
         <div class="col-12 mb-3"><label class="form-label">Lý do</label>
             <textarea name="reason" rows="2" class="form-control" placeholder="VD: Sắp Tết, Kim Ngân bán chạy">{{ old('reason', $pr->reason) }}</textarea></div>
     </div>
-    <p class="small text-muted">Nhập số lượng cho các cây cần nhập (để trống = không nhập). Cây dưới ngưỡng tồn được đưa lên đầu.</p>
+    <p class="small text-muted">Nhập số lượng cho các cây cần nhập (để trống = không nhập). Cây dưới ngưỡng tồn được đưa lên đầu.
+        <strong>Giá nhập</strong> là giá dùng khi hàng về (phiếu nhập không nhập giá nữa, 02/12): quản trị viên duyệt luôn giá này, mỗi dòng phải lớn hơn 0đ.</p>
 <div class="d-flex align-items-center gap-2 mb-2" data-testid="table-filter">
     <input type="search" class="form-control form-control-sm" style="max-width: 320px" data-table-filter="#pr-lines" data-table-filter-count="#pr-lines-count"
            placeholder="Lọc cây theo tên / SKU…" aria-label="Lọc cây theo tên / SKU…">
@@ -27,7 +28,7 @@
 </div>
     <div class="table-responsive" style="max-height: 480px">
     <table class="table table-sm align-middle" id="pr-lines">
-        <thead class="table-light"><tr><th>Cây</th><th class="text-end">Tồn / Ngưỡng</th><th style="width:130px">Số lượng</th><th style="width:160px">Đơn giá dự kiến</th><th>Ghi chú</th></tr></thead>
+        <thead class="table-light"><tr><th>Cây</th><th class="text-end">Tồn / Ngưỡng</th><th style="width:130px">Số lượng</th><th style="width:160px">Giá nhập (đ/cây)</th><th>Ghi chú</th></tr></thead>
         <tbody>
             @foreach($plants as $p)
                 @php $cur = $current->get($p->id); @endphp

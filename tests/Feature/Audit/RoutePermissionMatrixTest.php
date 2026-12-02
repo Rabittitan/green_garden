@@ -47,7 +47,7 @@ class RoutePermissionMatrixTest extends TestCase
         $staff = User::factory()->staff()->create();
         $pr = app(PurchaseService::class)->createRequest($staff, [1 => ['quantity' => 3, 'estimated_unit_cost' => 1]]);
         $comment = app(CommentService::class)->post($this->customer(), Plant::find(1), 'Hỏi thử');
-        $receipt = app(PurchaseService::class)->createReceipt($staff, Supplier::first(), null, [1 => ['quantity_received' => 1, 'unit_cost' => 1]]);
+        $receipt = $this->receiveGoods([1 => [1, 1000]], null, $staff, complete: false);     // phiếu nhập nháp theo yêu cầu (02/12: không còn nhập lẻ)
         $review = new PlantReview(['plant_id' => 1, 'user_id' => $this->customer()->id, 'order_item_id' => $order->items()->sole()->id, 'rating' => 5]);
         $review->save();
 

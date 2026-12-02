@@ -5,7 +5,6 @@ namespace Tests\Feature\Regression;
 use App\Enums\OrderStatus;
 use App\Enums\PurchaseRequestStatus;
 use App\Exceptions\BusinessException;
-use App\Models\Supplier;
 use App\Services\DocumentCodeService;
 use App\Services\PurchaseService;
 use App\Services\WorkQueueService;
@@ -45,12 +44,10 @@ class CleanCodeReview0112Test extends TestCase
 
     public function test_cancelling_a_completed_receipt_points_to_receipt_adjustment(): void
     {
-        $purchases = app(PurchaseService::class);
-        $receipt = $purchases->createReceipt($this->kho(), Supplier::firstOrFail(), null, [1 => ['quantity_received' => 1, 'unit_cost' => 1000]]);
-        $purchases->completeReceipt($receipt, $this->admin());
+        $receipt = $this->receiveGoods([1 => [1, 1000]]);
 
         try {
-            $purchases->cancelReceipt($receipt);
+            app(PurchaseService::class)->cancelReceipt($receipt);
             $this->fail('Hủy được phiếu nhập đã nhập kho');
         } catch (BusinessException $e) {
             $this->assertStringContainsString('Điều chỉnh nhập / trả NCC', $e->getMessage());      // không còn khuyên "điều chỉnh bằng kiểm kê"

@@ -562,7 +562,9 @@ a { text-underline-offset: 3px; }
 @media print { .gg-toasts { display: none; } }
 
 /* ================================================================ 30/11: gợi ý khi đang gõ ở ô tìm (public/js/search-suggest.js) */
-.gg-suggest-host { position: relative; }
+/* :where() = độ ưu tiên 0: khung đã tự định vị (vd khung lọc danh sách cây "dính" sticky ở màn rộng) giữ nguyên kiểu của nó.
+   Trước 02/12 lớp này đè sticky thành relative, cộng top: 96px -> khung lọc tụt 96px, đè chân trang khi chỉ có 1 cây. */
+:where(.gg-suggest-host) { position: relative; }
 .gg-suggest { position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 280px; max-height: 420px; overflow-y: auto; z-index: 1060;
               background: #fff; border: 1px solid var(--gg-line, #e3e8e3); border-radius: 12px; box-shadow: 0 12px 32px rgba(16, 40, 20, .16); padding: .35rem; text-align: left; }
 .gg-suggest-head { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--gg-muted, #6b776b); padding: .4rem .6rem .2rem; }
@@ -601,3 +603,23 @@ a { text-underline-offset: 3px; }
 .gg-search-hit-meta { font-size: .82rem; color: var(--gg-muted); overflow-wrap: anywhere; }
 .gg-search-hit-right { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; white-space: nowrap; font-size: .88rem; }
 .gg-search-hit-right strong { color: var(--gg-green); }
+
+/* Báo lỗi hàng NCC theo phiếu nhập (02/12): mỗi chậu là 1 nút bật / tắt; chậu đã chọn tô đỏ đặc + dấu ✓ (vẫn rõ khi thiếu Bootstrap) */
+.gg-pot-chip { font-size: .8rem; padding: .2rem .5rem; }
+.gg-pot-chip code { color: inherit; font-size: inherit; }
+.btn-check:checked + .gg-pot-chip { background: #dc3545; border-color: #dc3545; color: #fff; }
+.btn-check:checked + .gg-pot-chip::before { content: "✓ "; }
+
+/* Mã QR chuyển khoản VietQR trên trang đơn (02/12): nền trắng, đủ to để app ngân hàng quét từ màn hình khác */
+.gg-vietqr { flex: 0 0 auto; }
+.gg-vietqr-code { width: 200px; height: 200px; background: #fff; padding: 4px; border: 1px solid var(--gg-line, #e3e8e3); border-radius: 12px; margin: 0 auto; }
+.gg-vietqr-code svg { width: 100%; height: 100%; display: block; }
+
+/* Form mã giảm giá (02/12): lựa chọn dạng thẻ, danh sách cây cuộn được, khung xem trước dính khi cuộn trên máy tính */
+.gg-choice { white-space: normal; }
+.gg-choice .small { opacity: .85; }
+.gg-check-list { max-height: 260px; overflow-y: auto; border: 1px solid var(--gg-line, #e3e8e3); border-radius: 10px; padding: 0 .5rem; background: #fff; }
+.gg-check-list td { border-bottom-color: var(--gg-line, #eef2ee); }
+.gg-coupon-code { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: .06em;
+    padding: .25rem .6rem; border: 2px dashed var(--gg-green, #2e7d32); border-radius: 8px; color: var(--gg-green-dark, #1b5e20); background: var(--gg-green-50, #eef7ef); }
+@media (min-width: 992px) { .gg-coupon-preview { position: sticky; top: 84px; } }

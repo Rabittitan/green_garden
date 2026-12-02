@@ -113,11 +113,11 @@ class FailureInjectionTest extends TestCase
     {
         $purchases = app(PurchaseService::class);
         $staff = User::factory()->staff()->create();
-        $pr = $purchases->createRequest($staff, [1 => ['quantity' => 10, 'estimated_unit_cost' => 1]]);
+        $pr = $purchases->createRequest($staff, [1 => ['quantity' => 10, 'estimated_unit_cost' => 300000]]);   // phiếu nhập lấy giá này (02/12)
         $purchases->transition($pr, PurchaseRequestStatus::Submitted, $staff);
         $purchases->approve($pr, $this->admin());
         $purchases->markOrdered($pr->refresh(), Supplier::firstOrFail(), $staff);
-        $gr = $purchases->createReceipt($staff, Supplier::firstOrFail(), $pr->refresh(), [1 => ['quantity_received' => 10, 'unit_cost' => 300000]]);
+        $gr = $purchases->createReceipt($staff, $pr->refresh(), [1 => ['quantity_received' => 10]]);
 
         $this->trap(PurchaseRequest::class, 'updating');                        // nổ khi cập nhật trạng thái yêu cầu (bước cuối)
         $this->assertBoom(fn () => $purchases->completeReceipt($gr));

@@ -77,6 +77,10 @@ Tiền giảm được chia xuống từng dòng hàng theo phương pháp "dư 
 - Mỗi khách giữ tối đa 3 đơn "Chờ thanh toán" cùng lúc, để không ai giữ hết hàng.
 - Đơn quá hạn được hủy bởi tác vụ chạy mỗi phút, và cũng được hủy ngay khi khách mở đơn (nếu tác vụ chưa kịp chạy).
 - Thanh toán VNPay thất bại thì khách bấm "Thanh toán" lại trên trang đơn, trong thời gian giữ hàng.
+- **Mã QR chuyển khoản (VietQR, 02/12):** đơn chuyển khoản đang chờ thanh toán hiện mã QR chuẩn NAPAS cạnh thông tin chữ. Quét bằng
+  app ngân hàng nào cũng điền sẵn tài khoản, **số tiền** và **nội dung = mã đơn**, khách khỏi gõ sai. Mã được dựng ngay trên máy chủ
+  (không gọi dịch vụ ngoài) và vẽ bằng thư viện tự host. Cần khai `SHOP_BANK_BIN` (mã ngân hàng 6 số) cùng số tài khoản; chưa khai
+  thì trang chỉ hiện thông tin chữ như trước. Quản trị viên vẫn đối chiếu sao kê rồi bấm "Xác nhận chuyển khoản".
 
 ### Đơn chuyển khoản: quản trị viên được nhắc (01/12)
 

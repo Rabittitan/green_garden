@@ -5,6 +5,7 @@ namespace Tests\Feature\Regression;
 use App\Enums\ActorType;
 use App\Enums\GoodsReceiptStatus;
 use App\Enums\PlantUnitStatus;
+use App\Enums\PurchaseRequestStatus;
 use App\Enums\StockMovementType;
 use App\Exceptions\BusinessException;
 use App\Models\GoodsReceipt;
@@ -114,29 +115,28 @@ class InventoryReview30Test extends TestCase
     public function test_receipt_lines_need_a_real_unit_cost(): void
     {
         $staff = User::factory()->warehouse()->create();
-        $supplier = Supplier::where('is_active', true)->firstOrFail();
-        try {
-            $this->purchases()->createReceipt($staff, $supplier, null, [3 => ['quantity_received' => 100, 'unit_cost' => 0]]);
-            $this->fail('Giá nhập 0 phải bị chặn.');
-        } catch (BusinessException $e) {
-            $this->assertStringContainsString('lớn hơn 0', $e->getMessage());
-        }
-        // Dòng chỉ có hàng loại (không nhập kho) thì không cần giá
-        $this->purchases()->createReceipt($staff, $supplier, null, [3 => ['quantity_received' => 0, 'quantity_rejected' => 2, 'unit_cost' => 0]]);
+        // 02/12: giá nhập nằm trên yêu cầu nhập (phiếu nhập lấy đúng giá này) -> yêu cầu có dòng giá 0 không gửi duyệt được
+        $zero = $this->purchases()->createRequest($staff, [3 => ['quantity' => 100, 'estimated_unit_cost' => 0]]);
+        $this->expectBusiness(fn () => $this->purchases()->transition($zero, PurchaseRequestStatus::Submitted, $staff), 'lớn hơn 0đ');
+
+        // Yêu cầu gửi trước 02/12 còn dòng giá 0: không lập phiếu nhập hàng đạt được; dòng chỉ có hàng loại (không nhập kho) thì được
+        $pr = $this->orderedRequest([3 => [10, 1000]], null, $staff);
+        DB::table('purchase_request_items')->where('purchase_request_id', $pr->id)->update(['estimated_unit_cost' => 0]);
+        $this->expectBusiness(fn () => $this->purchases()->createReceipt($staff, $pr, [3 => ['quantity_received' => 5]]), 'chưa có giá nhập');
+        $this->purchases()->createReceipt($staff, $pr, [3 => ['quantity_received' => 0, 'quantity_rejected' => 2]]);
 
         // Phiếu nháp lập từ trước với giá 0: không nhập kho được
-        $draft = $this->purchases()->createReceipt($staff, $supplier, null, [3 => ['quantity_received' => 5, 'unit_cost' => 1000]]);
-        DB::table('goods_receipt_items')->where('goods_receipt_id', $draft->id)->update(['unit_cost' => 0]);
+        $draft = $this->legacyAdHocDraft($staff, Supplier::where('is_active', true)->firstOrFail(), [3 => [5, 0]]);
         [$stock, $cost] = [$this->stock(3), Plant::find(3)->cost_price];
         $this->expectBusiness(fn () => $this->purchases()->completeReceipt($draft, $this->admin()), 'giá nhập 0đ');
         $this->assertSame([$stock, $cost], [$this->stock(3), Plant::find(3)->cost_price]);
     }
 
-    public function test_ad_hoc_receipt_must_be_received_by_another_admin(): void
+    /** Phiếu nhập lẻ nháp lập trước 02/12 (nay không lập mới được): vẫn phải do quản trị viên khác người lập nhập kho. */
+    public function test_legacy_ad_hoc_receipt_must_be_received_by_another_admin(): void
     {
         $staff = User::factory()->warehouse()->create();
-        $supplier = Supplier::where('is_active', true)->firstOrFail();
-        $receipt = $this->purchases()->createReceipt($staff, $supplier, null, [3 => ['quantity_received' => 4, 'unit_cost' => 80000]]);
+        $receipt = $this->legacyAdHocDraft($staff, Supplier::where('is_active', true)->firstOrFail(), [3 => [4, 80000]]);
         $stock = $this->stock(3);
 
         $this->expectBusiness(fn () => $this->purchases()->completeReceipt($receipt, $staff), 'quản trị viên');
@@ -145,10 +145,6 @@ class InventoryReview30Test extends TestCase
         $this->actingAs($staff)->get(route('admin.goods-receipts.show', $receipt))->assertOk()
             ->assertSee('data-testid="receipt-needs-admin"', false)->assertDontSee(route('admin.goods-receipts.complete', $receipt), false);
         $this->assertSame($stock, $this->stock(3));
-
-        // Quản trị viên không tự lập phiếu nhập lẻ (01/12: shop chỉ có 1 quản trị viên, người nhập kho phải khác người lập)
-        $this->expectBusiness(fn () => $this->purchases()->createReceipt($this->admin(), $supplier, null, [3 => ['quantity_received' => 2, 'unit_cost' => 80000]]), 'NV kho');
-        $this->actingAs($this->admin())->get(route('admin.goods-receipts.create'))->assertRedirect(route('admin.goods-receipts.index'))->assertSessionHas('error');
 
         // Quản trị viên khác người lập: được
         $this->actingAs($this->admin())->get(route('admin.goods-receipts.show', $receipt))->assertSee(route('admin.goods-receipts.complete', $receipt), false);

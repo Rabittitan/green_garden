@@ -71,6 +71,10 @@ flowchart LR
 ```
 
 - Loại lỗi: cây chết / héo · dập, gãy cành, vỡ chậu · sâu bệnh, nấm · nhà cung cấp giao lỗi · hỏng khi vận chuyển · khác.
+- **Hàng nhà cung cấp giao lỗi** (02/12): gõ / quét mã phiếu nhập ở đầu trang Lập phiếu báo lỗi (hoặc bấm "Báo lỗi hàng của phiếu này"
+  trên trang phiếu nhập) để mở danh sách chậu của phiếu đó, rồi bấm vào mã các chậu lỗi; loại lỗi đặt sẵn "Nhà cung cấp giao lỗi".
+  Quét tem một chậu của phiếu cũng tự tích chậu đó. Phiếu báo lỗi là **xuất hủy, shop chịu**; muốn NCC nhận lại / hoàn tiền thì lập
+  phiếu "Điều chỉnh nhập / trả NCC" ([luồng 5](05-nhap-hang-va-nha-cung-cap.md)), trang có link sẵn.
 - Phiếu từ hàng hoàn hỏng được hệ thống **tự lập** (loại "Hỏng khi vận chuyển") khi NV kho nhận hàng hoàn.
 - Người duyệt phải khác người lập (ràng buộc ở tầng DB). Quản trị viên không tự lập phiếu báo lỗi.
 - **Báo cáo hàng lỗi** (nhóm Thống kê hoặc Kho): tổng số chậu và giá trị thiệt hại theo loại lỗi, theo cây,

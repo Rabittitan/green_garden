@@ -15,7 +15,6 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\DefectReportService;
 use App\Services\OrderService;
-use App\Services\PurchaseService;
 use App\Support\UnitCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -62,10 +61,7 @@ class PlantUnitTest extends TestCase
     public function test_goods_receipt_issues_one_code_per_pot_and_prints_labels(): void
     {
         $staff = User::factory()->warehouse()->create();
-        $purchases = app(PurchaseService::class);
-        $receipt = $purchases->createReceipt($staff, Supplier::where('code', 'NCC-001')->firstOrFail(), null,
-            [3 => ['quantity_received' => 4, 'unit_cost' => 50000]]);
-        $purchases->completeReceipt($receipt, $this->admin());
+        $receipt = $this->receiveGoods([3 => [4, 50000]], Supplier::where('code', 'NCC-001')->firstOrFail(), $staff);
 
         $item = $receipt->items()->sole();
         $new = PlantUnit::where('goods_receipt_item_id', $item->id)->get();

@@ -1,6 +1,6 @@
 # H8 — Báo cáo nghiệm thu GreenGarden Shop
 
-**Ngày:** 17/11/2026, cập nhật số liệu 01/12/2026 · **Nhánh:** `claude/sweet-archimedes-sb7rwp` · **Môi trường chuẩn:** PHP 8.4 + MySQL 8.0 (CI GitHub Actions) · Laravel 12.71
+**Ngày:** 17/11/2026, cập nhật số liệu 02/12/2026 · **Nhánh:** `claude/sweet-archimedes-sb7rwp` · **Môi trường chuẩn:** PHP 8.4 + MySQL 8.0 (CI GitHub Actions) · Laravel 12.71
 
 ## Kết luận
 
@@ -8,11 +8,11 @@
 
 | Chỉ số | Kết quả |
 |---|---|
-| Test tự động (MySQL thật) | **606 test qua**, 48.764 assertion, ~6 phút (lúc nghiệm thu 17/11: 370 test) |
+| Test tự động (MySQL thật) | **623 test qua**, 48.914 assertion, ~4–6 phút (lúc nghiệm thu 17/11: 370 test) |
 | Larastan level 6 | 0 lỗi |
 | Pint (định dạng) | sạch |
 | `composer audit` | 0 lỗ hổng |
-| Kịch bản trình duyệt 4 vai trò | **23/23 bước đạt** (lúc nghiệm thu: 12 bước, 3 vai trò; nay thêm NV kho, quét tem đóng gói, phiếu báo lỗi, in tem QR, trang Việc cần làm, áp mã tại chỗ và đổi tỉnh, ô tìm nhanh trên đầu trang, quản trị trên điện thoại); không có lỗi JS, lỗi 5xx hay vi phạm CSP |
+| Kịch bản trình duyệt 4 vai trò | **24/24 bước đạt** (lúc nghiệm thu: 12 bước, 3 vai trò; nay thêm NV kho, quét tem đóng gói, phiếu báo lỗi, in tem QR, trang Việc cần làm, áp mã tại chỗ và đổi tỉnh, ô tìm nhanh trên đầu trang, quản trị trên điện thoại, khung lọc khi chỉ có 1 cây, lập phiếu nhập bằng mã yêu cầu); không có lỗi JS, lỗi 5xx hay vi phạm CSP |
 | `shop:reconcile` sau kịch bản trình duyệt | **10/10 ✓** (gồm suất flash sale và số chậu trên kệ) |
 
 ---
@@ -54,7 +54,7 @@
   - Mở trang đơn **đã quá hạn thanh toán** thì đơn tự hủy. Đây đúng là việc cron vẫn làm mỗi phút, không ai lợi dụng được để làm gì khác.
 - **Quy tắc giữ nguyên:** đơn VNPay bỏ dở vẫn giữ lượt dùng mã "đơn đầu tiên" cho tới khi đơn hết hạn (B9). Mục đích là chống lạm dụng; thông báo lỗi có ghi rõ.
 
-## Thay đổi sau nghiệm thu (18/11–01/12/2026)
+## Thay đổi sau nghiệm thu (18/11–02/12/2026)
 
 Mỗi đợt đều chạy lại đủ: toàn bộ test trên MySQL, Larastan, Pint, kịch bản trình duyệt, `shop:reconcile`; lỗi sửa đều có test đỏ trên code cũ.
 
@@ -87,6 +87,7 @@ Mỗi đợt đều chạy lại đủ: toàn bộ test trên MySQL, Larastan, P
 | Ô tìm nhanh (01/12, "ô tìm kiếm trong nhân viên kho và bán hàng đâu") | Ô tìm trên thanh đầu của **mọi** trang quản trị (kể cả Việc cần làm; điện thoại: dòng thứ hai của thanh đầu): gõ là gợi ý theo nhóm (đơn: mã, tên người nhận, SĐT gõ kiểu nào cũng khớp; cây: tên, SKU; chậu: mã trên tem; phiếu: YCN / PN / DC / KK / BL), Enter hoặc máy quét tem ra trang kết quả đầy đủ. Mỗi người chỉ thấy nhóm mà nhóm quyền của mình mở được trang đích (NV bán hàng: đơn, cây; NV kho: thêm chậu, phiếu); mã khớp đúng đứng đầu; tối đa 4 câu SQL, chỉ đọc. **Sửa kèm**: `?q[]=` (mảng) ở các ô tìm từng gây lỗi 500; ô tìm danh sách đơn, khách hàng, mã giảm giá, tin tức (quản trị) không thoát `%` `_` nên gõ "%" hiện tất cả. Không đổi schema | `AdminQuickSearchTest` (6 test: từng vai trò và nhóm quyền bị bớt, SĐT nhiều kiểu gõ, mã đúng đứng đầu, chỉ đọc + số câu SQL cố định, escape); `SearchInputTest` (3 test, đỏ trên code cũ); `QueryBudgetTest` thêm trang tìm; kịch bản trình duyệt thêm 1 bước (23 bước) |
 | Rà soát clean code theo luồng (01/12) | Rà 8 luồng nghiệp vụ theo tiêu chí clean code + quy ước dự án ([H9](H9-ra-soat-clean-code.md)): không thấy lỗi nghiệp vụ; sửa 15 điểm nợ kỹ thuật không đổi nghiệp vụ (quy tắc chép tay ở nhiều nơi gom về một nguồn: yêu cầu nhập "đang mở", đơn chưa giao; sinh mã chứng từ tách ra `DocumentCodeService`; bỏ gọi `app()` trong service; tách các hàm dài nhất `InventoryService::move`, `OrderService::place / receiveReturn`; sửa câu báo lỗi thời khi hủy phiếu nhập). Đề xuất đợt sau: chạy kịch bản trình duyệt trên CI, enum cho trạng thái phiếu lỗi / điều chỉnh / kiểm kê. Không đổi schema | `CleanCodeReview0112Test` (4 test); toàn bộ test cũ (ma trận trạng thái, đua tiến trình thật, đối soát) chạy nguyên |
 | Làm hết đề xuất H9 + báo cáo tổng kết (01/12) | (A) Kịch bản trình duyệt 4 vai trò chạy trên CI (job `e2e`: MySQL 8, PHP 8.4, Playwright Chromium, giả lập CDN, đối soát cuối; kịch bản trả mã lỗi khi có bước hỏng / lỗi JS / 5xx). (B) Enum cho trạng thái phiếu lỗi, điều chỉnh nhập, kiểm kê, loại dòng điều chỉnh, loại sự kiện chậu; SQL trang Việc cần làm lấy trạng thái từ enum. (C) Tách các hàm dài còn lại (điều chỉnh nhập, kiểm kê, phiếu nhập, phiếu lỗi). (D) `DashboardReport` chứa truy vấn Thống kê. (E) `completeReceipt` nhận `User`; `GiftTerms` cho tặng mã. (F) `Controller::attempt()` dùng chung. Báo cáo [tổng kết](BAO-CAO-TONG-KET.md): tính năng, luồng nghiệp vụ, kiểm thử, đề xuất cải tiến. Không đổi nghiệp vụ, không đổi schema | `EnumsMatchDatabaseTest` thêm 5 cặp enum ↔ CHECK; test cũ đổi sang so `->value`; kịch bản trình duyệt chạy trên CI |
+| Đợt yêu cầu 02/12 | **Sửa lỗi:** khung lọc danh sách cây tụt 96px, đè chân trang khi chỉ có 1 kết quả (lớp `gg-suggest-host` của ô gợi ý đè `position: sticky`; nay khai qua `:where()`). **Phiếu nhập:** bỏ phiếu nhập lẻ ("bỏ nhập lẻ"); trang Lập phiếu nhập nhận mã yêu cầu (gõ / quét / chọn, gõ vài số cuối cũng được) và tự điền NCC + các cây còn phải nhận ("nhập mã phiếu tự cập nhật"); bỏ ô giá ("bỏ mục giá"): giá lấy từ yêu cầu nhập đã duyệt, yêu cầu phải có giá > 0 mới gửi / duyệt được; phiếu lẻ nháp cũ vẫn do quản trị viên khác người lập nhập kho. **Hàng lỗi NCC:** trang phiếu nhập có khung "Hàng lỗi / sai lệch" (trả NCC hoặc báo hủy); trang Lập phiếu báo lỗi mở được theo mã phiếu nhập, bấm chọn chậu của phiếu, loại "Nhà cung cấp giao lỗi". **Thanh toán:** mã QR VietQR (chuẩn NAPAS, dựng ở máy chủ, vẽ bằng thư viện tự host) trên trang đơn chuyển khoản; khóa cấu hình mới `SHOP_BANK_BIN`. **Mã giảm giá:** form tạo / sửa chia 5 nhóm, ẩn ô không dùng, tích cây / danh mục, mã ngẫu nhiên, khung xem trước. **Sửa lỗi (từ đợt enum 01/12):** trang duyệt phiếu điều chỉnh nhập không hiện chậu / dòng sửa giá và trang phiếu nhập vẫn mở nút lập phiếu điều chỉnh thứ hai (view so enum với chuỗi). Chưa làm, chờ chủ shop quyết: thời điểm trừ kho (lúc đặt hay lúc giao ĐVVC) và hạng thành viên theo số lần mua + thời gian. Không đổi schema | `EnumViews0212Test` (đỏ trên view cũ), `ReceiptByCodeTest`, `DefectFromReceiptTest`, `VietQrTest` (CRC chuẩn, cấu trúc EMVCo), `VietQrOrderPageTest`, `CouponFormTest`; test nhập hàng cũ chuyển sang nhập theo yêu cầu (`receiveGoods()`); kịch bản trình duyệt thêm bước khung lọc 1 kết quả và lập phiếu nhập bằng mã; QR vẽ ra giải mã lại bằng jsQR khớp từng ký tự |
 | Phí ship theo cây + dọn CSDL (30/11) | Phí ship = phí gốc cao nhất trong đơn (1 lần) + phí "mỗi cây thêm" của các cây còn lại, × hệ số % vùng của tỉnh nhận hàng, làm tròn lên 1.000đ; thay cách tính theo vùng + cân nặng. Cây đang có điền sẵn 30.000đ / 5.000đ, vùng đang có 100%. Xóa cột / bảng không dùng (xem C2) | `ShippingZoneTest` viết lại theo các ví dụ chủ shop duyệt (1 cây 32.000đ; 10 cây 68.000đ; đơn 2 loại ở vùng 150% = 105.000đ; làm tròn) |
 
 ## Chưa kiểm được trong môi trường này (không tính là đạt)
