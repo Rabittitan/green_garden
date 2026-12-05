@@ -12,16 +12,17 @@
 @if($receipt->note)<p>Ghi chú: {{ $receipt->note }}</p>@endif
 
 <table class="table bg-white shadow-sm align-middle">
-    <thead class="table-success"><tr><th>Cây</th><th class="text-end">Đạt (nhập kho)</th><th class="text-end">Loại</th><th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th></tr></thead>
+    @php $showCost = auth()->user()->isAdmin(); @endphp
+    <thead class="table-success"><tr><th>Cây</th><th class="text-end">Đạt (nhập kho)</th><th class="text-end">Loại</th>@if($showCost)<th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th>@endif</tr></thead>
     <tbody>
         @foreach($receipt->items as $i)
             <tr><td>{{ $i->plant->name }}</td>
                 <td class="text-end">{{ $i->netReceived() }}@if($i->quantity_corrected)<div class="small text-danger" data-testid="receipt-corrected">ghi {{ $i->quantity_received }}, bớt {{ $i->quantity_corrected }} nhập thừa</div>@endif</td>
                 <td class="text-end">{{ $i->quantity_rejected }}</td>
-                <td class="text-end">@money($i->unit_cost)</td><td class="text-end">@money($i->netReceived() * $i->unit_cost)</td></tr>
+                @if($showCost)<td class="text-end">@money($i->unit_cost)</td><td class="text-end">@money($i->netReceived() * $i->unit_cost)</td>@endif</tr>
         @endforeach
     </tbody>
-    <tfoot><tr><th colspan="4" class="text-end">Tổng</th><th class="text-end">@money($receipt->total_cost)</th></tr></tfoot>
+    @if($showCost)<tfoot><tr><th colspan="4" class="text-end">Tổng</th><th class="text-end">@money($receipt->total_cost)</th></tr></tfoot>@endif
 </table>
 
 @if($receipt->status === \App\Enums\GoodsReceiptStatus::Draft)

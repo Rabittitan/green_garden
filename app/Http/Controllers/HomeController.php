@@ -22,7 +22,7 @@ class HomeController extends Controller
         $categories = Category::active()->withCount(['plants' => fn ($q) => $q->active()])->orderBy('sort_order')->get();
 
         // Lấy 16 cây mới nhất (theo id giảm dần), kèm danh mục để tránh truy vấn lặp
-        $newPlants = Plant::with('category')->active()->latest('id')->take(16)->get();
+        $newPlants = Plant::with('category')->withReservedStock()->active()->latest('id')->take(16)->get();
 
         $articles = Article::published()->latest('published_at')->take(3)->get();
 
@@ -32,7 +32,7 @@ class HomeController extends Controller
         [$hotPlants, $hotSold] = $this->hotPlants();
 
         // Flash sale đang chạy: mục riêng có đếm ngược + giá sale trên mọi thẻ cây của trang (1 câu SQL)
-        $flashItems = FlashSaleItem::with(['plant.category', 'sale'])
+        $flashItems = FlashSaleItem::with(['plant' => fn ($q) => $q->with('category')->withReservedStock(), 'sale'])
             ->whereHas('sale', fn ($q) => $q->where('status', FlashSaleStatus::Approved->value)->where('starts_at', '<=', now())->where('ends_at', '>', now()))
             ->whereHas('plant', fn ($q) => $q->where('is_active', true)->whereNull('deleted_at'))
             ->orderBy('sale_price')->get()
@@ -67,10 +67,10 @@ class HomeController extends Controller
             ->toBase()->get()
             ->mapWithKeys(fn ($r) => [(int) $r->pid => (int) $r->sold])->all();
 
-        $plants = Plant::with('category')->active()->whereIn('id', array_keys($sold))->get()
+        $plants = Plant::with('category')->withReservedStock()->active()->whereIn('id', array_keys($sold))->get()
             ->sortBy(fn (Plant $p) => array_search($p->id, array_keys($sold), true))->values();
         if ($plants->count() < $limit) {
-            $plants = $plants->concat(Plant::with('category')->active()->whereNotIn('id', array_keys($sold))
+            $plants = $plants->concat(Plant::with('category')->withReservedStock()->active()->whereNotIn('id', array_keys($sold))
                 ->orderByDesc('rating_count')->orderByDesc('id')->take($limit - $plants->count())->get());
         }
 

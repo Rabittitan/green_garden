@@ -106,7 +106,8 @@ class InventoryController extends Controller
             ->latest('id')->paginate(30);
         $unitsOnShelf = $plant->units()->where('status', PlantUnitStatus::InStock->value)->count();
         $unlabeled = $plant->units()->where('status', PlantUnitStatus::InStock->value)->whereNull('label_printed_at')->count();
+        $reserved = \App\Services\InventoryService::reservedQuantities([$plant->id])[$plant->id] ?? 0;
 
-        return view('admin.inventory.show', compact('plant', 'movements', 'unitsOnShelf', 'unlabeled'));
+        return view('admin.inventory.show', compact('plant', 'movements', 'unitsOnShelf', 'unlabeled', 'reserved'));
     }
 }

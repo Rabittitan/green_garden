@@ -163,14 +163,10 @@ class UiAndWorkflowOverlap0412Test extends TestCase
         $this->actingAs($kho)->get(route('admin.purchase-requests.index', ['status' => 'cho-hang']))
             ->assertOk()->assertSeeText($pr->code);
 
-        // 2. Tách lọc phiếu nhập nháp lẻ (?loai=le) và nháp theo YCN (?loai=yeu-cau)
-        $adhocDraft = $purchases->createReceipt($kho, $supplier, null, [3 => ['quantity_received' => 2, 'unit_cost' => 60000]]);
+        // 2. Lọc phiếu nhập nháp (?status=draft) khớp với WorkQueue (đã bỏ nhập lẻ từ 05/12)
         $prDraft = $purchases->createReceipt($kho, $supplier, $pr->refresh(), [1 => ['quantity_received' => 1, 'unit_cost' => 100000]]);
-
-        $this->actingAs($this->admin())->get(route('admin.goods-receipts.index', ['status' => 'draft', 'loai' => 'le']))
-            ->assertOk()->assertSeeText($adhocDraft->code)->assertDontSeeText($prDraft->code);
-        $this->actingAs($kho)->get(route('admin.goods-receipts.index', ['status' => 'draft', 'loai' => 'yeu-cau']))
-            ->assertOk()->assertSeeText($prDraft->code)->assertDontSeeText($adhocDraft->code);
+        $this->actingAs($kho)->get(route('admin.goods-receipts.index', ['status' => 'draft']))
+            ->assertOk()->assertSeeText($prDraft->code)->assertDontSeeText($r1->code);
 
         // 3. Lọc đánh giá 1-2 sao chưa trả lời (?status=approved&loc=sao-thap) không bị lẫn đánh giá 5 sao
         $orders = app(OrderService::class);
@@ -222,11 +218,12 @@ class UiAndWorkflowOverlap0412Test extends TestCase
         $this->expectBusiness(fn () => $purchases->completeReceipt($gr, $admin), 'NV kho');
         $purchases->completeReceipt($gr, $kho);
 
-        // Cây #16 đang dưới ngưỡng (tồn 1 <= ngưỡng 5, mục tiêu 15 -> thiếu 14): đã có Phiếu nhập lẻ nháp 14 chậu thì không gợi ý lập YCN trùng
-        $adhoc = $purchases->createReceipt($kho, $supplier, null, [16 => ['quantity_received' => 14, 'unit_cost' => 500000]]);
+        // Cây #16 đang dưới ngưỡng (tồn 1 <= ngưỡng 5): đã có YCN nháp đủ số lượng thì không gợi ý lập YCN trùng
+        $lowPr = $purchases->draftFromLowStock($kho);
+        $this->assertNotNull($lowPr);
         $queue = collect(app(WorkQueueService::class)->items($kho))->keyBy('key');
         $this->assertSame(0, $queue['low_no_request']->count);
-        $this->expectBusiness(fn () => $purchases->draftFromLowStock($kho), $adhoc->code);
+        $this->expectBusiness(fn () => $purchases->draftFromLowStock($kho), $lowPr->code);
         $this->assertLedgerConsistent();
     }
 

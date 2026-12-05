@@ -198,6 +198,7 @@ class DefectReportService
             }
             $items = $r->items()->get();
             $plants = $this->inventory->lockPlants($items->pluck('plant_id')->all());
+            $reserved = InventoryService::reservedQuantities($plants->keys()->all());
             $units = PlantUnit::whereIn('id', $items->pluck('plant_unit_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             foreach ($items->sortBy('plant_id') as $item) {
                 /** @var PlantUnit $unit */
@@ -217,7 +218,7 @@ class DefectReportService
                     throw new BusinessException('Chậu '.$unit->displayCode().' đã "'.$unit->status->label().'" sau khi lập phiếu. Từ chối phiếu này rồi lập lại.');
                 }
                 $plant = $plants[$item->plant_id];
-                if ($plant->stock < 1) {
+                if ($plant->stock - ($reserved[$plant->id] ?? 0) < 1) {
                     throw new BusinessException("Mọi chậu \"{$plant->name}\" trên kệ đều đã có đơn đặt. Hủy / đổi đơn đó trước khi xuất hủy chậu lỗi.");
                 }
                 $movement = $this->inventory->move($plant, StockMovementType::Damage, -1,

@@ -106,9 +106,22 @@ class PurchaseRequestController extends Controller
 
     public function approve(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse
     {
-        $data = $request->validate(['approved' => ['array'], 'approved.*' => ['integer', 'min:0']]);
+        $data = $request->validate([
+            'approved' => ['array'],
+            'approved.*' => ['integer', 'min:0'],
+            'approved_costs' => ['nullable', 'array'],
+            'approved_costs.*' => ['integer', 'min:1'],
+        ]);
 
-        return $this->run(fn () => $this->purchases->approve($purchaseRequest, $request->user(), array_map('intval', $data['approved'] ?? [])), 'Đã duyệt yêu cầu nhập.');
+        return $this->run(
+            fn () => $this->purchases->approve(
+                $purchaseRequest,
+                $request->user(),
+                array_map('intval', $data['approved'] ?? []),
+                array_map('intval', $data['approved_costs'] ?? []),
+            ),
+            'Đã duyệt yêu cầu nhập.'
+        );
     }
 
     public function reject(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse
@@ -142,7 +155,11 @@ class PurchaseRequestController extends Controller
         $items = [];
         foreach ($data['items'] as $plantId => $i) {
             if ((int) ($i['quantity'] ?? 0) > 0) {
-                $items[(int) $plantId] = ['quantity' => (int) $i['quantity'], 'estimated_unit_cost' => (int) ($i['estimated_unit_cost'] ?? 0), 'note' => $i['note'] ?? null];
+                $plantCost = (int) (Plant::whereKey((int) $plantId)->value('cost_price') ?? 0);
+                $estCost = isset($i['estimated_unit_cost']) && (int) $i['estimated_unit_cost'] > 0
+                    ? (int) $i['estimated_unit_cost']
+                    : max(1, $plantCost);
+                $items[(int) $plantId] = ['quantity' => (int) $i['quantity'], 'estimated_unit_cost' => $estCost, 'note' => $i['note'] ?? null];
             }
         }
 

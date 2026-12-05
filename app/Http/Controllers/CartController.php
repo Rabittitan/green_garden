@@ -22,7 +22,7 @@ class CartController extends Controller
             session()->now('warning', $notice);
         }
         $items = $this->cart->items();
-        $plants = Plant::whereIn('id', array_keys($items))->get()->keyBy('id');
+        $plants = Plant::withReservedStock()->whereIn('id', array_keys($items))->get()->keyBy('id');
         // Flash sale đang chạy: đơn giá lấy từ ĐÚNG quy tắc của báo giá / đặt hàng (PricingService::unitPrice)
         $flash = $this->flashSales->activeItems(array_map('intval', array_keys($items)));
         $lines = collect($items)->map(function ($qty, $id) use ($plants, $flash) {

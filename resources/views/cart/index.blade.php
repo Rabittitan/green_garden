@@ -32,14 +32,14 @@
                                     @money($line['plant']->price)
                                     @if($line['flash'])<span class="text-danger">(flash sale chỉ còn {{ $line['flash']->remaining() }} suất)</span>@endif
                                 @endif
-                                · Còn {{ $line['plant']->stock }} cây</div>
+                                · Còn {{ $line['plant']->availableStock() }} cây</div>
                         </div>
                         <div class="gg-cart-actions d-flex align-items-center gap-3">
                             <form action="{{ route('cart.update', $id) }}" method="POST" class="gg-stepper">
                                 @csrf
                                 <button name="action" value="decrease" aria-label="Giảm">-</button>
                                 <strong>{{ $line['quantity'] }}</strong>
-                                <button name="action" value="increase" aria-label="Tăng" @disabled($line['quantity'] >= $line['plant']->stock)>+</button>
+                                <button name="action" value="increase" aria-label="Tăng" @disabled($line['quantity'] >= $line['plant']->availableStock())>+</button>
                             </form>
                             <div class="fw-bold text-end" style="min-width: 110px">@money($line['total'])</div>
                             <form action="{{ route('cart.remove', $id) }}" method="POST">

@@ -57,8 +57,9 @@ class InventoryReview30Test extends TestCase
     public function test_count_missing_a_pot_whose_other_pots_are_all_ordered_names_the_orders_and_writes_nothing(): void
     {
         $plant = Plant::find(1);
-        $order = $this->place(cart: [1 => $plant->stock]);                  // đặt hết: tồn bán được 0, 30 chậu vẫn trên kệ
-        $this->assertSame(0, $this->stock(1));
+        $order = $this->place(cart: [1 => $plant->stock]);                  // đặt hết: tồn mở bán = 0, 30 chậu vẫn trên kệ
+        $this->assertSame(30, $this->stock(1));
+        $this->assertSame(0, $plant->fresh()->availableStock());
         $count = $this->counts()->create($this->kho(), $plant->category_id, null);
         $lost = PlantUnit::where('plant_id', 1)->where('status', 'in_stock')->orderBy('id')->value('code');
         $this->scanAll($count, [$lost]);

@@ -233,6 +233,7 @@ class ReceiptAdjustmentService
             $units = PlantUnit::whereIn('id', $items->pluck('plant_unit_id')->filter()->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
             $this->applyPriceFixes($items, $lines, $plants);      // 1) sửa giá trước: chậu trả / bớt trong cùng phiếu được rút ra theo giá đúng
+            $reserved = InventoryService::reservedQuantities($plants->keys()->all());
 
             // 2) Chậu trả NCC / nhập thừa (cây id tăng, chậu id tăng)
             foreach ($items->whereIn('kind', ReceiptAdjustmentKind::perPot())->sortBy([['plant_id', 'asc'], ['plant_unit_id', 'asc']]) as $item) {
@@ -242,7 +243,7 @@ class ReceiptAdjustmentService
                     throw new BusinessException('Chậu '.$unit->displayCode().' đã "'.$unit->status->label().'" sau khi lập phiếu. Từ chối phiếu này rồi lập lại.');
                 }
                 $plant = $plants[$item->plant_id];
-                if ($plant->stock < 1) {
+                if ($plant->stock - ($reserved[$plant->id] ?? 0) < 1) {
                     throw new BusinessException("Mọi chậu \"{$plant->name}\" trên kệ đều đã có đơn đặt. Hủy / đổi đơn đó trước khi trả / bớt chậu.");
                 }
                 $line = $lines[$item->goods_receipt_item_id];

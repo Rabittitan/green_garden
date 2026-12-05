@@ -147,25 +147,29 @@ class PlantUnitService
     }
 
     /**
-     * Giao hàng: gán chậu cho từng dòng đơn (đơn đã khóa). $codes = mã nhân viên quét khi đóng gói, phải ĐỦ và ĐÚNG cây.
-     * $codes = null: tự lấy chậu nhập trước giao trước (chỉ dùng cho lệnh nội bộ / test; màn hình giao hàng luôn bắt quét).
+     * Khóa và phân bổ chậu cho từng dòng đơn trước khi xuất kho giao ĐVVC (gọi sau khi đã khóa orders & plants).
      *
+     * @param  Collection<int, OrderItem>  $items
      * @param  list<string>|null  $codes
+     * @return array<int, Collection<int, PlantUnit>> order_item_id => các chậu đã khóa của dòng đó
      */
-    public function shipOrder(Order $order, ?array $codes, ?int $by): void
+    public function prepareShipUnits(Collection $items, ?array $codes): array
     {
-        $items = $order->items()->orderBy('id')->get();
+        $assigned = [];
         if ($codes === null) {
-            foreach ($items->sortBy('plant_id') as $item) {                 // chậu vừa gán đã thành "đã giao": lần lặp sau không lấy lại
+            $usedIds = [];
+            foreach ($items->sortBy('plant_id') as $item) {
                 $found = PlantUnit::where('plant_id', $item->plant_id)->where('status', PlantUnitStatus::InStock->value)
+                    ->when($usedIds !== [], fn ($q) => $q->whereNotIn('id', $usedIds))
                     ->where(self::notHeld())->orderBy('id')->limit($item->quantity)->lockForUpdate()->get();
                 if ($found->count() < $item->quantity) {
                     throw new BusinessException("Không đủ chậu \"{$item->plant_name}\" trong kho để giao.");
                 }
-                $this->markShipped($found, $item, $by);
+                array_push($usedIds, ...$found->modelKeys());
+                $assigned[$item->id] = $found;
             }
 
-            return;
+            return $assigned;
         }
 
         $units = $this->lockByCodes($codes);
@@ -187,12 +191,38 @@ class PlantUnitService
             if ($mine->count() < $item->quantity) {
                 throw new BusinessException("Dòng \"{$item->plant_name}\" cần {$item->quantity} chậu, mới quét {$mine->count()}.");
             }
-            $this->markShipped(new Collection($mine->take($item->quantity)->all()), $item, $by);
+            $assigned[$item->id] = new Collection($mine->take($item->quantity)->all());
             $pool->put($item->plant_id, $mine->slice($item->quantity));
         }
         $extra = $pool->flatten(1);
         if ($extra->isNotEmpty()) {
             throw new BusinessException('Quét thừa / sai cây: '.$extra->map(fn (PlantUnit $u) => $u->displayCode())->implode(', ').'.');
+        }
+
+        return $assigned;
+    }
+
+    /**
+     * Chốt các chậu đã khóa thành "Đã giao" kèm bút toán xuất bán kho.
+     *
+     * @param  Collection<int, PlantUnit>  $units
+     */
+    public function commitShippedUnits(Collection $units, OrderItem $item, ?int $movementId, ?int $by): void
+    {
+        $this->setStatus($units, PlantUnitStatus::Sold, PlantUnitEventType::Shipped, $movementId, $by, orderItemId: $item->id);
+    }
+
+    /**
+     * Giao hàng: gán chậu cho từng dòng đơn (đơn đã khóa).
+     *
+     * @param  list<string>|null  $codes
+     */
+    public function shipOrder(Order $order, ?array $codes, ?int $by): void
+    {
+        $items = $order->items()->orderBy('id')->get();
+        $assigned = $this->prepareShipUnits($items, $codes);
+        foreach ($items as $item) {
+            $this->commitShippedUnits($assigned[$item->id], $item, null, $by);
         }
     }
 
@@ -243,12 +273,6 @@ class PlantUnitService
             }
         }
         $this->setStatus($units, $to, $event, $movement->id, $by, $note);
-    }
-
-    /** @param Collection<int, PlantUnit> $units */
-    private function markShipped(Collection $units, OrderItem $item, ?int $by): void
-    {
-        $this->setStatus($units, PlantUnitStatus::Sold, PlantUnitEventType::Shipped, null, $by, orderItemId: $item->id);
     }
 
     /**

@@ -100,9 +100,9 @@ class OrderService
                     throw new PriceChangedException($quote);
                 }
 
-                // 7-11. Ghi đơn, dòng hàng (trừ kho, ăn suất sale), lượt mã, khoản thu, lịch sử
+                // 7-11. Ghi đơn, dòng hàng (chưa trừ kho vật lý — chỉ trừ khi đóng gói giao ĐVVC), lượt mã, khoản thu, lịch sử
                 $order = $this->createOrderRow($user, $data, $quote);
-                $this->writeOrderLines($order, $quote, $user);
+                $this->writeOrderLines($order, $quote);
                 if ($quote->coupon) {
                     $this->coupons->redeem($quote->coupon, $order, $quote->couponBenefit());
                 }
@@ -132,6 +132,7 @@ class OrderService
     private function lockCartLines(array $cart): array
     {
         $plants = $this->inventory->lockPlants(array_keys($cart));
+        $reserved = InventoryService::reservedQuantities($plants->keys()->all());
         $flash = $this->flashSales->activeItems(array_map('intval', array_keys($cart)), lock: true);
         $items = [];
         foreach ($cart as $plantId => $qty) {
@@ -142,8 +143,9 @@ class OrderService
             if ((int) $qty < 1) {
                 throw new BusinessException('Số lượng phải lớn hơn 0.');
             }
-            if ($plant->stock < (int) $qty) {
-                throw new BusinessException("Cây \"{$plant->name}\" chỉ còn {$plant->stock} cây trong kho.");
+            $available = max(0, $plant->stock - ($reserved[$plant->id] ?? 0));
+            if ($available < (int) $qty) {
+                throw new BusinessException("Cây \"{$plant->name}\" chỉ còn {$available} cây trong kho.");
             }
             $items[] = ['plant' => $plant, 'quantity' => (int) $qty, 'flash' => $flash->get((int) $plantId)];
         }
@@ -151,22 +153,20 @@ class OrderService
         return $items;
     }
 
-    /** Dòng hàng của đơn mới theo báo giá: ăn suất flash sale, chụp giá / giá vốn, trừ kho (bút toán bán). */
-    private function writeOrderLines(Order $order, Quote $quote, User $user): void
+    /** Dòng hàng của đơn mới theo báo giá: ăn suất flash sale, chụp giá / giá vốn tạm tính (KHÔNG trừ kho lúc đặt / thanh toán). */
+    private function writeOrderLines(Order $order, Quote $quote): void
     {
         foreach ($quote->lines as $line) {
             if ($line->flashItem) {
                 $this->flashSales->consume($line->flashItem, $line->quantity);
             }
-            $item = $order->items()->create([
+            $order->items()->create([
                 'plant_id' => $line->plant->id, 'flash_sale_item_id' => $line->flashItem?->id,
                 'plant_name' => $line->plant->name, 'plant_sku' => $line->plant->sku,
                 'unit_price' => $line->unitPrice, 'quantity' => $line->quantity,
                 'member_discount' => $line->memberDiscount, 'coupon_discount' => $line->couponDiscount,
                 'unit_cost' => $line->plant->cost_price,
             ]);
-            $this->inventory->move($line->plant, StockMovementType::Sale, -$line->quantity,
-                orderItem: $item, unitCost: $line->plant->cost_price, note: "Bán đơn {$order->code}", by: $user->id);
         }
     }
 
@@ -228,7 +228,19 @@ class OrderService
         return $this->locked($order, function (Order $o) use ($carrier, $trackingCode, $by, $unitCodes) {
             $this->state->transition($o, OrderStatus::Shipping, ActorType::Staff, $by->id, null,
                 ['shipping_carrier' => trim($carrier), 'tracking_code' => trim($trackingCode)]);
-            $this->units->shipOrder($o, $unitCodes, $by->id);
+            $items = $o->items()->orderBy('id')->get();
+            $plants = $this->inventory->lockPlants($items->pluck('plant_id')->all());
+            $assignedUnits = $this->units->prepareShipUnits($items, $unitCodes);
+            foreach ($items->sortBy('plant_id') as $item) {
+                $plant = $plants[$item->plant_id];
+                $unitCost = $plant->cost_price > 0 ? $plant->cost_price : $item->unit_cost;
+                if ($unitCost !== $item->unit_cost) {
+                    $item->update(['unit_cost' => $unitCost]);
+                }
+                $movement = $this->inventory->move($plant, StockMovementType::Sale, -$item->quantity,
+                    orderItem: $item, unitCost: $unitCost, note: "Bán đơn {$o->code}", by: $by->id);
+                $this->units->commitShippedUnits($assignedUnits[$item->id], $item, $movement->id, $by->id);
+            }
             Notifier::send($o->user, new OrderShipped($o));
 
             return $o;
@@ -279,15 +291,11 @@ class OrderService
         }
     }
 
-    /** Đơn đã khóa. Hoàn kho (giá vốn gốc), trả lượt mã, hủy khoản thu chờ, hoàn tiền nếu đã thu. */
+    /** Đơn đã khóa (chỉ hủy trước khi giao ĐVVC nên kho chưa bị trừ). Trả suất sale, trả lượt mã, hủy khoản thu chờ, hoàn tiền nếu đã thu. */
     private function cancelLocked(Order $o, ActorType $actor, ?int $by, string $reason): Order
     {
         $items = $o->items()->get();
-        $plants = $this->inventory->lockPlants($items->pluck('plant_id')->all());
-        foreach ($items as $item) {
-            $this->inventory->move($plants[$item->plant_id], StockMovementType::SaleCancel, $item->quantity,
-                orderItem: $item, unitCost: $item->unit_cost, note: "Hủy đơn {$o->code}", by: $by);
-        }
+        $this->inventory->lockPlants($items->pluck('plant_id')->all());
         $this->flashSales->release($o);                                       // trả suất flash sale (khóa sau plants, trước coupons)
         $this->coupons->release($o);
         $this->payments->cancelPendingCharges($o);

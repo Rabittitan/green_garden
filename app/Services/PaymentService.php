@@ -10,8 +10,10 @@ use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
 use App\Exceptions\BusinessException;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PaymentWebhookLog;
+use App\Models\Plant;
 use App\Models\User;
 use App\Notifications\LatePaymentRefund;
 use App\Notifications\PaymentReceived;
@@ -51,6 +53,9 @@ class PaymentService
         private PaymentGateway $gateway,
         private OrderStateWriter $state,
         private MembershipService $membership,
+        private InventoryService $inventory,
+        private FlashSaleService $flashSales,
+        private CouponService $coupons,
     ) {}
 
     // ================================================================ thu tiền
@@ -127,6 +132,7 @@ class PaymentService
 
         return DB::transaction(function () use ($found, $r) {
             $order = Order::whereKey($found->order_id)->lockForUpdate()->firstOrFail();   // khóa order trước
+            $outOfStock = $this->releaseIfOutOfStockBeforePayment($order);                // orders -> plants -> flash -> coupons (ADR-003)
             $payment = Payment::whereKey($found->id)->lockForUpdate()->firstOrFail();      // rồi mới tới payment
 
             if ($r->amount !== $payment->amount) {
@@ -151,7 +157,7 @@ class PaymentService
             if (! $payment->status->canTransitionTo(PaymentState::Succeeded, confirmedByGateway: true)) {
                 return self::IPN_ALREADY_DONE;
             }
-            $this->applySucceededCharge($order, $payment, ActorType::Gateway, null);
+            $this->applySucceededCharge($order, $payment, ActorType::Gateway, null, $outOfStock);
 
             return self::IPN_OK;
         }, 3);
@@ -165,6 +171,7 @@ class PaymentService
             if ($order->payment_method !== PaymentMethod::BankTransfer) {
                 throw new BusinessException('Đơn không thanh toán bằng chuyển khoản.');
             }
+            $outOfStock = $this->releaseIfOutOfStockBeforePayment($order);
             $charge = Payment::ofOrder($order->id, PaymentType::Charge)
                 ->whereIn('status', [PaymentState::Pending->value, PaymentState::Cancelled->value])
                 ->orderByDesc('id')->lockForUpdate()->first();
@@ -176,16 +183,53 @@ class PaymentService
                     .Format::money($charge->amount).'). Hãy liên hệ khách để xử lý.');
             }
             $charge->forceFill(['provider_txn_no' => $bankRef, 'note' => 'Xác nhận bởi '.$by->name]);
-            $this->applySucceededCharge($order, $charge, ActorType::Staff, $by->id);
+            $this->applySucceededCharge($order, $charge, ActorType::Staff, $by->id, $outOfStock);
 
             return $order;
         }, 3);
     }
 
+    /**
+     * Khi đơn đang chờ thanh toán online (pending_payment, chưa giữ cứng kho), kiểm tra dưới khóa dòng cây xem tồn khả dụng
+     * còn đủ không. Nếu khách khác đã mua hết trong lúc chờ thanh toán -> nhả suất sale & lượt mã ngay trước khi khóa payments.
+     */
+    private function releaseIfOutOfStockBeforePayment(Order $order): bool
+    {
+        if ($order->status !== OrderStatus::PendingPayment) {
+            return false;
+        }
+        $items = $order->items()->get();
+        $plants = $this->inventory->lockPlants($items->pluck('plant_id')->all());
+        $reserved = InventoryService::reservedQuantities($plants->keys()->all(), $order->id);
+        $short = $items->contains(function (OrderItem $item) use ($plants, $reserved) {
+            /** @var Plant|null $plant */
+            $plant = $plants->get($item->plant_id);
+
+            return $plant === null || max(0, $plant->stock - ($reserved[$plant->id] ?? 0)) < $item->quantity;
+        });
+        if ($short) {
+            $this->flashSales->release($order);
+            $this->coupons->release($order);
+        }
+
+        return $short;
+    }
+
     /** Charge thành công (đơn + payment đã khóa). */
-    private function applySucceededCharge(Order $order, Payment $charge, ActorType $actor, ?int $by): void
+    private function applySucceededCharge(Order $order, Payment $charge, ActorType $actor, ?int $by, bool $outOfStock = false): void
     {
         $this->markSucceeded($charge);
+
+        if ($order->status === OrderStatus::PendingPayment && $outOfStock) {
+            $reason = 'Hết hàng trong lúc chờ thanh toán - hoàn tiền tự động';
+            $this->createRefund($order, $charge->amount, $by, $reason);
+            $this->state->transition($order, OrderStatus::Cancelled, $actor, $by, $reason,
+                ['cancel_reason' => $reason] + $this->paymentAttributes($order, OrderStatus::Cancelled));
+            Notifier::send($order->user, new LatePaymentRefund($order, $charge->amount));
+            Log::warning('Thanh toán về khi tồn khả dụng đã hết, chuyển hoàn tiền tự động', ['order' => $order->code, 'txn_ref' => $charge->txn_ref]);
+
+            return;
+        }
 
         if ($order->status === OrderStatus::PendingPayment) {
             $this->state->transition($order, OrderStatus::Pending, $actor, $by, 'Đã thanh toán',

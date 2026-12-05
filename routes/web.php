@@ -3,6 +3,7 @@
 use App\Http\Controllers\AddressController;
 use App\Http\Controllers\Admin\ArticleController as AdminArticleController;
 use App\Http\Controllers\Admin\AssignmentController as AdminAssignmentController;
+use App\Http\Controllers\Admin\BankTransferController as AdminBankTransferController;
 use App\Http\Controllers\Admin\CommentController as AdminCommentController;
 use App\Http\Controllers\Admin\ContactChannelController as AdminContactChannelController;
 use App\Http\Controllers\Admin\CouponController as AdminCouponController;
@@ -288,6 +289,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::resource('shipping-zones', AdminShippingZoneController::class)->except(['show'])->parameters(['shipping-zones' => 'shippingZone']);
         Route::get('/tiers', [AdminTierController::class, 'index'])->name('tiers.index');
         Route::put('/tiers', [AdminTierController::class, 'update'])->name('tiers.update');
+        Route::get('/bank-transfer', [AdminBankTransferController::class, 'index'])->name('bank-transfer.index');
+        Route::put('/bank-transfer', [AdminBankTransferController::class, 'update'])->name('bank-transfer.update');
 
         Route::post('/flash-sales/{flashSale}/approve', [AdminFlashSaleController::class, 'approve'])->name('flash-sales.approve');
         Route::post('/flash-sales/{flashSale}/reject', [AdminFlashSaleController::class, 'reject'])->name('flash-sales.reject');

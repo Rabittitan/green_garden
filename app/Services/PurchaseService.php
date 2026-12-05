@@ -168,7 +168,9 @@ class PurchaseService
     /** @param list<int> $lowIds */
     private function draftFromLowStockLocked(User $user, array $lowIds, int $targetMultiplier): ?PurchaseRequest
     {
-        $plants = $this->inventory->lockPlants($lowIds)->filter(fn (Plant $p) => $p->is_active && ! $p->trashed() && $p->stock <= $p->reorder_point);
+        $locked = $this->inventory->lockPlants($lowIds);
+        $reserved = InventoryService::reservedQuantities($locked->keys()->all());
+        $plants = $locked->filter(fn (Plant $p) => $p->is_active && ! $p->trashed() && max(0, $p->stock - ($reserved[$p->id] ?? 0)) <= $p->reorder_point);
         if ($plants->isEmpty()) {
             return null;
         }
@@ -177,48 +179,52 @@ class PurchaseService
             ->whereIn('i.plant_id', $plants->keys()->all())
             ->selectRaw('i.plant_id, SUM(GREATEST(0, CAST(COALESCE(i.quantity_approved, i.quantity_requested) AS SIGNED) - CAST(i.quantity_received AS SIGNED))) AS pending, GROUP_CONCAT(DISTINCT r.code) AS codes')
             ->groupBy('i.plant_id')->get()->keyBy('plant_id');
-        $adhoc = DB::table('goods_receipt_items as gi')->join('goods_receipts as g', 'g.id', '=', 'gi.goods_receipt_id')
-            ->whereNull('g.purchase_request_id')->where('g.status', GoodsReceiptStatus::Draft->value)
-            ->whereIn('gi.plant_id', $plants->keys()->all())->where('gi.quantity_received', '>', 0)
-            ->selectRaw('gi.plant_id, SUM(gi.quantity_received) AS pending, GROUP_CONCAT(DISTINCT g.code) AS codes')
-            ->groupBy('gi.plant_id')->get()->keyBy('plant_id');
         $items = [];
         foreach ($plants as $p) {
-            $incoming = (int) ($open->get($p->id)->pending ?? 0) + (int) ($adhoc->get($p->id)->pending ?? 0);
-            $need = $p->reorder_point * $targetMultiplier - $p->stock - $incoming;
+            $available = max(0, $p->stock - ($reserved[$p->id] ?? 0));
+            $incoming = (int) ($open->get($p->id)->pending ?? 0);
+            $need = $p->reorder_point * $targetMultiplier - $available - $incoming;
             if ($need > 0) {
                 $items[$p->id] = ['quantity' => $need, 'estimated_unit_cost' => $p->cost_price];
             }
         }
         if ($items === []) {
-            $codes = $open->pluck('codes')->concat($adhoc->pluck('codes'))
+            $codes = $open->pluck('codes')
                 ->flatMap(fn ($c) => array_filter(explode(',', (string) $c)))->unique()->implode(', ');
-            throw new BusinessException("Các cây dưới ngưỡng đều đã có yêu cầu nhập hoặc phiếu nhập lẻ đang mở đủ số lượng ({$codes}): theo dõi các phiếu đó thay vì lập thêm.");
+            throw new BusinessException("Các cây dưới ngưỡng đều đã có yêu cầu nhập đang mở đủ số lượng ({$codes}): theo dõi các phiếu đó thay vì lập thêm.");
         }
 
         return $this->createRequest($user, $items, ['reason' => 'Tự động đề xuất từ cây dưới ngưỡng tồn kho (đã trừ hàng đang đặt dở)']);
     }
 
     /**
-     * Duyệt (4 mắt): người duyệt khác người tạo, được giảm số lượng từng dòng (0 = bỏ dòng).
+     * Duyệt (4 mắt): người duyệt khác người tạo, được giảm số lượng từng dòng (0 = bỏ dòng) và chốt đơn giá nhập duyệt.
      *
      * @param  array<int, int>  $approvedQuantities  purchase_request_item_id => số duyệt
+     * @param  array<int, int>  $approvedCosts  purchase_request_item_id => đơn giá nhập chốt
      */
-    public function approve(PurchaseRequest $pr, User $by, array $approvedQuantities = []): void
+    public function approve(PurchaseRequest $pr, User $by, array $approvedQuantities = [], array $approvedCosts = []): void
     {
-        DB::transaction(function () use ($pr, $by, $approvedQuantities) {
+        DB::transaction(function () use ($pr, $by, $approvedQuantities, $approvedCosts) {
             $pr = PurchaseRequest::lockForUpdate()->findOrFail($pr->id);
             $this->assertCanTransition($pr, PurchaseRequestStatus::Approved, $by);
 
             $total = 0;
             $kept = 0;
-            foreach ($pr->items()->lockForUpdate()->get() as $item) {
+            foreach ($pr->items()->with('plant')->lockForUpdate()->get() as $item) {
                 $qty = array_key_exists($item->id, $approvedQuantities) ? (int) $approvedQuantities[$item->id] : $item->quantity_requested;
                 if ($qty < 0 || $qty > $item->quantity_requested) {
                     throw new BusinessException("Số duyệt của dòng #{$item->id} phải từ 0 đến {$item->quantity_requested}.");
                 }
-                $item->update(['quantity_approved' => $qty]);
-                $total += $qty * $item->estimated_unit_cost;
+                $cost = array_key_exists($item->id, $approvedCosts) ? (int) $approvedCosts[$item->id] : (int) $item->estimated_unit_cost;
+                if ($qty > 0 && $cost < 1) {
+                    $cost = max(1, (int) ($item->plant?->cost_price ?? 0));
+                }
+                if ($cost < 0) {
+                    throw new BusinessException("Đơn giá duyệt của dòng #{$item->id} không được âm.");
+                }
+                $item->update(['quantity_approved' => $qty, 'estimated_unit_cost' => $cost]);
+                $total += $qty * $cost;
                 $kept += $qty > 0 ? 1 : 0;
             }
             if ($kept === 0) {
@@ -318,6 +324,14 @@ class PurchaseService
         return DB::transaction(function () use ($by, $supplier, $pr, $lines, $invoiceNo, $note) {
             $pr = $pr !== null ? $this->lockReceivableRequest($pr, $supplier) : null;
             $prItems = $pr !== null ? $pr->items()->get()->keyBy('plant_id') : collect();
+            if ($pr !== null) {
+                foreach ($lines as $plantId => &$line) {
+                    if (! isset($line['unit_cost']) || $line['unit_cost'] === null) {
+                        $line['unit_cost'] = (int) ($prItems->get($plantId)?->estimated_unit_cost ?? 0);
+                    }
+                }
+                unset($line);
+            }
             $this->assertReceiptLines($lines, $pr, $prItems);
 
             $receipt = $this->codes->create('PN', 'goods_receipts', fn (string $code) => GoodsReceipt::create([

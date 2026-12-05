@@ -66,15 +66,49 @@
             @foreach($methods as $m)
                 <div class="gg-pay-option">
                     <input class="form-check-input" type="radio" name="payment_method" value="{{ $m->value }}" id="pm-{{ $m->value }}"
-                           @checked(old('payment_method', 'cod') === $m->value)>
-                    <label for="pm-{{ $m->value }}">
-                        <strong>{{ $m->label() }}</strong>
+                           data-pm-radio @checked(old('payment_method', 'cod') === $m->value)>
+                    <label for="pm-{{ $m->value }}" class="w-100">
+                        <span class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+                            <strong>{{ $m->label() }}</strong>
+                            @if($m->value === 'bank_transfer')
+                                <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa fa-qrcode me-1"></i>Quét mã VietQR 24/7</span>
+                            @elseif($m->value === 'vnpay')
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="fa fa-qrcode me-1"></i>Hỗ trợ VNPAY-QR</span>
+                            @endif
+                        </span>
                         @if($m->isPrepaid())
-                            <span class="d-block text-muted small">Giữ hàng {{ $m->holdMinutes() >= 60 ? intdiv($m->holdMinutes(), 60).' giờ' : $m->holdMinutes().' phút' }} chờ thanh toán</span>
+                            <span class="d-block text-muted small">Hạn thanh toán {{ $m->holdMinutes() >= 60 ? intdiv($m->holdMinutes(), 60).' giờ' : $m->holdMinutes().' phút' }} · Kho chỉ xuất trừ cây khi đóng gói bàn giao ĐVVC</span>
+                        @else
+                            <span class="d-block text-muted small">Kiểm tra cây khi nhận hàng rồi thanh toán tiền mặt cho bưu tá</span>
                         @endif
                     </label>
                 </div>
             @endforeach
+
+            {{-- Xem trước thông tin quét mã QR tự động khi chọn Chuyển khoản VietQR hoặc VNPay --}}
+            @php $bankCfg = (array) config('shop.bank_transfer'); @endphp
+            <div class="border border-success-subtle bg-success-subtle bg-opacity-10 rounded-3 p-3 mt-2 d-none" id="checkout-qr-preview" data-testid="checkout-qr-preview">
+                <div class="d-flex align-items-start gap-3">
+                    <div class="rounded-3 bg-white border p-2 text-center shadow-sm flex-shrink-0" style="width:64px">
+                        <i class="fa fa-qrcode fa-2x text-green"></i>
+                        <div class="fw-bold text-green" style="font-size:.65rem">VietQR</div>
+                    </div>
+                    <div class="small flex-grow-1">
+                        <div class="fw-bold text-green mb-1" data-qr-preview-title>Mã QR thanh toán tự động chuẩn Napas247</div>
+                        <div data-qr-bank-detail>
+                            Ngân hàng: <strong>{{ $bankCfg['bank_name'] ?? 'Vietcombank' }}</strong>
+                            @if(! empty($bankCfg['account_no']))
+                                · STK: <code class="fw-bold text-dark">{{ $bankCfg['account_no'] }}</code>
+                                · Chủ TK: <strong>{{ $bankCfg['account_name'] ?? 'GREENGARDEN SHOP' }}</strong>
+                            @endif
+                        </div>
+                        <div class="text-muted mt-1">
+                            Ngay sau khi bấm <strong>Đặt hàng</strong>, màn hình sẽ hiển thị <strong>mã QR động</strong> gài sẵn số tiền <strong data-quote-total>@money($quote->total())</strong> và
+                            <strong>Nội dung chuyển khoản = Mã đơn hàng</strong> để bạn quét bằng mọi ứng dụng Ngân hàng.
+                        </div>
+                    </div>
+                </div>
+            </div>
             @error('checkout_token') <div class="alert alert-danger mt-2">{{ $message }}</div> @enderror
 
             <button class="btn btn-green btn-lg w-100 mt-3" id="submit-btn">Đặt hàng · <span data-quote-total>@money($quote->total())</span></button>
@@ -128,6 +162,17 @@
             .then(({ ok, j }) => ok ? render(j) : window.ggToast?.('warning', j.message || 'Không áp dụng được mã.'))
             .catch(() => form.submit());                            // lỗi mạng / JSON: gửi form thường (tải lại trang)
     });
+    // Hiện hộp hướng dẫn quét mã QR khi khách chọn Chuyển khoản VietQR hoặc VNPay
+    const qrBox = document.getElementById('checkout-qr-preview');
+    const syncQrPreview = function () {
+        const picked = document.querySelector('input[name="payment_method"]:checked')?.value;
+        if (!qrBox) return;
+        const show = picked === 'bank_transfer' || picked === 'vnpay';
+        qrBox.classList.toggle('d-none', !show);
+    };
+    document.querySelectorAll('input[data-pm-radio]').forEach(r => r.addEventListener('change', syncQrPreview));
+    syncQrPreview();
+
     // Chặn bấm 2 lần (server vẫn chống trùng bằng checkout_token)
     document.getElementById('checkout-form').addEventListener('submit', function () {
         const b = document.getElementById('submit-btn'); b.disabled = true; b.innerText = 'Đang đặt hàng...';

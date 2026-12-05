@@ -77,7 +77,8 @@ class FailureInjectionTest extends TestCase
         $this->assertConsistent();
 
         $order = $this->place(cart: [1 => 2], coupon: 'CHAOBAN', token: 'tok');  // cùng token: đặt lại được
-        $this->assertSame(28, $this->stock(1));
+        $this->assertSame(30, $this->stock(1));
+        $this->assertSame(28, Plant::find(1)->availableStock());
         $this->assertSame('CHAOBAN', $order->coupon_code);
     }
 
@@ -88,11 +89,12 @@ class FailureInjectionTest extends TestCase
         $this->assertBoom(fn () => app(OrderService::class)->cancel($order, ActorType::Staff, $this->admin(), 'x'));
 
         $order->refresh();
-        $this->assertSame([OrderStatus::Pending, 28, 1, PaymentState::Pending], [$order->status, $this->stock(1),
-            Coupon::where('code', 'CHAOBAN')->value('used_count'), $order->payments()->sole()->status]);
+        $this->assertSame([OrderStatus::Pending, 30, 28, 1, PaymentState::Pending], [$order->status, $this->stock(1),
+            Plant::find(1)->availableStock(), Coupon::where('code', 'CHAOBAN')->value('used_count'), $order->payments()->sole()->status]);
         $this->assertConsistent();
         app(OrderService::class)->cancel($order, ActorType::Staff, $this->admin(), 'x');
         $this->assertSame(30, $this->stock(1));
+        $this->assertSame(30, Plant::find(1)->availableStock());
     }
 
     public function test_ipn_failure_keeps_raw_log_and_vnpay_retry_succeeds(): void

@@ -190,7 +190,8 @@ class WorkQueueService
         $transfers = $order(OrderStatus::PendingPayment, "payment_method = '".PaymentMethod::BankTransfer->value."'");
         // Yêu cầu nhập "đang mở": dùng đúng danh sách của PurchaseService (lập từ cây dưới ngưỡng), không chép tay để khỏi lệch
         $openRequest = implode(',', array_map(fn (PurchaseRequestStatus $s) => "'{$s->value}'", PurchaseService::OPEN_REQUEST_STATUSES));
-        $lowStock = 'SELECT COUNT(*) FROM plants WHERE is_active = 1 AND deleted_at IS NULL AND stock <= reorder_point';
+        $reserving = implode(',', array_map(fn (OrderStatus $s) => "'{$s->value}'", OrderStatus::reservingStock()));
+        $lowStock = "SELECT COUNT(*) FROM plants WHERE is_active = 1 AND deleted_at IS NULL AND CAST(plants.stock AS SIGNED) - COALESCE((SELECT SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.plant_id = plants.id AND o.status IN ({$reserving})), 0) <= CAST(plants.reorder_point AS SIGNED)";
 
         return $this->definitions = [
             // ===== Quản trị viên: tiền + duyệt chứng từ do nhân viên lập (shop có 1 quản trị viên: nhân viên lập, quản trị viên duyệt)
@@ -208,13 +209,9 @@ class WorkQueueService
                 'sql' => $countIn('payments', [PaymentState::Pending], "type = '".PaymentType::Refund->value."'"),
                 'rows' => fn () => $this->refundRows()],
             'pr_approve' => ['section' => 'admin', 'icon' => 'fa-clipboard-list', 'title' => 'Yêu cầu nhập chờ duyệt',
-                'hint' => 'Xem số lượng, giá dự kiến rồi duyệt (có thể sửa số lượng duyệt) hoặc từ chối kèm lý do.',
+                'hint' => 'Xem số lượng, chốt đơn giá nhập rồi duyệt (có thể sửa số lượng và đơn giá duyệt) hoặc từ chối kèm lý do.',
                 'url' => route('admin.purchase-requests.index', ['status' => PurchaseRequestStatus::Submitted->value]),
                 'sql' => $countIn('purchase_requests', [PurchaseRequestStatus::Submitted])],
-            'adhoc_receipts' => ['section' => 'admin', 'icon' => 'fa-truck-ramp-box', 'title' => 'Phiếu nhập lẻ chờ bạn nhập kho',
-                'hint' => 'Phiếu nhập không theo yêu cầu nhập nên chưa ai duyệt: kiểm số lượng, giá nhập rồi bấm "Nhập kho".',
-                'url' => route('admin.goods-receipts.index', ['status' => GoodsReceiptStatus::Draft->value, 'loai' => 'le']),
-                'sql' => $countIn('goods_receipts', [GoodsReceiptStatus::Draft], 'purchase_request_id IS NULL')],
             'counts_complete' => ['section' => 'admin', 'icon' => 'fa-clipboard-check', 'title' => 'Phiếu kiểm kê chờ chốt',
                 'hint' => 'NV kho quét xong thì mở phiếu, xem chênh lệch rồi bấm "Chốt phiếu".',
                 'url' => route('admin.stock-counts.index', ['status' => StockCountStatus::Draft->value]),
@@ -296,11 +293,9 @@ class WorkQueueService
                 'hint' => 'Lập yêu cầu nhập (nút "Lập từ hàng sắp hết" trên trang Yêu cầu nhập) rồi gửi duyệt.',
                 'url' => route('admin.purchase-requests.index'),
                 'sql' => $lowStock.' AND NOT EXISTS (SELECT 1 FROM purchase_request_items i JOIN purchase_requests r ON r.id = i.purchase_request_id'
-                    ." WHERE i.plant_id = plants.id AND r.status IN ({$openRequest}) AND i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested))"
-                    .' AND NOT EXISTS (SELECT 1 FROM goods_receipt_items gi JOIN goods_receipts g ON g.id = gi.goods_receipt_id'
-                    ." WHERE gi.plant_id = plants.id AND g.purchase_request_id IS NULL AND g.status = '".GoodsReceiptStatus::Draft->value."' AND gi.quantity_received > 0)"],
+                    ." WHERE i.plant_id = plants.id AND r.status IN ({$openRequest}) AND i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested))"],
             'pr_drafts' => ['section' => 'purchasing', 'icon' => 'fa-file-pen', 'title' => 'Yêu cầu nhập nháp chưa gửi duyệt', 'notForAdmin' => true,
-                'hint' => 'Kiểm lại số lượng, giá dự kiến rồi bấm "Gửi duyệt".',
+                'hint' => 'Kiểm lại số lượng đề xuất rồi bấm "Gửi duyệt".',
                 'url' => route('admin.purchase-requests.index', ['status' => PurchaseRequestStatus::Draft->value]),
                 'sql' => $countIn('purchase_requests', [PurchaseRequestStatus::Draft])],
             'pr_order' => ['section' => 'purchasing', 'icon' => 'fa-paper-plane', 'title' => 'Yêu cầu đã duyệt, chưa đặt NCC',
@@ -308,8 +303,8 @@ class WorkQueueService
                 'url' => route('admin.purchase-requests.index', ['status' => PurchaseRequestStatus::Approved->value]),
                 'sql' => $countIn('purchase_requests', [PurchaseRequestStatus::Approved])],
             'receipts_draft' => ['section' => 'purchasing', 'icon' => 'fa-truck-ramp-box', 'title' => 'Phiếu nhập nháp chưa nhập kho',
-                'hint' => 'Kiểm đếm hàng thực nhận, giá nhập rồi bấm "Nhập kho" (chậu được phát mã, in tem).',
-                'url' => route('admin.goods-receipts.index', ['status' => GoodsReceiptStatus::Draft->value, 'loai' => 'yeu-cau']),
+                'hint' => 'Kiểm đếm hàng thực nhận rồi bấm "Nhập kho" (chậu được phát mã, in tem).',
+                'url' => route('admin.goods-receipts.index', ['status' => GoodsReceiptStatus::Draft->value]),
                 'sql' => $countIn('goods_receipts', [GoodsReceiptStatus::Draft], 'purchase_request_id IS NOT NULL')],
             'pr_receive' => ['section' => 'purchasing', 'icon' => 'fa-hourglass-half', 'title' => 'Đã đặt NCC, chờ hàng về', 'actionable' => false,
                 'hint' => 'Theo dõi: hàng về thì lập phiếu nhập từ yêu cầu (nhận thiếu thì nhận tiếp lần sau).',

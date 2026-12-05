@@ -81,23 +81,33 @@ class PlantUnitController extends Controller
         return back()->with('success', "Đã đánh dấu {$count} chậu đã in tem.");
     }
 
-    /** Máy quét gọi sau mỗi lần quét: chậu nào, cây gì, đang ở đâu. Không đổi dữ liệu. */
+    /** Máy quét gọi sau mỗi lần quét: chậu nào, cây gì, thuộc lô nhập NCC nào, đang ở đâu. Không đổi dữ liệu. */
     public function check(Request $request): JsonResponse
     {
         $code = UnitCode::normalize((string) $request->query('code', ''));
         if ($code === null) {
             return response()->json(['message' => 'Không đọc được mã chậu (mã gồm 8 ký tự, ví dụ 7KQ2-M9XA).'], 422);
         }
-        $unit = PlantUnit::with('plant')->firstWhere('code', $code);
+        $unit = PlantUnit::with(['plant', 'receiptItem.receipt.supplier'])->firstWhere('code', $code);
         if ($unit === null) {
             return response()->json(['message' => 'Không có chậu mang mã '.UnitCode::format($code).'.'], 404);
         }
+        $receipt = $unit->receiptItem?->receipt;
+        $canAdjust = $receipt !== null
+            && $receipt->status === \App\Enums\GoodsReceiptStatus::Completed
+            && $request->user()?->hasPermission('purchasing')
+            && ! $request->user()?->isAdmin();
 
         return response()->json([
             'code' => $unit->code, 'display' => $unit->displayCode(),
             'plant_id' => $unit->plant_id, 'plant_name' => $unit->plant->name,
             'status' => $unit->status->value, 'status_label' => $unit->status->label(),
             'goods_receipt_item_id' => $unit->goods_receipt_item_id,                              // phiếu điều chỉnh nhập: chậu của đúng phiếu nhập
+            'receipt_id' => $receipt?->id,
+            'receipt_code' => $receipt?->code,
+            'supplier_name' => $receipt?->supplier?->name,
+            'received_at' => $receipt?->received_at ? \App\Support\Format::datetime($receipt->received_at) : null,
+            'adjust_url' => $canAdjust ? route('admin.receipt-adjustments.create', $receipt) : null,
             'held_by' => PlantUnitService::heldBy([$unit->id])[$unit->id] ?? null,    // phiếu báo lỗi / điều chỉnh nhập chờ duyệt (nếu có)
         ]);
     }

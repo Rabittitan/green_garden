@@ -92,7 +92,8 @@ class ConcurrencyTest extends TestCase
         $results = $this->race($users->map(fn ($u) => ['place', (string) $u->id, json_encode([16 => 1]), (string) Str::uuid()])->all());
 
         $this->assertSame(1, collect($results)->where('ok', true)->count());
-        $this->assertSame(0, $this->stock(16));
+        $this->assertSame(1, $this->stock(16));
+        $this->assertSame(0, Plant::find(16)->availableStock());
         $this->assertSame(1, Order::count());
         $this->assertLedgerConsistent();
     }
@@ -104,7 +105,8 @@ class ConcurrencyTest extends TestCase
 
         $this->assertSame(1, collect($results)->pluck('result')->unique()->count());
         $this->assertSame(1, Order::count());
-        $this->assertSame(28, $this->stock(1));
+        $this->assertSame(30, $this->stock(1));
+        $this->assertSame(28, Plant::find(1)->availableStock());
         $this->assertLedgerConsistent();
     }
 
@@ -138,7 +140,8 @@ class ConcurrencyTest extends TestCase
 
         $this->assertSame(8, collect($results)->where('ok', true)->count());
         $this->assertSame(4, Order::status(OrderStatus::Cancelled)->count());
-        $this->assertSame(26, $this->stock(1));                            // 30 - 4 đơn mới
+        $this->assertSame(30, $this->stock(1));
+        $this->assertSame(26, Plant::find(1)->availableStock());                            // 30 - 4 đơn mới
         $this->assertLedgerConsistent();
     }
 
@@ -180,7 +183,8 @@ class ConcurrencyTest extends TestCase
         $results = $this->race($jobs);
 
         $this->assertSame(5, collect($results)->where('ok', true)->count());
-        $this->assertSame(30 + 20 - 4, $this->stock(1));
+        $this->assertSame(30 + 20, $this->stock(1));
+        $this->assertSame(30 + 20 - 4, Plant::find(1)->availableStock());
         $this->assertLedgerConsistent();
     }
 
@@ -267,7 +271,8 @@ class ConcurrencyTest extends TestCase
         $this->race($jobs);
 
         $this->assertSame('completed', $count->refresh()->status->value);
-        $this->assertSame([30 - 3 - 2, 50 - 3 - 2], [$this->stock(1), $this->stock(3)]);           // bán 3 + thiếu 2, không ghi đè số bán
+        $this->assertSame([30 - 2, 50 - 2], [$this->stock(1), $this->stock(3)]);
+        $this->assertSame([30 - 3 - 2, 50 - 3 - 2], [Plant::find(1)->availableStock(), Plant::find(3)->availableStock()]);
         $this->assertLedgerConsistent();
         $this->artisan('shop:reconcile')->assertSuccessful();
     }
@@ -349,7 +354,8 @@ class ConcurrencyTest extends TestCase
         $shipped = $o->refresh()->status === OrderStatus::Shipping;
         $this->assertSame($shipped ? 'sold' : 'damaged', $unit->status->value);
         $this->assertSame($shipped ? 'submitted' : 'approved', $report->refresh()->status->value);
-        $this->assertSame($shipped ? 29 : 28, $this->stock(1));
+        $this->assertSame(29, $this->stock(1));
+        $this->assertSame($shipped ? 29 : 28, Plant::find(1)->availableStock());
         $this->assertLedgerConsistent();
     }
 

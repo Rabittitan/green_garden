@@ -45,6 +45,7 @@
             ['admin.customers.index', 'admin.customers.*', 'fa-users', 'Khách hàng', 'admin'],
             ['admin.tiers.index', 'admin.tiers.*', 'fa-crown', 'Hạng thành viên', 'admin'],
             ['admin.shipping-zones.index', 'admin.shipping-zones.*', 'fa-truck-fast', 'Phí vận chuyển', 'admin'],
+            ['admin.bank-transfer.index', 'admin.bank-transfer.*', 'fa-qrcode', 'Thanh toán QR', 'admin'],
             ['admin.staff.index', 'admin.staff.*', 'fa-id-badge', 'Nhân viên', 'admin'],
             ['admin.assignments.index', 'admin.assignments.*', 'fa-list-check', 'Giao việc', 'admin'],
         ],

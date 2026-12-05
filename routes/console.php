@@ -45,8 +45,11 @@ Artisan::command('orders:remind-bank-transfers', function (BankTransferAlertServ
 // Một việc duy nhất cho đơn vừa qua hạn đổi trả (gộp 30/11, trước là membership:record-spend + coupons:issue-gifts):
 // cộng chi tiêu xét hạng rồi tặng mã theo luật, cùng một giá trị đơn (Order::NET_GOODS_PAID_SQL). Mỗi bước tự chống chạy trùng.
 Artisan::command('orders:after-return-window', function (MembershipService $membership, CouponGiftService $gifts) {
-    $this->info('Đã chốt chi tiêu cho '.$membership->recordDueSpend(1000).' đơn, tặng '.$gifts->issueDueGifts(500).' mã giảm giá theo luật tặng.');
-})->purpose('Đơn đã qua hạn đổi trả: cộng tổng chi tiêu (tự lên hạng) rồi tặng mã theo luật');
+    $recorded = $membership->recordDueSpend(1000);
+    $tenureUpgraded = $membership->upgradeDueByTenure(500);
+    $issued = $gifts->issueDueGifts(500);
+    $this->info("Đã chốt chi tiêu cho {$recorded} đơn, nâng hạng {$tenureUpgraded} khách đủ thời gian gắn bó, tặng {$issued} mã giảm giá theo luật tặng.");
+})->purpose('Đơn đã qua hạn đổi trả: cộng tổng chi tiêu + xét tuổi tài khoản (tự lên hạng) rồi tặng mã theo luật');
 
 // Nhắc hàng sắp hết (30/11): trước chỉ tô màu trong danh sách Kho, không ai được báo. Không có cây dưới ngưỡng thì không gửi.
 Artisan::command('inventory:low-stock-digest', function (PurchaseService $purchases) {
@@ -109,9 +112,7 @@ Artisan::command('reviews:rebuild', function (ReviewService $reviews) {
     $this->info('Đã dựng lại điểm sao và lượt hữu ích từ dữ liệu gốc.');
 })->purpose('Sửa lệch điểm đánh giá khi shop:reconcile báo lỗi');
 
-Artisan::command('shop:reconcile', function () {
-    // Đơn chưa giao (chậu còn trên kệ): cùng danh sách với kiểm kê (OrderStatus::beforeShipping)
-    $beforeShipping = implode(',', array_map(fn (OrderStatus $s) => "'{$s->value}'", OrderStatus::beforeShipping()));
+    Artisan::command('shop:reconcile', function () {
     $checks = [
         'Tồn kho lệch sổ kho' => 'SELECT p.id FROM plants p WHERE p.stock <> (SELECT COALESCE(SUM(s.quantity),0) FROM stock_movements s WHERE s.plant_id = p.id)',
         'Giảm giá dòng lệch đơn' => 'SELECT o.id FROM orders o JOIN order_items i ON i.order_id = o.id GROUP BY o.id, o.member_discount, o.coupon_discount, o.subtotal
@@ -128,10 +129,8 @@ Artisan::command('shop:reconcile', function () {
                                       - (CAST(o.shipping_fee AS SIGNED) - CAST(o.shipping_discount AS SIGNED)))),0) FROM orders o WHERE o.user_id = u.id AND o.spend_recorded_at IS NOT NULL)',
         'Suất flash sale đã bán lệch đơn hàng' => "SELECT f.id FROM flash_sale_items f WHERE f.sold_count <> (SELECT COALESCE(SUM(i.quantity),0) FROM order_items i
                                       JOIN orders o ON o.id = i.order_id WHERE i.flash_sale_item_id = f.id AND o.status <> 'cancelled')",
-        // Chậu trên kệ = tồn + số đã đặt mà chưa quét giao (tồn trừ lúc đặt, chậu chỉ rời kho lúc giao)
-        'Số chậu trong kho lệch tồn' => "SELECT p.id FROM plants p WHERE (SELECT COUNT(*) FROM plant_units u WHERE u.plant_id = p.id AND u.status = 'in_stock')
-                                      <> p.stock + (SELECT COALESCE(SUM(i.quantity),0) FROM order_items i JOIN orders o ON o.id = i.order_id
-                                      WHERE i.plant_id = p.id AND o.status IN ({$beforeShipping}))",
+        // Chậu trên kệ = đúng bằng tồn kho vật lý (chỉ trừ tồn & chuyển chậu sang sold khi xuất kho giao ĐVVC)
+        'Số chậu trong kho lệch tồn' => "SELECT p.id FROM plants p WHERE (SELECT COUNT(*) FROM plant_units u WHERE u.plant_id = p.id AND u.status = 'in_stock') <> p.stock",
     ];
     $failures = [];
     foreach ($checks as $label => $sql) {

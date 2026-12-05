@@ -35,11 +35,19 @@
                         </td>
                         <td class="text-end">{{ $item->quantity_received }}</td>
                         <td class="text-end fw-bold">{{ $pr->status->isReceivable() ? $item->remaining : '' }}</td>
-                        <td class="text-end">@money($item->estimated_unit_cost)</td>
+                        <td class="text-end" style="width:150px">
+                            @if($canDecide)
+                                <input type="number" min="1" name="approved_costs[{{ $item->id }}]" value="{{ $item->estimated_unit_cost }}" class="form-control form-control-sm text-end" aria-label="Đơn giá duyệt của {{ $item->plant->name }}">
+                            @elseif($isAdmin)
+                                @money($item->estimated_unit_cost)
+                            @else
+                                <span class="text-muted small">Theo giá duyệt</span>
+                            @endif
+                        </td>
                     </tr>
                 @endforeach
             </tbody>
-            <tfoot><tr><th colspan="6" class="text-end">Tổng dự kiến</th><th class="text-end">@money($pr->estimated_total)</th></tr></tfoot>
+            @if($isAdmin)<tfoot><tr><th colspan="6" class="text-end">Tổng dự kiến</th><th class="text-end">@money($pr->estimated_total)</th></tr></tfoot>@endif
         </table>
         </form>
 
@@ -58,7 +66,7 @@
                 @forelse($pr->goodsReceipts as $gr)
                     <li class="list-group-item d-flex justify-content-between">
                         <a href="{{ route('admin.goods-receipts.show', $gr) }}">{{ $gr->code }}</a>
-                        <span>@money($gr->total_cost) <span class="badge bg-{{ $gr->status->color() }}">{{ $gr->status->label() }}</span></span>
+                        <span>@if($isAdmin)@money($gr->total_cost) @endif<span class="badge bg-{{ $gr->status->color() }}">{{ $gr->status->label() }}</span></span>
                     </li>
                 @empty
                     <li class="list-group-item text-muted">Chưa có phiếu nhập.</li>

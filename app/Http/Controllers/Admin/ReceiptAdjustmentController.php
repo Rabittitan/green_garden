@@ -27,8 +27,19 @@ class ReceiptAdjustmentController extends Controller
 {
     public function __construct(private ReceiptAdjustmentService $adjustments) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): RedirectResponse|View
     {
+        if ($request->filled('receipt_code') && ! $request->user()->isAdmin()) {
+            $code = strtoupper(trim((string) $request->query('receipt_code')));
+            $target = GoodsReceipt::where('code', $code)->first();
+            if (! $target) {
+                return redirect()->route('admin.receipt-adjustments.index')
+                    ->with('error', "Không tìm thấy phiếu nhập kho mang mã \"{$code}\".");
+            }
+
+            return redirect()->route('admin.receipt-adjustments.create', $target);
+        }
+
         $status = ReceiptAdjustmentStatus::tryFrom((string) $request->query('status'))?->value;
         $q = Search::clean($request->query('q'));                           // mã phiếu điều chỉnh hoặc mã phiếu nhập
         $rows = ReceiptAdjustment::with(['receipt.supplier', 'creator'])
@@ -43,6 +54,9 @@ class ReceiptAdjustmentController extends Controller
         return view('admin.receipt-adjustments.index', [
             'adjustments' => $rows, 'status' => $status,
             'counts' => ReceiptAdjustment::selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status'),
+            'completedReceipts' => $request->user()->isAdmin()
+                ? collect()
+                : GoodsReceipt::with('supplier')->where('status', GoodsReceiptStatus::Completed->value)->latest('id')->limit(50)->get(),
         ]);
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
 use App\Enums\PlantUnitEventType;
 use App\Enums\PlantUnitStatus;
 use App\Enums\StockMovementType;
@@ -44,6 +45,31 @@ class InventoryService
         sort($ids);
 
         return Plant::withTrashed()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+    }
+
+    /**
+     * Số lượng đang được giữ bởi các đơn chờ xác nhận / chờ đóng gói (pending, confirmed) nhưng chưa xuất kho giao ĐVVC.
+     *
+     * @param  list<int>  $plantIds
+     * @return array<int, int> plant_id => số lượng đang giữ
+     */
+    public static function reservedQuantities(array $plantIds, ?int $excludeOrderId = null): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $plantIds)));
+        if ($ids === []) {
+            return [];
+        }
+
+        return OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereIn('order_items.plant_id', $ids)
+            ->whereIn('orders.status', array_map(fn (OrderStatus $s) => $s->value, OrderStatus::reservingStock()))
+            ->when($excludeOrderId !== null, fn ($q) => $q->where('orders.id', '<>', $excludeOrderId))
+            ->groupBy('order_items.plant_id')
+            ->selectRaw('order_items.plant_id AS pid, COALESCE(SUM(order_items.quantity), 0) AS qty')
+            ->pluck('qty', 'pid')
+            ->map(fn ($v) => (int) $v)
+            ->all();
     }
 
     /**

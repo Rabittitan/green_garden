@@ -336,21 +336,27 @@ class StockCountService
      */
     private function shortfalls(array $rows): array
     {
-        $short = array_filter($rows, fn ($r) => $r['plant']->stock < $r['missing'] - $r['found']);
+        $reserved = InventoryService::reservedQuantities(array_keys($rows));
+        $freeMap = [];
+        foreach ($rows as $plantId => $r) {
+            $freeMap[$plantId] = max(0, $r['plant']->stock - ($reserved[$plantId] ?? 0));
+        }
+        $short = array_filter($rows, fn ($r, $pid) => $freeMap[$pid] < $r['missing'] - $r['found'], ARRAY_FILTER_USE_BOTH);
         if ($short === []) {
             return [];
         }
         $orders = OrderItem::query()->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->whereIn('order_items.plant_id', array_keys($short))
-            ->whereIn('orders.status', array_map(fn (OrderStatus $s) => $s->value, OrderStatus::beforeShipping()))
+            ->whereIn('orders.status', array_map(fn (OrderStatus $s) => $s->value, OrderStatus::reservingStock()))
             ->orderBy('orders.id')->get(['order_items.plant_id', 'orders.code'])
             ->groupBy('plant_id')->map(fn ($g) => $g->pluck('code')->unique()->values()->all());
 
         $out = [];
         foreach ($short as $plantId => $r) {
-            $need = $r['missing'] - $r['found'] - $r['plant']->stock;
+            $free = $freeMap[$plantId];
+            $need = $r['missing'] - $r['found'] - $free;
             $codes = $orders->get($plantId, []);
-            $out[] = "\"{$r['plant']->name}\" thiếu {$r['missing']} chậu trên kệ nhưng chỉ còn {$r['plant']->stock} chậu chưa có đơn"
+            $out[] = "\"{$r['plant']->name}\" thiếu {$r['missing']} chậu trên kệ nhưng chỉ còn {$free} chậu chưa có đơn"
                 .($r['found'] > 0 ? " (và {$r['found']} chậu tìm thấy lại)" : '')
                 .": cần hủy hoặc giảm {$need} cây ở các đơn đang giữ chậu (".($codes === [] ? 'không tìm thấy đơn' : implode(', ', $codes)).') rồi chốt lại.';
         }

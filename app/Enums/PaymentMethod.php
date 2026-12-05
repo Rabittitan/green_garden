@@ -12,8 +12,8 @@ enum PaymentMethod: string
     {
         return match ($this) {
             self::Cod => 'Thanh toán khi nhận hàng (COD)',
-            self::Vnpay => 'VNPay (ATM / thẻ / QR)',
-            self::BankTransfer => 'Chuyển khoản ngân hàng',
+            self::Vnpay => 'VNPay (ATM / thẻ / VNPAY-QR)',
+            self::BankTransfer => 'Chuyển khoản ngân hàng (quét mã VietQR)',
         };
     }
 

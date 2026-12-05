@@ -2,14 +2,17 @@
      $flash (FlashSaleItem đang chạy: hiện giá sale + giá gạch). Số sao / tồn kho lấy từ cột của cây: không truy vấn thêm.
      onerror: ảnh lỗi thì hiện ảnh dự phòng --}}
 {{-- Giá sale không còn rẻ hơn giá thường (đã hạ giá thường sau khi duyệt sale): không hiện là sale --}}
-@php if (! empty($flash) && $flash->sale_price >= $plant->price) { $flash = null; } @endphp
+@php
+    if (! empty($flash) && $flash->sale_price >= $plant->price) { $flash = null; }
+    $avail = $plant->availableStock();
+@endphp
 <div class="card plant-card h-100">
     <a href="{{ route('plants.show', $plant->id) }}" class="gg-card-media">
         <img src="{{ $plant->image }}" alt="{{ $plant->name }}" loading="lazy"
              onerror="this.onerror=null;this.src='https://placehold.co/600x400/e8f5e9/2e7d32?text=GreenGarden'">
-        @if($plant->stock <= 0)
+        @if($avail <= 0)
             <span class="gg-card-flag gg-flag-out">Hết hàng</span>
-        @elseif($plant->stock <= $plant->reorder_point)
+        @elseif($avail <= $plant->reorder_point)
             <span class="gg-card-flag gg-flag-low">Sắp hết hàng</span>
         @endif
         @if(! empty($flash))
@@ -41,7 +44,7 @@
             @else
                 <div class="gg-price fs-5 mb-2">@money($plant->price)</div>
             @endif
-            @if($plant->stock > 0)
+            @if($avail > 0)
                 {{-- Thêm nhanh 1 cây vào giỏ --}}
                 <form action="{{ route('cart.add', $plant->id) }}" method="POST">
                     @csrf

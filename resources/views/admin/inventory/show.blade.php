@@ -11,7 +11,7 @@
         <div class="card card-body shadow-sm h-100" data-testid="units-card">
             <h6 class="fw-bold"><i class="fa fa-qrcode"></i> Từng chậu (mã riêng)</h6>
             <p class="small text-muted mb-2">Trên kệ <strong>{{ $unitsOnShelf }}</strong> chậu
-                ({{ $plant->stock }} còn bán được{{ $unitsOnShelf > $plant->stock ? ' + '.($unitsOnShelf - $plant->stock).' đã có đơn đặt, chờ quét giao' : '' }}).</p>
+                ({{ max(0, $plant->stock - ($reserved ?? 0)) }} còn bán được{{ ($reserved ?? 0) > 0 ? ' + '.$reserved.' đã có đơn đặt, chờ quét giao ĐVVC' : '' }}).</p>
             @if($unlabeled > 0)
                 <p class="small text-warning-emphasis mb-2" data-testid="units-unlabeled"><i class="fa fa-tag"></i> <strong>{{ $unlabeled }}</strong> chậu trên kệ chưa đánh dấu đã in tem:
                     chậu không có tem thì không quét giao / kiểm kê được.

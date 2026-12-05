@@ -82,8 +82,8 @@ class OrderLifecycleTest extends TestCase
         $this->assertSame(OrderStatus::Cancelled, $order->status);
         $this->assertSame('Đổi ý', $order->cancel_reason);
         $this->assertSame(30, $this->stock(1));
-        $cancel = StockMovement::where('type', StockMovementType::SaleCancel->value)->sole();
-        $this->assertSame(150000, $cancel->unit_cost);                      // giá vốn LÚC BÁN, không phải 999999
+        $this->assertSame(30, Plant::find(1)->availableStock());
+        $this->assertSame(0, StockMovement::where('type', StockMovementType::SaleCancel->value)->count());
         $this->assertSame(RedemptionStatus::Released, $order->redemption->status);
         $this->assertSame(0, Coupon::where('code', 'CHAOBAN')->value('used_count'));
         $this->assertSame(PaymentState::Cancelled, $order->payments()->sole()->status);

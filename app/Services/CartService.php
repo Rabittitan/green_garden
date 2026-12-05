@@ -45,8 +45,9 @@ class CartService
         $this->assertSellable($plant);
         $items = $this->items();
         $new = ($items[$plant->id] ?? 0) + max(1, $qty);
-        if ($new > $plant->stock) {
-            throw new BusinessException("Chỉ còn {$plant->stock} cây \"{$plant->name}\" trong kho.");
+        $available = $plant->availableStock();
+        if ($new > $available) {
+            throw new BusinessException("Chỉ còn {$available} cây \"{$plant->name}\" trong kho.");
         }
         $items[$plant->id] = $new;
         $this->save($items);
@@ -59,8 +60,9 @@ class CartService
             unset($items[$plant->id]);
         } else {
             $this->assertSellable($plant);
-            if ($qty > $plant->stock) {
-                throw new BusinessException("Chỉ còn {$plant->stock} cây \"{$plant->name}\" trong kho.");
+            $available = $plant->availableStock();
+            if ($qty > $available) {
+                throw new BusinessException("Chỉ còn {$available} cây \"{$plant->name}\" trong kho.");
             }
             $items[$plant->id] = $qty;
         }
@@ -87,19 +89,20 @@ class CartService
     public function reconcile(): array
     {
         $items = $this->items();
-        $plants = Plant::whereIn('id', array_keys($items))->get()->keyBy('id');
+        $plants = Plant::withReservedStock()->whereIn('id', array_keys($items))->get()->keyBy('id');
         $notices = [];
         foreach ($items as $id => $qty) {
             $plant = $plants->get($id);
+            $available = $plant?->availableStock() ?? 0;
             if (! $plant || ! $plant->is_active) {
                 unset($items[$id]);
                 $notices[] = 'Một cây trong giỏ đã ngừng bán và đã được bỏ ra khỏi giỏ.';
-            } elseif ($plant->stock === 0) {
+            } elseif ($available === 0) {
                 unset($items[$id]);
                 $notices[] = "Cây \"{$plant->name}\" vừa hết hàng và đã được bỏ ra khỏi giỏ.";
-            } elseif ($qty > $plant->stock) {
-                $items[$id] = $plant->stock;
-                $notices[] = "Cây \"{$plant->name}\" chỉ còn {$plant->stock} cây, số lượng trong giỏ đã được điều chỉnh.";
+            } elseif ($qty > $available) {
+                $items[$id] = $available;
+                $notices[] = "Cây \"{$plant->name}\" chỉ còn {$available} cây, số lượng trong giỏ đã được điều chỉnh.";
             }
         }
         $this->save($items);

@@ -76,14 +76,24 @@ enum OrderStatus: string
     }
 
     /**
-     * Đơn chưa giao: tồn bán được đã trừ lúc đặt nhưng chậu vẫn nằm trên kệ (chỉ rời kho khi quét giao), nên
-     * chậu trong kho = tồn + số lượng của các đơn này (đối soát #10, kiểm kê). Hủy thì hoàn kho ngay bằng sale_cancel.
+     * Đơn chưa giao (bao gồm chờ thanh toán, chờ xác nhận, đã xác nhận).
      *
      * @return list<self>
      */
     public static function beforeShipping(): array
     {
         return [self::PendingPayment, self::Pending, self::Confirmed];
+    }
+
+    /**
+     * Đơn đã chốt giữ chỗ hàng (COD chờ xác nhận, đơn online đã thanh toán, đơn đã xác nhận chờ kho đóng gói).
+     * Đơn chờ thanh toán online (pending_payment) chưa thu tiền nên không giữ cứng hàng.
+     *
+     * @return list<self>
+     */
+    public static function reservingStock(): array
+    {
+        return [self::Pending, self::Confirmed];
     }
 
     public function isBeforeShipping(): bool

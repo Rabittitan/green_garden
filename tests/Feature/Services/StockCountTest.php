@@ -62,12 +62,13 @@ class StockCountTest extends TestCase
         $this->assertSame([30, 28, $lost, []], [$preview['expected'], $preview['scanned'], $preview['missing'], $preview['found']]);
 
         $this->svc()->complete($count, $this->admin());
-        $this->assertSame(30 - 3 + 4 - 2, $this->stock(1));                                // bán 3, nhập 4 (không tính oan), mất 2
+        $this->assertSame(30 + 4 - 2, $this->stock(1));                                    // đơn chưa giao chưa trừ kệ; nhập 4, mất 2
+        $this->assertSame(30 - 3 + 4 - 2, Plant::find(1)->availableStock());
         $this->assertSame(2, PlantUnit::whereIn('code', $lost)->where('status', PlantUnitStatus::Lost->value)->count());
         $this->assertSame(4, PlantUnit::whereIn('code', $fresh)->where('status', 'in_stock')->count());
         $item = $count->items()->where('plant_id', 1)->sole();
-        // Tồn trên sổ ghi lại lúc chốt (30 − 3 bán + 4 nhập = 31) nên "sau kiểm kê" = tồn thật sau khi chốt
-        $this->assertSame([31, 29, -2], [$item->system_qty, $item->counted_qty, $item->variance()]);
+        // Tồn trên sổ ghi lại lúc chốt (30 + 4 nhập = 34) nên "sau kiểm kê" = tồn thật trên kệ (32)
+        $this->assertSame([34, 32, -2], [$item->system_qty, $item->counted_qty, $item->variance()]);
         $adj = StockMovement::where('type', StockMovementType::Adjustment->value)->sole();
         $this->assertSame([-2, $item->id], [$adj->quantity, $adj->stock_count_item_id]);
         $this->assertLedgerConsistent();
@@ -76,7 +77,8 @@ class StockCountTest extends TestCase
         $again = $this->svc()->create($this->kho(), $cat, null);
         $this->scanShelf($again);
         $this->svc()->complete($again, $this->admin());
-        $this->assertSame(30 - 3 + 4, $this->stock(1));
+        $this->assertSame(30 + 4, $this->stock(1));
+        $this->assertSame(30 - 3 + 4, Plant::find(1)->availableStock());
         $this->assertSame(['created', 'lost', 'found'], PlantUnit::where('code', $lost[0])->sole()->events()->pluck('type')->map->value->all());
         $this->assertLedgerConsistent();
     }

@@ -52,7 +52,7 @@ return [
 
     'bank_transfer' => [
         'bank_name' => env('SHOP_BANK_NAME', 'Vietcombank'),
-        'account_no' => env('SHOP_BANK_ACCOUNT_NO', ''),
+        'account_no' => env('SHOP_BANK_ACCOUNT_NO', '0011009999999'),
         'account_name' => env('SHOP_BANK_ACCOUNT_NAME', 'GREENGARDEN SHOP'),
     ],
 

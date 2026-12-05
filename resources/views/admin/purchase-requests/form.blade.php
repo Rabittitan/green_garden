@@ -27,7 +27,7 @@
 </div>
     <div class="table-responsive" style="max-height: 480px">
     <table class="table table-sm align-middle" id="pr-lines">
-        <thead class="table-light"><tr><th>Cây</th><th class="text-end">Tồn / Ngưỡng</th><th style="width:130px">Số lượng</th><th style="width:160px">Đơn giá dự kiến</th><th>Ghi chú</th></tr></thead>
+        <thead class="table-light"><tr><th>Cây</th><th class="text-end">Tồn / Ngưỡng</th><th style="width:140px">Số lượng đề xuất</th><th>Ghi chú</th></tr></thead>
         <tbody>
             @foreach($plants as $p)
                 @php $cur = $current->get($p->id); @endphp
@@ -35,7 +35,6 @@
                     <td>{{ $p->name }} <span class="small text-muted">{{ $p->sku }}</span></td>
                     <td class="text-end">{{ $p->stock }} / {{ $p->reorder_point }}</td>
                     <td><input type="number" min="0" name="items[{{ $p->id }}][quantity]" value="{{ old("items.{$p->id}.quantity", $cur?->quantity_requested) }}" class="form-control form-control-sm"></td>
-                    <td><input type="number" min="0" name="items[{{ $p->id }}][estimated_unit_cost]" value="{{ old("items.{$p->id}.estimated_unit_cost", $cur?->estimated_unit_cost ?? $p->cost_price) }}" class="form-control form-control-sm"></td>
                     <td><input name="items[{{ $p->id }}][note]" value="{{ old("items.{$p->id}.note", $cur?->note) }}" class="form-control form-control-sm"></td>
                 </tr>
             @endforeach

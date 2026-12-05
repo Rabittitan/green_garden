@@ -3,8 +3,29 @@
 
 @section('content')
 <h4 class="text-green fw-bold mb-2"><i class="fa fa-right-left"></i> Điều chỉnh nhập / trả nhà cung cấp</h4>
-<p class="small text-muted">Lập từ trang một <a href="{{ route('admin.goods-receipts.index') }}">phiếu nhập đã nhập kho</a>: trả chậu cho nhà cung cấp,
-    bớt chậu ghi nhập thừa, sửa giá nhập hoặc nhà cung cấp ghi nhầm. Quản trị viên (khác người lập) duyệt thì kho, giá vốn và phiếu nhập mới đổi.</p>
+<p class="small text-muted">Lập từ một <a href="{{ route('admin.goods-receipts.index') }}">phiếu nhập đã nhập kho</a>: trả chậu cho nhà cung cấp,
+    bớt chậu ghi nhập thừa hoặc đề xuất điều chỉnh chứng từ nhập. Quản trị viên (khác người lập) duyệt thì kho, giá vốn và phiếu nhập mới đổi.</p>
+
+@unless(auth()->user()->isAdmin())
+<form method="GET" action="{{ route('admin.receipt-adjustments.index') }}" class="card card-body shadow-sm border-success-subtle py-2 px-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-8">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light fw-semibold"><i class="fa fa-barcode text-success me-1"></i> Nhập mã phiếu nhập cần điều chỉnh / trả NCC</span>
+                <input type="text" name="receipt_code" list="completed-receipt-codes" class="form-control text-uppercase" placeholder="VD: PN-2612-0001…" required>
+            </div>
+            <datalist id="completed-receipt-codes">
+                @foreach($completedReceipts ?? [] as $gr)
+                    <option value="{{ $gr->code }}">{{ $gr->supplier?->name }} · @vndt($gr->received_at)</option>
+                @endforeach
+            </datalist>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <button class="btn btn-sm btn-green w-100"><i class="fa fa-right-left"></i> Nạp thông tin phiếu nhập &amp; lập điều chỉnh</button>
+        </div>
+    </div>
+</form>
+@endunless
 
 @include('admin.partials.list-search', ['placeholder' => 'Mã phiếu điều chỉnh hoặc mã phiếu nhập…'])
 @php $qKeep = \App\Support\Search::clean(request('q')) ?: null; @endphp

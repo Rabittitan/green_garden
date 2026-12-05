@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\OrderStatus;
 use App\Enums\ReviewStatus;
+use App\Services\InventoryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -170,13 +172,51 @@ class Plant extends Model
     }
 
     /**
-     * Cây cần nhập thêm: tồn <= ngưỡng riêng của từng cây.
+     * Nạp sẵn số lượng đang giữ cho đơn chờ giao (pending, confirmed) ngay trong cùng câu SELECT (0 truy vấn phụ).
+     *
+     * @param  Builder<static>  $q
+     * @return Builder<static>
+     */
+    public function scopeWithReservedStock(Builder $q): Builder
+    {
+        $statuses = implode(',', array_map(fn (OrderStatus $s) => "'{$s->value}'", OrderStatus::reservingStock()));
+        if ($q->getQuery()->columns === null) {
+            $q->select($this->getTable().'.*');
+        }
+
+        return $q->selectRaw(
+            "(SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.plant_id = plants.id AND o.status IN ({$statuses})) AS reserved_qty"
+        );
+    }
+
+    /** Số lượng đang giữ cho đơn chờ đóng gói giao ĐVVC. */
+    public function reservedStock(): int
+    {
+        if (array_key_exists('reserved_qty', $this->attributes)) {
+            return (int) $this->attributes['reserved_qty'];
+        }
+
+        return InventoryService::reservedQuantities([$this->id])[$this->id] ?? 0;
+    }
+
+    /** Tồn mở bán khả dụng trên web = tồn kệ vật lý (stock) − số lượng đơn đã chốt chờ đóng gói. */
+    public function availableStock(): int
+    {
+        return max(0, $this->stock - $this->reservedStock());
+    }
+
+    /**
+     * Cây cần nhập thêm: tồn khả dụng (sau khi trừ đơn chờ giao) <= ngưỡng riêng của từng cây.
      *
      * @param  Builder<static>  $q
      * @return Builder<static>
      */
     public function scopeNeedsReorder(Builder $q): Builder
     {
-        return $q->whereColumn('stock', '<=', 'reorder_point');
+        $statuses = implode(',', array_map(fn (OrderStatus $s) => "'{$s->value}'", OrderStatus::reservingStock()));
+
+        return $q->whereRaw(
+            "CAST(plants.stock AS SIGNED) - COALESCE((SELECT SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.plant_id = plants.id AND o.status IN ({$statuses})), 0) <= CAST(plants.reorder_point AS SIGNED)"
+        );
     }
 }

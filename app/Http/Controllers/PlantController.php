@@ -24,7 +24,7 @@ class PlantController extends Controller
     public function index(Request $request, FlashSaleService $flashSales): View
     {
         // Bắt đầu câu truy vấn, nạp sẵn danh mục
-        $query = Plant::with('category')->active();             // chỉ cây đang bán
+        $query = Plant::with('category')->withReservedStock()->active();             // chỉ cây đang bán
 
         // Lọc theo danh mục (nếu URL có ?category=2)
         if ($request->filled('category')) {
@@ -109,11 +109,11 @@ class PlantController extends Controller
     // Chi tiết 1 cây
     public function show(int $id, ReviewService $reviewService, FlashSaleService $flashSales): View
     {
-        $plant = Plant::active()->findOrFail($id);                     // cây ngừng bán -> 404
+        $plant = Plant::withReservedStock()->active()->findOrFail($id);                     // cây ngừng bán -> 404
         $user = auth()->user();
 
         // Cây cùng mệnh (nạp sẵn danh mục: tránh N+1 trong partial)
-        $related = Plant::active()->where('element', $plant->element)
+        $related = Plant::withReservedStock()->active()->where('element', $plant->element)
             ->where('id', '!=', $plant->id)->take(4)->get();
         // Nạp danh mục cho cây chính + cây liên quan trong CÙNG 1 câu (trang này sát ngân sách 15 câu SQL)
         (new EloquentCollection([$plant, ...$related->all()]))->load('category');

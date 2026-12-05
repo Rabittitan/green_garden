@@ -96,13 +96,34 @@ class MembershipService
         return (int) Order::where('user_id', $userId)->whereNotNull('spend_recorded_at')->sum(DB::raw(Order::NET_GOODS_PAID_SQL));
     }
 
+    /** Số đơn mua hợp lệ đã chốt chi tiêu (qua hạn đổi trả và giá trị hàng thực trả sau hoàn > 0đ). */
+    public function qualifyingOrdersOf(int $userId): int
+    {
+        return Order::where('user_id', $userId)
+            ->whereNotNull('spend_recorded_at')
+            ->whereRaw(Order::NET_GOODS_PAID_SQL.' > 0')
+            ->count();
+    }
+
+    /** Số ngày gắn bó của khách tính từ lúc mở tài khoản tới hiện tại. */
+    public function customerDaysOf(User $user): int
+    {
+        if (! $user->created_at) {
+            return 0;
+        }
+
+        return max(0, (int) floor($user->created_at->diffInDays(now())));
+    }
+
     /** User phải đang bị khóa dòng. */
     private function recalculate(User $user, ?Order $trigger): void
     {
         $spend = $this->spendOf($user->id);
+        $ordersCount = $this->qualifyingOrdersOf($user->id);
+        $customerDays = $this->customerDaysOf($user);
         $user->forceFill(['lifetime_spend' => $spend])->save();
 
-        $target = MembershipTier::forSpend($spend);
+        $target = MembershipTier::forMetrics($spend, $ordersCount, $customerDays);
         if (! $target->isHigherThan($user->tier)) {
             return;
         }
@@ -119,7 +140,48 @@ class MembershipService
     }
 
     /**
-     * Admin lưu cấu hình hạng (tên, ngưỡng, % giảm, trần, miễn ship). Ngưỡng phải tăng dần theo rank; hạng cơ bản = 0.
+     * Quét nâng hạng cho những khách đã đủ chi tiêu & số đơn từ trước nhưng hôm nay mới chạm mốc thời gian gắn bó (min_customer_days).
+     */
+    public function upgradeDueByTenure(int $limit = 200): int
+    {
+        $tiers = MembershipTier::active()->ordered()->get();
+        $ranks = $tiers->pluck('rank', 'id');
+        $candidates = User::where('role', UserRole::Customer->value)
+            ->where('is_active', true)
+            ->where('lifetime_spend', '>', 0)
+            ->orderBy('id')
+            ->limit($limit * 3)
+            ->get(['id', 'membership_tier_id', 'lifetime_spend', 'created_at']);
+
+        $upgraded = 0;
+        foreach ($candidates as $u) {
+            if ($upgraded >= $limit) {
+                break;
+            }
+            $currentRank = (int) ($ranks[$u->membership_tier_id] ?? 0);
+            $days = $this->customerDaysOf($u);
+            $couldUpgrade = $tiers->contains(fn (MembershipTier $t) => $t->rank > $currentRank
+                && $u->lifetime_spend >= $t->min_spend
+                && $days >= $t->min_customer_days);
+            if (! $couldUpgrade) {
+                continue;
+            }
+            try {
+                $after = $this->refreshUser($u->id);
+                if ($after->membership_tier_id !== $u->membership_tier_id) {
+                    $upgraded++;
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $upgraded;
+    }
+
+    /**
+     * Admin lưu cấu hình hạng (tên, ngưỡng chi tiêu, số đơn, thời gian gắn bó, % giảm, trần, miễn ship).
+     * Ngưỡng phải tăng dần theo rank; hạng cơ bản = 0.
      * Xong thì nâng ngay khách đủ ngưỡng mới (hạng không bao giờ tự hạ). recalculateAll chạy SAU transaction
      * (nó khóa users -> orders, không được lồng trong giao dịch khác).
      *
@@ -130,13 +192,36 @@ class MembershipService
     {
         DB::transaction(function () use ($data) {
             $tiers = MembershipTier::ordered()->lockForUpdate()->get();          // 2 admin cùng lưu: người sau chờ, không đụng UNIQUE
-            $prev = -1;
+            $prevSpend = -1;
+            $prevOrders = 0;
+            $prevDays = 0;
+            $normalized = [];
             foreach ($tiers as $t) {
-                $min = (int) ($data[$t->id]['min_spend'] ?? -1);
-                if ($min <= $prev) {
+                $row = $data[$t->id] ?? [];
+                $minSpend = (int) ($row['min_spend'] ?? -1);
+                $minOrders = $t->rank === 0 ? 0 : (int) ($row['min_orders'] ?? $t->min_orders ?? 0);
+                $minDays = $t->rank === 0 ? 0 : (int) ($row['min_customer_days'] ?? $t->min_customer_days ?? 0);
+
+                if ($minSpend <= $prevSpend) {
                     throw new BusinessException("Ngưỡng của hạng {$t->name} phải lớn hơn hạng thấp hơn.");
                 }
-                $prev = $min;
+                if ($minOrders < 0 || $minDays < 0) {
+                    throw new BusinessException("Số đơn và thời gian gắn bó của hạng {$t->name} không được âm.");
+                }
+                if ($t->rank > 0 && $minOrders < $prevOrders) {
+                    throw new BusinessException("Số đơn mua tối thiểu của hạng {$t->name} không được nhỏ hơn hạng thấp hơn ({$prevOrders} đơn).");
+                }
+                if ($t->rank > 0 && $minDays < $prevDays) {
+                    throw new BusinessException("Thời gian gắn bó tối thiểu của hạng {$t->name} không được nhỏ hơn hạng thấp hơn ({$prevDays} ngày).");
+                }
+                $prevSpend = $minSpend;
+                $prevOrders = $minOrders;
+                $prevDays = $minDays;
+                $normalized[$t->id] = array_merge($row, [
+                    'min_spend' => $minSpend,
+                    'min_orders' => $minOrders,
+                    'min_customer_days' => $minDays,
+                ]);
             }
             // min_spend UNIQUE: tạm đẩy ngưỡng về số rất lớn trước để hoán đổi ngưỡng giữa các hạng không đụng nhau
             foreach ($tiers as $t) {
@@ -145,7 +230,7 @@ class MembershipService
                 }
             }
             foreach ($tiers as $t) {
-                $t->update($data[$t->id]);
+                $t->update($normalized[$t->id]);
             }
         }, 3);
 

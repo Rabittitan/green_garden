@@ -12,6 +12,7 @@ use App\Services\Payments\DisabledGateway;
 use App\Services\Payments\FakeGateway;
 use App\Services\Payments\PaymentGateway;
 use App\Services\Payments\VnpayGateway;
+use App\Support\BankTransferConfig;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -47,6 +48,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        BankTransferConfig::boot();
+
         // Sau reverse proxy: thiếu bước này thì mọi khách chung IP của proxy -> giới hạn đăng nhập 20 lần/phút
         // áp cho CẢ site, IP gửi VNPay sai, và HTTPS bị nhận là HTTP (mất HSTS, link sinh ra là http://).
         $proxies = trim((string) config('shop.trusted_proxies'));

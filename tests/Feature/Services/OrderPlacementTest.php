@@ -30,13 +30,15 @@ class OrderPlacementTest extends TestCase
         $this->assertSame(PaymentStatus::Unpaid, $order->payment_status);
         $this->assertSame([620000, 0, 620000], [$order->subtotal, $order->shipping_fee, $order->total]);
         $this->assertSame('Phường Sài Gòn', $order->ward);
-        $this->assertSame(28, $this->stock(1));
-        $this->assertSame(49, $this->stock(3));
+        // 05/12: tồn vật lý (stock) giữ nguyên lúc đặt, chỉ trừ khi giao ĐVVC; tồn mở bán (availableStock) đã giữ chỗ
+        $this->assertSame(30, $this->stock(1));
+        $this->assertSame(50, $this->stock(3));
+        $this->assertSame(28, Plant::find(1)->availableStock());
+        $this->assertSame(49, Plant::find(3)->availableStock());
 
         $item = $order->items->firstWhere('plant_id', 1);
         $this->assertSame([250000, 150000, 'Cây Kim Tiền'], [$item->unit_price, $item->unit_cost, $item->plant_name]);
-        $sale = StockMovement::where('order_item_id', $item->id)->sole();
-        $this->assertSame([StockMovementType::Sale, -2, 28, 150000], [$sale->type, $sale->quantity, $sale->stock_after, $sale->unit_cost]);
+        $this->assertSame(0, StockMovement::where('order_item_id', $item->id)->count());
 
         $charge = $order->payments()->sole();
         $this->assertSame([PaymentMethod::Cod, PaymentState::Pending, 620000], [$charge->method, $charge->status, $charge->amount]);
@@ -49,7 +51,8 @@ class OrderPlacementTest extends TestCase
         $order = $this->place(method: PaymentMethod::Vnpay);
         $this->assertSame(OrderStatus::PendingPayment, $order->status);
         $this->assertEqualsWithDelta(now()->addMinutes(15)->timestamp, $order->payment_expires_at->timestamp, 5);
-        $this->assertSame(29, $this->stock(1));
+        $this->assertSame(30, $this->stock(1));
+        $this->assertSame(30, Plant::find(1)->availableStock());
         $charge = $order->payments()->sole();
         $this->assertSame('127.0.0.1', $charge->raw_payload['init']['ip']);
         $this->assertSame($order->code.'-1', $charge->txn_ref);
@@ -80,7 +83,8 @@ class OrderPlacementTest extends TestCase
 
         $this->assertTrue($a->is($b));
         $this->assertSame(1, Order::count());
-        $this->assertSame(29, $this->stock(1));
+        $this->assertSame(30, $this->stock(1));
+        $this->assertSame(29, Plant::find(1)->availableStock());
     }
 
     public function test_price_change_between_preview_and_submit_is_rejected(): void

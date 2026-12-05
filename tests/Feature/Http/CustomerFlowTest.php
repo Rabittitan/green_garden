@@ -72,7 +72,8 @@ class CustomerFlowTest extends TestCase
         $response->assertRedirect(route('orders.show', $order));
 
         $this->assertSame([OrderStatus::Pending, 280000], [$order->status, $order->total]);
-        $this->assertSame(29, $this->stock(1));
+        $this->assertSame(30, $this->stock(1));
+        $this->assertSame(29, Plant::find(1)->availableStock());
         $this->assertSame([], session('cart', []));
         $this->assertNull(session('checkout.token'));
         Notification::assertSentTo($user, OrderReceived::class, fn (OrderReceived $n) => $n->toMail($user) instanceof OrderPlacedMail);

@@ -47,11 +47,12 @@
                 <div class="gg-price my-2">@money($plant->price)</div>
             @endif
 
+            @php $avail = $plant->availableStock(); @endphp
             <div class="gg-attrs my-3">
                 <div class="gg-attr"><small>Mệnh phong thủy</small><strong>{{ \App\Models\Plant::ELEMENTS[$plant->element] }}</strong></div>
                 <div class="gg-attr"><small>Ánh sáng</small><strong>{{ \App\Models\Plant::LIGHTS[$plant->light] }}</strong></div>
                 <div class="gg-attr"><small>Tình trạng</small>
-                    @if($plant->stock > 0) <strong class="text-success">Còn {{ $plant->stock }} cây</strong>
+                    @if($avail > 0) <strong class="text-success">Còn {{ $avail }} cây</strong>
                     @else <strong class="text-danger">Hết hàng</strong> @endif
                 </div>
                 @if($plant->height)<div class="gg-attr"><small>Kích thước</small><strong>{{ $plant->height }}</strong></div>@endif
@@ -64,11 +65,11 @@
 
             <p class="text-secondary">{{ $plant->description }}</p>
 
-            @if($plant->stock > 0)
+            @if($avail > 0)
                 <form action="{{ route('cart.add', $plant->id) }}" method="POST" class="d-flex flex-wrap gap-2 align-items-center">
                     @csrf
                     <label class="visually-hidden" for="quantity">Số lượng</label>
-                    <input type="number" id="quantity" name="quantity" value="1" min="1" max="{{ $plant->stock }}" class="form-control gg-qty">
+                    <input type="number" id="quantity" name="quantity" value="1" min="1" max="{{ $avail }}" class="form-control gg-qty">
                     <button class="btn btn-green btn-lg flex-grow-1"><i class="fa fa-cart-plus"></i> Thêm vào giỏ hàng</button>
                 </form>
             @else
