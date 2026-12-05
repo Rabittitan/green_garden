@@ -14,7 +14,17 @@
         var submit = form.querySelector('[data-pack-submit]'), flag = form.querySelector('[data-pack-scanned]');
         var picked = {};
         lines.forEach(function (l) { l.got = []; });
-        inputs.innerHTML = '';                                               // bắt đầu lại sau lỗi: quét lại cho chắc
+        // Khôi phục danh sách mã đã quét nếu máy chủ trả form về kèm lỗi validation (old input)
+        inputs.querySelectorAll('input[type="hidden"]').forEach(function (el) {
+            var code = (el.value || '').trim();
+            if (!code || picked[code]) return;
+            var display = el.dataset.display || (code.length === 8 ? code.slice(0, 4) + '-' + code.slice(4) : code);
+            var line = ship
+                ? lines.find(function (l) { return String(l.plant) === String(el.dataset.plant) && l.got.length < l.qty; })
+                : lines.find(function (l) { return (l.codes || []).indexOf(code) >= 0; });
+            if (line) { line.got.push({ code: code, display: display }); picked[code] = true; }
+        });
+        inputs.innerHTML = '';
         if (flag) flag.value = '1';                                          // có JS: gửi đúng danh sách chậu hỏng đã quét
 
         function render() {

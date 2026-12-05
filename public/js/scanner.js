@@ -10,11 +10,17 @@
  * Trang nào dùng thì tự nghe "gg:scan" và quyết định nhận / từ chối chậu.
  */
 (function () {
+    var audioCtx = null;
     function beep(ok) {
         try {
-            var ctx = new (window.AudioContext || window.webkitAudioContext)(), o = ctx.createOscillator(), g = ctx.createGain();
-            o.frequency.value = ok ? 1046 : 220; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
-            o.start(); o.stop(ctx.currentTime + (ok ? 0.08 : 0.25));
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) {
+                audioCtx = audioCtx || new Ctx();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+                o.frequency.value = ok ? 1046 : 220; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination);
+                o.start(); o.stop(audioCtx.currentTime + (ok ? 0.08 : 0.25));
+            }
         } catch (e) { /* không có âm thanh cũng không sao */ }
         if (navigator.vibrate) navigator.vibrate(ok ? 40 : [80, 60, 80]);
     }

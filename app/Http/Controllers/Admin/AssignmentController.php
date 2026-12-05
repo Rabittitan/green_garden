@@ -26,14 +26,22 @@ class AssignmentController extends Controller
     public function index(Request $request): View
     {
         $q = Search::clean($request->query('q'));
+        $filter = $request->query('loc') === 'chua-xong' ? 'chua-xong' : 'tat-ca';
         $assignments = StaffNotice::where('kind', 'assignment')
-            ->withCount(['recipients', 'recipients as read_count' => fn ($r) => $r->whereNotNull('read_at'),
-                'recipients as done_count' => fn ($r) => $r->whereNotNull('done_at')])
+            ->withCount([
+                'recipients',
+                'recipients as read_count' => fn ($r) => $r->whereNotNull('read_at'),
+                'recipients as done_count' => fn ($r) => $r->whereNotNull('done_at'),
+                'recipients as open_active_count' => fn ($r) => $r->whereNull('done_at')->whereHas('user', fn ($u) => $u->where('is_active', true)),
+            ])
+            ->when($filter === 'chua-xong', fn ($w) => $w->whereHas('recipients', fn ($r) => $r->whereNull('done_at')
+                ->whereHas('user', fn ($u) => $u->where('is_active', true))))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('title', 'like', Search::contains($q))->orWhere('body', 'like', Search::contains($q))))
             ->latest('id')->paginate(20)->withQueryString();
 
         return view('admin.assignments.index', [
             'assignments' => $assignments,
+            'filter' => $filter,
             'employees' => User::whereIn('role', [UserRole::Staff->value, UserRole::Warehouse->value])->where('is_active', true)
                 ->orderBy('role')->orderBy('name')->get(['id', 'name', 'role']),
         ]);

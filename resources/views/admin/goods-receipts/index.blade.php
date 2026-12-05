@@ -7,6 +7,15 @@
     @unless(auth()->user()->isAdmin())<a href="{{ route('admin.goods-receipts.create') }}" class="btn btn-green"><i class="fa fa-plus"></i> Phiếu nhập lẻ (không theo yêu cầu)</a>@endunless
 </div>
 @include('admin.partials.list-search', ['placeholder' => 'Mã phiếu, số hóa đơn NCC, tên NCC, mã yêu cầu…'])
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; $status = $status ?? null; $kind = $kind ?? null; @endphp
+<div class="mb-3 d-flex flex-wrap gap-1">
+    <a href="{{ route('admin.goods-receipts.index', array_filter(['q' => $qKeep])) }}" class="btn btn-sm {{ $status === null && $kind === null ? 'btn-dark' : 'btn-outline-dark' }}">Tất cả</a>
+    @foreach(\App\Enums\GoodsReceiptStatus::cases() as $gs)
+        <a href="{{ route('admin.goods-receipts.index', array_filter(['status' => $gs->value, 'loai' => $kind, 'q' => $qKeep])) }}" class="btn btn-sm {{ $status === $gs->value ? 'btn-success' : 'btn-outline-success' }}">{{ $gs->label() }}</a>
+    @endforeach
+    <a href="{{ route('admin.goods-receipts.index', array_filter(['status' => $status, 'loai' => $kind === 'le' ? null : 'le', 'q' => $qKeep])) }}" class="btn btn-sm {{ $kind === 'le' ? 'btn-warning' : 'btn-outline-secondary' }}">Phiếu nhập lẻ</a>
+    <a href="{{ route('admin.goods-receipts.index', array_filter(['status' => $status, 'loai' => $kind === 'yeu-cau' ? null : 'yeu-cau', 'q' => $qKeep])) }}" class="btn btn-sm {{ $kind === 'yeu-cau' ? 'btn-warning' : 'btn-outline-secondary' }}">Theo yêu cầu nhập</a>
+</div>
 <table class="table bg-white shadow-sm align-middle">
     <thead class="table-success"><tr><th>Mã</th><th>Nhà cung cấp</th><th>Theo yêu cầu</th><th>HĐ NCC</th><th class="text-end">Tổng tiền</th><th>Người lập</th><th>Nhập kho lúc</th><th>Trạng thái</th><th></th></tr></thead>
     <tbody>

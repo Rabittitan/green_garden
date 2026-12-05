@@ -12,7 +12,7 @@
     <div class="col-lg-7">
         <div class="gg-panel gg-panel-body mb-3">
             <h6 class="fw-bold">1. Chậu trả NCC / nhập thừa</h6>
-            <p class="small text-muted mb-2"><strong>Trả nhà cung cấp</strong>: chậu có thật, gửi lại cho NCC.
+            <p class="small text-muted mb-2"><strong>Trả nhà cung cấp</strong>: chậu có thật, gửi trả lại cho NCC để đối trừ (nếu NCC không nhận lại mà shop phải tự bỏ cây chịu lỗ thì lập <em>Phiếu báo lỗi → Lỗi từ nhà cung cấp</em>).
                 <strong>Nhập thừa</strong>: phiếu ghi nhiều hơn số chậu thật về, quét tem thừa để hủy mã (không tính là thất lạc).</p>
             <div class="row g-2 align-items-end mb-2">
                 <div class="col-sm-6">
@@ -26,9 +26,17 @@
             <div class="table-responsive mt-3">
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Chậu</th><th>Loại</th><th>Ghi chú</th><th></th></tr></thead>
+                    @php
+                        $oldPotCodes = array_values(array_filter(array_map([\App\Support\UnitCode::class, 'normalize'], array_keys((array) old('pots', [])))));
+                        $oldPotUnits = $oldPotCodes === [] ? collect() : \App\Models\PlantUnit::with('plant')->whereIn('code', $oldPotCodes)->get()->keyBy('code');
+                    @endphp
                     <tbody data-adjust-rows>
                         @foreach(old('pots', []) as $code => $line)
-                            <tr data-code="{{ $code }}"><td class="text-nowrap"><code>{{ $code }}</code></td>
+                            @php
+                                $norm = \App\Support\UnitCode::normalize((string) $code);
+                                $u = $norm ? $oldPotUnits->get($norm) : null;
+                            @endphp
+                            <tr data-code="{{ $norm ?? $code }}"><td class="text-nowrap"><code>{{ $u?->displayCode() ?? \App\Support\UnitCode::format((string) ($norm ?? $code)) }}</code>@if($u)<div class="small text-muted">{{ $u->plant->name }}</div>@endif</td>
                                 <td><select name="pots[{{ $code }}][kind]" class="form-select form-select-sm">
                                     @foreach(\App\Enums\ReceiptAdjustmentKind::perPot() as $k)<option value="{{ $k->value }}" @selected(($line['kind'] ?? '') === $k->value)>{{ $k->label() }}</option>@endforeach
                                 </select></td>

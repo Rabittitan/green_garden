@@ -8,18 +8,19 @@
 
 <form action="{{ route('admin.assignments.store') }}" method="POST" class="gg-panel gg-panel-body mb-4" data-testid="assignment-form">@csrf
     <div class="row g-2">
+        @php $aud = old('audience', 'warehouse'); @endphp
         <div class="col-md-3">
             <label class="form-label small fw-semibold" for="a-audience">Giao cho</label>
-            <select id="a-audience" name="audience" class="form-select form-select-sm">
+            <select id="a-audience" name="audience" class="form-select form-select-sm" data-assign-audience>
                 @foreach(\App\Models\StaffNotice::AUDIENCES as $k => $label)
-                    <option value="{{ $k }}" @selected(old('audience', 'warehouse') === $k)>{{ $label }}</option>
+                    <option value="{{ $k }}" @selected($aud === $k)>{{ $label }}</option>
                 @endforeach
             </select>
         </div>
-        <div class="col-md-3">
-            <label class="form-label small fw-semibold" for="a-user">Nhân viên (khi giao cho một người)</label>
-            <select id="a-user" name="user_id" class="form-select form-select-sm">
-                <option value="">-- Chọn --</option>
+        <div class="col-md-3" data-assign-user-box @if($aud !== 'user') hidden @endif>
+            <label class="form-label small fw-semibold" for="a-user">Nhân viên nhận việc *</label>
+            <select id="a-user" name="user_id" class="form-select form-select-sm" @disabled($aud !== 'user') @required($aud === 'user')>
+                <option value="">-- Chọn nhân viên --</option>
                 @foreach($employees as $e)
                     <option value="{{ $e->id }}" @selected((string) old('user_id') === (string) $e->id)>{{ $e->name }} ({{ $e->role->label() }})</option>
                 @endforeach
@@ -51,6 +52,11 @@
 </form>
 
 @include('admin.partials.list-search', ['placeholder' => 'Tìm việc đã giao…'])
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; $filter = $filter ?? 'tat-ca'; @endphp
+<div class="mb-3 d-flex flex-wrap gap-1">
+    <a href="{{ route('admin.assignments.index', array_filter(['q' => $qKeep])) }}" class="btn btn-sm {{ $filter === 'tat-ca' ? 'btn-dark' : 'btn-outline-dark' }}">Tất cả</a>
+    <a href="{{ route('admin.assignments.index', array_filter(['loc' => 'chua-xong', 'q' => $qKeep])) }}" class="btn btn-sm {{ $filter === 'chua-xong' ? 'btn-success' : 'btn-outline-success' }}">Chưa xong</a>
+</div>
 <div class="table-responsive">
     <table class="table bg-white shadow-sm align-middle gg-table-stack">
         <thead class="table-success"><tr><th>Việc</th><th>Giao cho</th><th>Hạn</th><th>Đã xem</th><th>Đã xong</th><th></th></tr></thead>
@@ -59,9 +65,9 @@
             <tr>
                 <td data-label="Việc"><div class="fw-semibold">{{ $a->title }}</div><div class="small text-muted">{{ $a->categoryLabel() }} · @vndt($a->created_at)</div></td>
                 <td data-label="Giao cho">{{ \App\Models\StaffNotice::AUDIENCES[$a->audience] ?? $a->audience }}</td>
-                <td data-label="Hạn">@if($a->due_at)<span class="{{ $a->isOverdue() && $a->done_count < $a->recipients_count ? 'text-danger fw-semibold' : '' }}">@vndt($a->due_at)</span>@else — @endif</td>
+                <td data-label="Hạn">@if($a->due_at)<span class="{{ $a->isOverdue() && $a->open_active_count > 0 ? 'text-danger fw-semibold' : '' }}">@vndt($a->due_at)</span>@else — @endif</td>
                 <td data-label="Đã xem">{{ $a->read_count }}/{{ $a->recipients_count }}</td>
-                <td data-label="Đã xong"><span class="badge {{ $a->done_count === $a->recipients_count ? 'bg-success' : 'bg-warning text-dark' }}">{{ $a->done_count }}/{{ $a->recipients_count }}</span></td>
+                <td data-label="Đã xong"><span class="badge {{ $a->open_active_count === 0 ? 'bg-success' : 'bg-warning text-dark' }}">{{ $a->done_count }}/{{ $a->recipients_count }}</span></td>
                 <td data-label=""><a href="{{ route('admin.assignments.show', $a) }}" class="btn btn-sm btn-outline-success">Chi tiết</a></td>
             </tr>
         @empty
@@ -72,3 +78,17 @@
 </div>
 {{ $assignments->links() }}
 @endsection
+
+@push('scripts')
+<script>
+    // Chỉ mở ô chọn đích danh nhân viên khi "Giao cho = Một nhân viên", tránh chọn tên mà vẫn gửi nhầm cho cả nhóm
+    (function () {
+        var aud = document.querySelector('[data-assign-audience]'), box = document.querySelector('[data-assign-user-box]');
+        if (!aud || !box) return;
+        var sel = box.querySelector('select');
+        function sync() { var one = aud.value === 'user'; box.hidden = !one; sel.disabled = !one; sel.required = one; }
+        aud.addEventListener('change', sync);
+        sync();
+    })();
+</script>
+@endpush

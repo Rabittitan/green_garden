@@ -66,7 +66,7 @@ class WorkQueueService
      */
     public function items(User $user, ?array $sections = null, bool $rows = true): array
     {
-        $counts = $this->counts($user);
+        $counts = $this->counts($user, full: true);
         $items = [];
         foreach ($this->visible($user) as $key => $d) {
             if ($sections !== null && ! in_array($d['section'], $sections, true)) {
@@ -84,7 +84,7 @@ class WorkQueueService
     /** Số trên menu: quản trị viên = việc chờ duyệt; nhân viên = mọi việc cần làm trong nhóm quyền của mình. */
     public function badge(User $user): int
     {
-        $counts = $this->counts($user);
+        $counts = $this->counts($user, full: false);
         $total = 0;
         foreach ($this->visible($user) as $key => $d) {
             if (($d['actionable'] ?? true) && (! $user->isAdmin() || $d['section'] === 'admin')) {
@@ -99,7 +99,7 @@ class WorkQueueService
     /** Số thông báo chưa xem của người xem (chuông trên đầu trang quản trị); nằm chung câu đếm của trang Việc cần làm. */
     public function unreadNotices(User $user): int
     {
-        return $this->counts($user)['__unread'] ?? 0;
+        return $this->counts($user, full: false)['__unread'] ?? 0;
     }
 
     /** Nhân viên chưa được cấp nhóm quyền nào (trang "chưa được cấp quyền"). */
@@ -108,24 +108,43 @@ class WorkQueueService
         return ! $user->isAdmin() && ! collect(StaffPermission::cases())->contains(fn (StaffPermission $p) => $user->hasPermission($p));
     }
 
-    /** @return array<string, int> key => số đếm (+ key__urgent) */
-    private function counts(User $user): array
+    /**
+     * Đếm các việc của $user trong 1 câu SQL duy nhất (nhớ theo request).
+     *  - $full = true (trang Việc cần làm / Thống kê): đếm chính xác mọi mục hiển thị + mục gấp (urgent).
+     *  - $full = false (menu các trang khác + poll 30 giây): bỏ qua mục chỉ theo dõi (actionable = false), bỏ urgent,
+     *    và chuyển mục once = true sang EXISTS(...) để MySQL dừng ngay ở dòng đầu tiên thay vì quét hết chậu chưa in tem.
+     *
+     * @return array<string, int> key => số đếm (+ key__urgent)
+     */
+    private function counts(User $user, bool $full = true): array
     {
         $memo = request()->attributes;                                       // menu + trang dùng chung 1 lần đếm trong mỗi request
         $memoKey = "work_queue.counts.{$user->id}";
-        if ($memo->has($memoKey)) {
-            return $memo->get($memoKey);
+        /** @var array{full?: array<string, int>, slim?: array<string, int>} $cached */
+        $cached = (array) $memo->get($memoKey, []);
+        if (isset($cached['full'])) {                                        // đã đếm đủ cho trang rồi thì menu / chuông dùng lại luôn
+            return $cached['full'];
+        }
+        if (! $full && isset($cached['slim'])) {
+            return $cached['slim'];
         }
         $parts = [];
         $bindings = [];
         foreach ($this->visible($user) as $key => $d) {
-            $parts[] = "({$d['sql']}) AS `{$key}`";
+            if (! $full && (! ($d['actionable'] ?? true) || ($user->isAdmin() && $d['section'] !== 'admin'))) {
+                continue;
+            }
+            $sql = $d['sql'];
+            if (! $full && ($d['once'] ?? false)) {
+                $sql = 'SELECT EXISTS ('.preg_replace('/^SELECT COUNT\(\*\)\s+/i', 'SELECT 1 ', $sql).')';
+            }
+            $parts[] = "({$sql}) AS `{$key}`";
             if ($d['perUser'] ?? false) {
                 $bindings[] = $user->id;                                     // truy vấn con có 1 dấu ? = người xem
             }
-            if (isset($d['urgent'])) {
-                [$sql, $values] = $d['urgent'];
-                $parts[] = "({$sql}) AS `{$key}__urgent`";
+            if ($full && isset($d['urgent'])) {
+                [$uSql, $values] = $d['urgent'];
+                $parts[] = "({$uSql}) AS `{$key}__urgent`";
                 array_push($bindings, ...$values);
             }
         }
@@ -133,7 +152,8 @@ class WorkQueueService
         $bindings[] = $user->id;
         $row = (array) DB::selectOne('SELECT '.implode(', ', $parts), $bindings);
         $counts = array_map('intval', $row);
-        $memo->set($memoKey, $counts);
+        $cached[$full ? 'full' : 'slim'] = $counts;
+        $memo->set($memoKey, $cached);
 
         return $counts;
     }
@@ -193,11 +213,11 @@ class WorkQueueService
                 'sql' => $countIn('purchase_requests', [PurchaseRequestStatus::Submitted])],
             'adhoc_receipts' => ['section' => 'admin', 'icon' => 'fa-truck-ramp-box', 'title' => 'Phiếu nhập lẻ chờ bạn nhập kho',
                 'hint' => 'Phiếu nhập không theo yêu cầu nhập nên chưa ai duyệt: kiểm số lượng, giá nhập rồi bấm "Nhập kho".',
-                'url' => route('admin.goods-receipts.index', ['status' => GoodsReceiptStatus::Draft->value]),
+                'url' => route('admin.goods-receipts.index', ['status' => GoodsReceiptStatus::Draft->value, 'loai' => 'le']),
                 'sql' => $countIn('goods_receipts', [GoodsReceiptStatus::Draft], 'purchase_request_id IS NULL')],
             'counts_complete' => ['section' => 'admin', 'icon' => 'fa-clipboard-check', 'title' => 'Phiếu kiểm kê chờ chốt',
                 'hint' => 'NV kho quét xong thì mở phiếu, xem chênh lệch rồi bấm "Chốt phiếu".',
-                'url' => route('admin.stock-counts.index'),
+                'url' => route('admin.stock-counts.index', ['status' => StockCountStatus::Draft->value]),
                 'sql' => $countIn('stock_counts', [StockCountStatus::Draft])],
             'defects_approve' => ['section' => 'admin', 'icon' => 'fa-triangle-exclamation', 'title' => 'Phiếu báo lỗi chờ duyệt',
                 'hint' => 'Xem ảnh, ghi chú rồi duyệt (xuất hủy chậu) hoặc từ chối (chậu về kệ).',
@@ -209,8 +229,8 @@ class WorkQueueService
                 'sql' => $countIn('receipt_adjustments', [ReceiptAdjustmentStatus::Submitted])],
             'assigned_open' => ['section' => 'admin', 'icon' => 'fa-list-check', 'title' => 'Việc đã giao, nhân viên chưa xong', 'actionable' => false,
                 'hint' => 'Theo dõi: mở để xem ai đã xem, ai đã xong; giao việc mới ở trang Giao việc.',
-                'url' => route('admin.assignments.index'),
-                'sql' => "SELECT COUNT(*) FROM staff_notice_recipients r JOIN staff_notices n ON n.id = r.staff_notice_id WHERE n.kind = 'assignment' AND r.done_at IS NULL"],
+                'url' => route('admin.assignments.index', ['loc' => 'chua-xong']),
+                'sql' => "SELECT COUNT(*) FROM staff_notice_recipients r JOIN staff_notices n ON n.id = r.staff_notice_id JOIN users u ON u.id = r.user_id WHERE n.kind = 'assignment' AND r.done_at IS NULL AND u.is_active = 1"],
 
             // ===== Nhân viên: việc quản trị viên giao (01/12)
             'my_assignments' => ['section' => 'mine', 'icon' => 'fa-bell', 'title' => 'Việc quản trị viên giao chưa xong', 'perUser' => true,
@@ -220,8 +240,12 @@ class WorkQueueService
                 'rows' => fn (User $u) => $this->assignmentRows($u)],
             'flash_approve' => ['section' => 'admin', 'icon' => 'fa-bolt', 'title' => 'Flash sale chờ duyệt',
                 'hint' => 'Kiểm giá sale, số suất và thời gian rồi duyệt hoặc từ chối.',
-                'url' => route('admin.flash-sales.index'),
+                'url' => route('admin.flash-sales.index', ['status' => FlashSaleStatus::Submitted->value]),
                 'sql' => $countIn('flash_sales', [FlashSaleStatus::Submitted])],
+            'unprofitable_plants' => ['section' => 'admin', 'icon' => 'fa-scale-unbalanced', 'title' => 'Cây đang bán có giá bán ≤ giá vốn', 'once' => true,
+                'hint' => 'Giá vốn bình quân sau nhập kho đã chạm hoặc vượt giá bán niêm yết: mở danh sách để điều chỉnh giá bán, tránh bán lỗ.',
+                'url' => route('admin.plants.index', ['bien-ln' => 'lo']),
+                'sql' => 'SELECT COUNT(*) FROM plants WHERE is_active = 1 AND deleted_at IS NULL AND cost_price > 0 AND price <= cost_price'],
 
             // ===== NV bán hàng: đơn hàng
             'confirm' => ['section' => 'orders', 'icon' => 'fa-check', 'title' => 'Đơn chờ xác nhận',
@@ -256,7 +280,7 @@ class WorkQueueService
             // ===== NV kho: tồn kho, kiểm kê, tem
             'counts_scan' => ['section' => 'inventory', 'icon' => 'fa-clipboard-check', 'title' => 'Phiếu kiểm kê đang quét', 'notForAdmin' => true,
                 'hint' => 'Quét hết chậu trên kệ, ghi chú chênh lệch rồi báo quản trị viên chốt phiếu.',
-                'url' => route('admin.stock-counts.index'),
+                'url' => route('admin.stock-counts.index', ['status' => StockCountStatus::Draft->value]),
                 'sql' => $countIn('stock_counts', [StockCountStatus::Draft])],
             'unprinted' => ['section' => 'inventory', 'icon' => 'fa-qrcode', 'title' => 'Chậu trong kho chưa in tem', 'once' => true,
                 'hint' => 'In tem, dán lên chậu rồi bấm "Đã in xong" trên trang in tem.',
@@ -272,7 +296,9 @@ class WorkQueueService
                 'hint' => 'Lập yêu cầu nhập (nút "Lập từ hàng sắp hết" trên trang Yêu cầu nhập) rồi gửi duyệt.',
                 'url' => route('admin.purchase-requests.index'),
                 'sql' => $lowStock.' AND NOT EXISTS (SELECT 1 FROM purchase_request_items i JOIN purchase_requests r ON r.id = i.purchase_request_id'
-                    ." WHERE i.plant_id = plants.id AND r.status IN ({$openRequest}) AND i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested))"],
+                    ." WHERE i.plant_id = plants.id AND r.status IN ({$openRequest}) AND i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested))"
+                    .' AND NOT EXISTS (SELECT 1 FROM goods_receipt_items gi JOIN goods_receipts g ON g.id = gi.goods_receipt_id'
+                    ." WHERE gi.plant_id = plants.id AND g.purchase_request_id IS NULL AND g.status = '".GoodsReceiptStatus::Draft->value."' AND gi.quantity_received > 0)"],
             'pr_drafts' => ['section' => 'purchasing', 'icon' => 'fa-file-pen', 'title' => 'Yêu cầu nhập nháp chưa gửi duyệt', 'notForAdmin' => true,
                 'hint' => 'Kiểm lại số lượng, giá dự kiến rồi bấm "Gửi duyệt".',
                 'url' => route('admin.purchase-requests.index', ['status' => PurchaseRequestStatus::Draft->value]),
@@ -283,11 +309,11 @@ class WorkQueueService
                 'sql' => $countIn('purchase_requests', [PurchaseRequestStatus::Approved])],
             'receipts_draft' => ['section' => 'purchasing', 'icon' => 'fa-truck-ramp-box', 'title' => 'Phiếu nhập nháp chưa nhập kho',
                 'hint' => 'Kiểm đếm hàng thực nhận, giá nhập rồi bấm "Nhập kho" (chậu được phát mã, in tem).',
-                'url' => route('admin.goods-receipts.index', ['status' => GoodsReceiptStatus::Draft->value]),
+                'url' => route('admin.goods-receipts.index', ['status' => GoodsReceiptStatus::Draft->value, 'loai' => 'yeu-cau']),
                 'sql' => $countIn('goods_receipts', [GoodsReceiptStatus::Draft], 'purchase_request_id IS NOT NULL')],
             'pr_receive' => ['section' => 'purchasing', 'icon' => 'fa-hourglass-half', 'title' => 'Đã đặt NCC, chờ hàng về', 'actionable' => false,
                 'hint' => 'Theo dõi: hàng về thì lập phiếu nhập từ yêu cầu (nhận thiếu thì nhận tiếp lần sau).',
-                'url' => route('admin.purchase-requests.index', ['status' => PurchaseRequestStatus::Ordered->value]),
+                'url' => route('admin.purchase-requests.index', ['status' => 'cho-hang']),
                 'sql' => $countIn('purchase_requests', [PurchaseRequestStatus::Ordered, PurchaseRequestStatus::PartiallyReceived])],
 
             // ===== Đánh giá & hỏi đáp
@@ -302,13 +328,13 @@ class WorkQueueService
                 'sql' => $countIn('plant_reviews', [ReviewStatus::Pending], 'deleted_at IS NULL')],
             'reviews_low' => ['section' => 'reviews', 'icon' => 'fa-face-frown', 'title' => 'Đánh giá 1–2 sao chưa phản hồi',
                 'hint' => 'Phản hồi khách (xin lỗi, hướng dẫn chăm cây, đề nghị đổi trả) để người xem sau thấy shop có xử lý.',
-                'url' => route('admin.reviews.index', ['status' => ReviewStatus::Approved->value]),
+                'url' => route('admin.reviews.index', ['status' => ReviewStatus::Approved->value, 'loc' => 'sao-thap']),
                 'sql' => $countIn('plant_reviews', [ReviewStatus::Approved], 'rating <= 2 AND shop_reply IS NULL AND deleted_at IS NULL')],
 
             // ===== Flash sale
             'flash_fix' => ['section' => 'flash_sales', 'icon' => 'fa-bolt', 'title' => 'Flash sale nháp / bị từ chối', 'notForAdmin' => true,
                 'hint' => 'Sửa theo lý do từ chối (nếu có) rồi bấm "Gửi duyệt".',
-                'url' => route('admin.flash-sales.index'),
+                'url' => route('admin.flash-sales.index', ['status' => 'can-sua']),
                 'sql' => $countIn('flash_sales', [FlashSaleStatus::Draft, FlashSaleStatus::Rejected])],
         ];
     }

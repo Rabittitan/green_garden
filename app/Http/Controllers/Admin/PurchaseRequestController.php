@@ -23,15 +23,18 @@ class PurchaseRequestController extends Controller
 
     public function index(Request $request): View
     {
-        $status = $request->validate(['status' => ['nullable', Rule::enum(PurchaseRequestStatus::class)]])['status'] ?? null;
+        $rawStatus = (string) $request->query('status', '');
+        $waitingDelivery = $rawStatus === 'cho-hang';
+        $status = $waitingDelivery ? 'cho-hang' : PurchaseRequestStatus::tryFrom($rawStatus)?->value;
         $q = Search::clean($request->query('q'));                           // mã yêu cầu hoặc tên cây trong yêu cầu
         $requests = PurchaseRequest::with(['requester', 'supplier'])->withCount('items')
-            ->when($status, fn ($w) => $w->where('status', $status))
+            ->when($waitingDelivery, fn ($w) => $w->whereIn('status', [PurchaseRequestStatus::Ordered->value, PurchaseRequestStatus::PartiallyReceived->value]),
+                fn ($w) => $w->when($status, fn ($x) => $x->where('status', $status)))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
                 ->orWhereHas('items.plant', fn ($p) => $p->where('name', 'like', Search::contains($q))->orWhere('sku', 'like', Search::contains($q)))))
             ->latest('id')->paginate(20)->withQueryString();
 
-        return view('admin.purchase-requests.index', compact('requests'));
+        return view('admin.purchase-requests.index', compact('requests', 'status'));
     }
 
     public function create(Request $request): View|RedirectResponse
@@ -70,8 +73,12 @@ class PurchaseRequestController extends Controller
         ]);
     }
 
-    public function edit(PurchaseRequest $purchaseRequest): View
+    public function edit(Request $request, PurchaseRequest $purchaseRequest): View|RedirectResponse
     {
+        if ($request->user()->isAdmin()) {
+            return redirect()->route('admin.purchase-requests.show', $purchaseRequest)
+                ->with('error', 'Quản trị viên chỉ duyệt yêu cầu nhập; việc sửa nháp do nhân viên thực hiện.');
+        }
         abort_unless($purchaseRequest->status === PurchaseRequestStatus::Draft, 404);
 
         return view('admin.purchase-requests.form', $this->formData($purchaseRequest->load('items')));

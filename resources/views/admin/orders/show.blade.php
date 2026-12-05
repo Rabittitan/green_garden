@@ -127,7 +127,11 @@
     <div class="col-lg-8">
         {{-- Đóng gói: quét mã từng chậu bỏ vào thùng, đủ và đúng cây mới giao được (OrderService::ship kiểm lại) --}}
         @if($canShip && $order->status->canTransitionTo(S::Shipping))
-            @php $packLines = $order->items->map(fn ($i) => ['item' => $i->id, 'plant' => $i->plant_id, 'name' => $i->plant_name, 'qty' => $i->quantity])->values(); @endphp
+            @php
+                $packLines = $order->items->map(fn ($i) => ['item' => $i->id, 'plant' => $i->plant_id, 'name' => $i->plant_name, 'qty' => $i->quantity])->values();
+                $oldCodes = array_values(array_filter(array_map([\App\Support\UnitCode::class, 'normalize'], (array) old('unit_codes', []))));
+                $oldUnits = $oldCodes === [] ? collect() : \App\Models\PlantUnit::whereIn('code', $oldCodes)->get(['code', 'plant_id'])->keyBy('code');
+            @endphp
             <form action="{{ route('admin.orders.ship', $order) }}" method="POST" class="gg-panel gg-panel-body mb-3" id="dong-goi"
                   data-pack data-pack-mode="ship">@csrf
                 <h6 class="fw-bold mb-1"><i class="fa fa-box"></i> Đóng gói & giao hàng</h6>
@@ -147,7 +151,10 @@
                 </div>
                 @include('admin.partials.scanner', ['label' => 'Quét mã chậu', 'id' => 'pack-scan'])
                 <div data-pack-inputs>
-                    @foreach(old('unit_codes', []) as $c)<input type="hidden" name="unit_codes[]" value="{{ $c }}">@endforeach
+                    @foreach($oldCodes as $c)
+                        @php $ou = $oldUnits->get($c); @endphp
+                        <input type="hidden" name="unit_codes[]" value="{{ $c }}" @if($ou) data-plant="{{ $ou->plant_id }}" data-display="{{ $ou->displayCode() }}" @endif>
+                    @endforeach
                 </div>
                 @error('unit_codes') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
                 <div class="row g-2 mt-2">
@@ -169,7 +176,7 @@
                                 <div class="small">Hoàn về: {{ $item->returned_good_qty }} tốt, {{ $item->returned_damaged_qty }} hỏng</div>
                             @endif
                             @if($item->units->isNotEmpty())
-                                <div class="small mt-1" data-testid="item-units">Chậu: @foreach($item->units as $u)<a href="{{ route('admin.units.index', ['ma' => $u->code]) }}" class="gg-unit-chip {{ $u->status->value }}" title="{{ $u->status->label() }}">{{ $u->displayCode() }}</a> @endforeach</div>
+                                <div class="small mt-1" data-testid="item-units">Chậu: @foreach($item->units as $u)@if($me->hasPermission('inventory'))<a href="{{ route('admin.units.index', ['ma' => $u->code]) }}" class="gg-unit-chip {{ $u->status->value }}" title="{{ $u->status->label() }}">{{ $u->displayCode() }}</a>@else<span class="gg-unit-chip {{ $u->status->value }}" title="{{ $u->status->label() }}">{{ $u->displayCode() }}</span>@endif @endforeach</div>
                             @endif</td>
                         <td>@money($item->unit_price)</td>
                         <td>{{ $item->quantity }}</td>
@@ -211,12 +218,16 @@
                     @endforeach
                 </table>
                 @include('admin.partials.scanner', ['label' => 'Quét tem chậu HỎNG (chậu tốt không cần quét)', 'id' => 'return-scan'])
-                <div data-pack-inputs></div>
+                <div data-pack-inputs>
+                    @foreach(array_values(array_filter(array_map([\App\Support\UnitCode::class, 'normalize'], (array) old('damaged_codes', [])))) as $c)
+                        <input type="hidden" name="damaged_codes[]" value="{{ $c }}">
+                    @endforeach
+                </div>
                 @if($refundable > 0)
                     <p class="small text-muted mb-2" data-testid="refund-auto">Tiền hoàn: hệ thống tự đề xuất hoàn toàn bộ số khách đã trả,
                         quản trị viên xem số chậu tốt / hỏng và chốt số tiền khi chuyển. Kho không cần nhập tiền.</p>
                 @endif
-                <input name="note" class="form-control mb-2" maxlength="255" placeholder="Ghi chú cho quản trị viên (vd: hộp móp, khách đổi ý, cây héo do khách để lâu)">
+                <input name="note" value="{{ old('note') }}" class="form-control mb-2" maxlength="255" placeholder="Ghi chú cho quản trị viên (vd: hộp móp, khách đổi ý, cây héo do khách để lâu)">
                 <button class="btn btn-secondary">Xác nhận đã nhận hàng hoàn</button>
             </form>
         @endif

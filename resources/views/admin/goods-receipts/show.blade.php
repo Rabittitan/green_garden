@@ -36,6 +36,8 @@
     @if(! $receipt->purchaseRequest)
         <p class="small text-warning-emphasis mt-2 mb-0" data-testid="receipt-needs-admin"><i class="fa fa-user-shield"></i> Phiếu không theo yêu cầu nhập nào:
             một quản trị viên <strong>khác người lập phiếu</strong> kiểm hàng rồi bấm Nhập kho.</p>
+    @elseif(! $canComplete)
+        <p class="small text-muted mt-2 mb-0">Phiếu theo yêu cầu đã duyệt: NV kho kiểm đếm hàng thực về rồi bấm Nhập kho.</p>
     @endif
     <p class="small text-muted mt-2 mb-0">Khi nhập kho, mỗi chậu được phát một mã riêng; sau đó in tem QR ở đây và dán lên từng chậu.</p>
 @elseif($receipt->status === \App\Enums\GoodsReceiptStatus::Completed)
@@ -51,7 +53,7 @@
         <div class="d-flex flex-wrap align-items-center gap-3">
             <div class="flex-grow-1"><strong>Điều chỉnh nhập / trả nhà cung cấp</strong>
                 <div class="small text-muted">Trả chậu cho NCC, bớt chậu ghi thừa, sửa giá nhập hoặc nhà cung cấp ghi nhầm. Quản trị viên khác người lập duyệt.</div></div>
-            @if($receipt->adjustments->where('status', 'submitted')->isEmpty() && ! auth()->user()->isAdmin())
+            @if($receipt->adjustments->where('status', \App\Enums\ReceiptAdjustmentStatus::Submitted)->isEmpty() && ! auth()->user()->isAdmin())
                 <a href="{{ route('admin.receipt-adjustments.create', $receipt) }}" class="btn btn-outline-success"><i class="fa fa-right-left"></i> Lập phiếu điều chỉnh</a>
             @endif
         </div>

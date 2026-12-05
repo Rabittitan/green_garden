@@ -2,6 +2,11 @@
 @section('title', 'Tra cứu chậu')
 
 @section('content')
+@php
+    $me = auth()->user();
+    $canSeeOrders = $me->hasAnyPermission('orders', 'fulfillment');
+    $canSeePurchasing = $me->hasPermission('purchasing');
+@endphp
 <h4 class="text-green fw-bold mb-2"><i class="fa fa-qrcode"></i> Tra cứu chậu</h4>
 <p class="small text-muted">Mỗi chậu có một mã riêng in trên tem QR. Quét tem (hoặc gõ mã) để biết chậu nhập từ phiếu nào, đã giao cho đơn nào, hỏng / thất lạc lúc nào.</p>
 
@@ -31,12 +36,12 @@
                 <dl class="row small mt-3 mb-0">
                     <dt class="col-5">Nhập từ</dt>
                     <dd class="col-7">@if($unit->receiptItem)
-                            <a href="{{ route('admin.goods-receipts.show', $unit->receiptItem->receipt) }}">{{ $unit->receiptItem->receipt->code }}</a>
+                            @if($canSeePurchasing)<a href="{{ route('admin.goods-receipts.show', $unit->receiptItem->receipt) }}">{{ $unit->receiptItem->receipt->code }}</a>@else{{ $unit->receiptItem->receipt->code }}@endif
                             · {{ $unit->receiptItem->receipt->supplier?->name }}
                         @else Tồn trước khi có mã / tồn đầu kỳ @endif</dd>
                     @if($unit->orderItem)
                         <dt class="col-5">Đơn đã giao</dt>
-                        <dd class="col-7"><a href="{{ route('admin.orders.show', $unit->orderItem->order) }}">{{ $unit->orderItem->order->code }}</a></dd>
+                        <dd class="col-7">@if($canSeeOrders)<a href="{{ route('admin.orders.show', $unit->orderItem->order) }}">{{ $unit->orderItem->order->code }}</a>@else{{ $unit->orderItem->order->code }}@endif</dd>
                     @endif
                     <dt class="col-5">Phát mã lúc</dt><dd class="col-7">@vndt($unit->created_at)</dd>
                     <dt class="col-5">Tem</dt><dd class="col-7" data-testid="unit-label">@if($unit->label_printed_at) Đã in @vndt($unit->label_printed_at)
@@ -59,7 +64,7 @@
                                 <tr>
                                     <td data-label="Lúc" class="text-nowrap">@vndt($e->created_at)</td>
                                     <td data-label="Việc">{{ $e->label() }}@if($e->note)<div class="small text-muted">{{ $e->note }}</div>@endif</td>
-                                    <td data-label="Chứng từ">@if($e->orderItem)<a href="{{ route('admin.orders.show', $e->orderItem->order) }}">{{ $e->orderItem->order->code }}</a>
+                                    <td data-label="Chứng từ">@if($e->orderItem)@if($canSeeOrders)<a href="{{ route('admin.orders.show', $e->orderItem->order) }}">{{ $e->orderItem->order->code }}</a>@else{{ $e->orderItem->order->code }}@endif
                                         @elseif($e->movement){{ $e->movement->note }}@else — @endif</td>
                                     <td data-label="Người làm">{{ $e->creator?->name ?? 'Hệ thống' }}</td>
                                 </tr>

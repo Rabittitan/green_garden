@@ -11,16 +11,16 @@
         <textarea name="description" rows="2" class="form-control">{{ old('description', $coupon->description) }}</textarea></div>
 
     <div class="col-md-3 mb-3"><label class="form-label">Loại *</label>
-        <select name="type" class="form-select" @disabled($locked)>
+        <select name="type" class="form-select" data-coupon-type @disabled($locked)>
             @foreach(\App\Enums\CouponType::cases() as $t)
                 <option value="{{ $t->value }}" @selected(old('type', $coupon->type?->value) === $t->value)>{{ ['percent' => 'Giảm %', 'fixed' => 'Giảm số tiền', 'free_shipping' => 'Miễn phí ship'][$t->value] }}</option>
             @endforeach
         </select>
         @if($locked)<input type="hidden" name="type" value="{{ $coupon->type->value }}">@endif</div>
     <div class="col-md-3 mb-3"><label class="form-label">Giá trị (% hoặc đ)</label>
-        <input type="number" name="value" min="0" value="{{ old('value', $coupon->value ?? 0) }}" class="form-control" @readonly($locked)></div>
+        <input type="number" name="value" min="0" value="{{ old('value', $coupon->value ?? 0) }}" class="form-control" data-coupon-value @readonly($locked)></div>
     <div class="col-md-3 mb-3"><label class="form-label">Giảm tối đa (đ)</label>
-        <input type="number" name="max_discount_amount" min="1" value="{{ old('max_discount_amount', $coupon->max_discount_amount) }}" class="form-control" @readonly($locked)></div>
+        <input type="number" name="max_discount_amount" min="1" value="{{ old('max_discount_amount', $coupon->max_discount_amount) }}" class="form-control" data-coupon-cap @readonly($locked)></div>
     <div class="col-md-3 mb-3"><label class="form-label">Đơn tối thiểu (đ) *</label>
         <input type="number" name="min_order_amount" min="0" value="{{ old('min_order_amount', $coupon->min_order_amount ?? 0) }}" class="form-control" @readonly($locked)></div>
 
@@ -66,3 +66,21 @@
 @endforeach
 <button class="btn btn-green mt-3"><i class="fa fa-floppy-disk"></i> Lưu</button>
 <a href="{{ route('admin.coupons.index') }}" class="btn btn-outline-secondary mt-3">Hủy</a>
+@unless($locked)
+@push('scripts')
+<script>
+    // Chọn "Miễn phí ship" -> giá trị giảm tự về 0 và khóa lại (giảm tối đa vẫn dùng được để trần phí ship)
+    (function () {
+        var type = document.querySelector('[data-coupon-type]'), val = document.querySelector('[data-coupon-value]');
+        if (!type || !val) return;
+        function sync() {
+            var free = type.value === 'free_shipping';
+            val.readOnly = free;
+            if (free) val.value = '0';
+        }
+        type.addEventListener('change', sync);
+        sync();
+    })();
+</script>
+@endpush
+@endunless

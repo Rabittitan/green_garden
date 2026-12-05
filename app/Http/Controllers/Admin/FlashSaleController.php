@@ -22,13 +22,18 @@ class FlashSaleController extends Controller
     public function index(Request $request): View
     {
         $q = Search::clean($request->query('q'));                           // 01/12: tìm theo tên đợt hoặc tên cây trong đợt
+        $rawStatus = (string) $request->query('status', '');
+        $needsFix = $rawStatus === 'can-sua';
+        $status = $needsFix ? 'can-sua' : FlashSaleStatus::tryFrom($rawStatus)?->value;
         $sales = FlashSale::with('creator')->withCount('items')
+            ->when($needsFix, fn ($w) => $w->whereIn('status', [FlashSaleStatus::Draft->value, FlashSaleStatus::Rejected->value]),
+                fn ($w) => $w->when($status, fn ($x) => $x->where('status', $status)))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'like', Search::contains($q))
                 ->orWhereHas('items.plant', fn ($p) => $p->where('name', 'like', Search::contains($q)))))
             ->orderByRaw('FIELD(status, ?, ?, ?, ?, ?)', array_map(fn (FlashSaleStatus $s) => $s->value, [FlashSaleStatus::Submitted,   // chờ duyệt lên đầu
                 FlashSaleStatus::Approved, FlashSaleStatus::Draft, FlashSaleStatus::Rejected, FlashSaleStatus::Cancelled]))->latest('starts_at')->paginate(20)->withQueryString();
 
-        return view('admin.flash-sales.index', compact('sales'));
+        return view('admin.flash-sales.index', compact('sales', 'status'));
     }
 
     public function create(Request $request): View|RedirectResponse
@@ -57,8 +62,11 @@ class FlashSaleController extends Controller
         return view('admin.flash-sales.show', ['sale' => $flashSale->load(['items.plant', 'creator', 'approver'])]);
     }
 
-    public function edit(FlashSale $flashSale): View|RedirectResponse
+    public function edit(Request $request, FlashSale $flashSale): View|RedirectResponse
     {
+        if ($request->user()->isAdmin()) {
+            return redirect()->route('admin.flash-sales.show', $flashSale)->with('error', 'Quản trị viên chỉ duyệt flash sale. Đợt sale do nhân viên sửa và gửi duyệt.');
+        }
         if (! $flashSale->status->isEditable()) {
             return redirect()->route('admin.flash-sales.show', $flashSale)->with('error', 'Chỉ sửa được đợt sale nháp hoặc bị từ chối.');
         }

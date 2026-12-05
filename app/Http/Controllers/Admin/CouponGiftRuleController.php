@@ -9,6 +9,7 @@ use App\Models\CouponGiftRule;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\CouponGiftService;
+use App\Services\Coupons\GiftTerms;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,7 @@ class CouponGiftRuleController extends Controller
         try {
             $coupon = $gifts->giftManually($user, $data, $request->user(), $request->input('reason'));
         } catch (BusinessException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
         return back()->with('success', "Đã tặng mã {$coupon->code} cho {$user->name} (đã gửi email báo khách).");
@@ -90,14 +91,7 @@ class CouponGiftRuleController extends Controller
         }
         $v = validator($request->all(), $rules, [], ['name' => 'tên', 'type' => 'loại', 'value' => 'giá trị', 'valid_days' => 'số ngày hạn dùng',
             'min_order_total' => 'tiền hàng thực trả tối thiểu', 'min_order_amount' => 'đơn tối thiểu khi dùng mã', 'max_discount_amount' => 'giảm tối đa']);
-        $v->after(function (Validator $v) use ($request) {
-            $value = (int) $request->input('value');
-            match ($request->input('type')) {
-                'percent' => ($value < 1 || $value > 100) && $v->errors()->add('value', 'Giảm theo % phải từ 1 đến 100.'),
-                'fixed' => $value < 1 && $v->errors()->add('value', 'Số tiền giảm phải lớn hơn 0.'),
-                default => null,
-            };
-        });
+        $v->after(fn (Validator $v) => GiftTerms::validateDiscount($v, $request->input('type'), $request->input('value')));
         $data = $v->validate();
         $data['value'] = $data['type'] === 'free_shipping' ? 0 : (int) ($data['value'] ?? 0);
         $data['min_order_amount'] = (int) ($data['min_order_amount'] ?? 0);

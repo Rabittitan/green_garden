@@ -5,19 +5,24 @@
 <div hidden data-live-url="{{ route('admin.orders.live-list') }}" data-live-token="{{ $liveToken }}" data-live-mode="banner"></div>
 <h4 class="text-green fw-bold mb-3"><i class="fa fa-receipt"></i> Đơn hàng</h4>
 
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; @endphp
 <div class="mb-2 d-flex flex-wrap gap-1">
-    <a href="{{ route('admin.orders.index') }}" class="btn btn-sm {{ request()->hasAny(['status', 'payment_status']) ? 'btn-outline-dark' : 'btn-dark' }}">Tất cả</a>
+    <a href="{{ route('admin.orders.index', array_filter(['q' => $qKeep])) }}" class="btn btn-sm {{ request()->hasAny(['status', 'payment_status', 'payment_method']) ? 'btn-outline-dark' : 'btn-dark' }}">Tất cả</a>
     @foreach(\App\Enums\OrderStatus::cases() as $s)
-        <a href="{{ route('admin.orders.index', ['status' => $s->value]) }}"
-           class="btn btn-sm {{ request('status') === $s->value ? 'btn-success' : 'btn-outline-success' }}">{{ $s->label() }} ({{ $counts[$s->value] ?? 0 }})</a>
+        <a href="{{ route('admin.orders.index', array_filter(['status' => $s->value, 'q' => $qKeep])) }}"
+           class="btn btn-sm {{ request('status') === $s->value && ! request('payment_method') ? 'btn-success' : 'btn-outline-success' }}">{{ $s->label() }} ({{ $counts[$s->value] ?? 0 }})</a>
     @endforeach
-    <a href="{{ route('admin.orders.index', ['payment_status' => 'refund_pending']) }}"
+    <a href="{{ route('admin.orders.index', array_filter(['payment_status' => 'refund_pending', 'q' => $qKeep])) }}"
        class="btn btn-sm {{ request('payment_status') === 'refund_pending' ? 'btn-warning' : 'btn-outline-warning' }}">Chờ hoàn tiền</a>
+    @if(request('payment_method'))
+        <span class="btn btn-sm btn-info disabled" data-testid="filter-payment-method">Phương thức: {{ \App\Enums\PaymentMethod::tryFrom((string) request('payment_method'))?->label() ?? request('payment_method') }}</span>
+    @endif
 </div>
 <form class="mb-3 d-flex flex-wrap gap-2" method="GET">
-    @foreach(request()->only(['status', 'payment_status']) as $k => $v) <input type="hidden" name="{{ $k }}" value="{{ $v }}"> @endforeach
+    @foreach(request()->only(['status', 'payment_status', 'payment_method']) as $k => $v) <input type="hidden" name="{{ $k }}" value="{{ $v }}"> @endforeach
     <input name="q" value="{{ \App\Support\Search::clean(request('q')) }}" class="form-control form-control-sm" style="max-width:300px" placeholder="Mã đơn / SĐT / tên người nhận">
     <button class="btn btn-sm btn-outline-secondary">Tìm</button>
+    @if(request()->filled('q'))<a href="{{ request()->fullUrlWithoutQuery(['q', 'page']) }}" class="btn btn-sm btn-link">Bỏ tìm</a>@endif
 </form>
 
 {{-- Điện thoại: mỗi đơn hiện thành 1 thẻ (gg-table-stack), không phải cuộn ngang --}}

@@ -23,12 +23,15 @@ class StockCountController extends Controller
     public function index(Request $request): View
     {
         $q = Search::clean($request->query('q'));                           // 01/12: tìm theo mã phiếu / ghi chú
+        $status = StockCountStatus::tryFrom((string) $request->query('status'))?->value;
 
         return view('admin.stock-counts.index', [
             'counts' => StockCount::with(['creator', 'category'])->withCount('items')
+                ->when($status, fn ($w) => $w->where('status', $status))
                 ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))->orWhere('note', 'like', Search::contains($q))))
                 ->latest('id')->paginate(20)->withQueryString(),
             'categories' => Category::orderBy('sort_order')->get(['id', 'name']),
+            'status' => $status,
         ]);
     }
 

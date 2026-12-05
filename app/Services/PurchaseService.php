@@ -12,6 +12,7 @@ use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Pricing\MarginGuardService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -33,6 +34,7 @@ class PurchaseService
         private InventoryService $inventory,
         private DocumentCodeService $codes,
         private StaffNoticeService $notices,
+        private MarginGuardService $margins,
     ) {}
 
     // ================================================================ YÊU CẦU NHẬP
@@ -68,6 +70,10 @@ class PurchaseService
      */
     public function updateDraft(PurchaseRequest $pr, array $items, array $meta, User $by): PurchaseRequest
     {
+        if ($by->isAdmin()) {
+            throw new BusinessException('Quản trị viên chỉ duyệt yêu cầu nhập; việc sửa nháp do nhân viên thực hiện.');
+        }
+
         return DB::transaction(function () use ($pr, $items, $meta) {
             $pr = PurchaseRequest::lockForUpdate()->findOrFail($pr->id);
             if ($pr->status !== PurchaseRequestStatus::Draft) {
@@ -123,9 +129,19 @@ class PurchaseService
             ->whereIn('i.plant_id', $plants->modelKeys())
             ->whereRaw('i.quantity_received < COALESCE(i.quantity_approved, i.quantity_requested)')
             ->orderBy('r.id')->get(['i.plant_id', 'r.code']);
+        $adhoc = DB::table('goods_receipt_items as gi')->join('goods_receipts as g', 'g.id', '=', 'gi.goods_receipt_id')
+            ->whereNull('g.purchase_request_id')->where('g.status', GoodsReceiptStatus::Draft->value)
+            ->whereIn('gi.plant_id', $plants->modelKeys())->where('gi.quantity_received', '>', 0)
+            ->orderBy('g.id')->get(['gi.plant_id', 'g.code']);
 
-        return $plants->map(fn (Plant $p) => ['name' => $p->name, 'sku' => $p->sku, 'stock' => $p->stock, 'reorder_point' => $p->reorder_point,
-            'requests' => $open->where('plant_id', $p->id)->pluck('code')->map(fn ($c) => (string) $c)->values()->all()])->values()->all();
+        return $plants->map(function (Plant $p) use ($open, $adhoc) {
+            $codes = array_values(array_unique([
+                ...$open->where('plant_id', $p->id)->pluck('code')->map(fn ($c) => (string) $c)->all(),
+                ...$adhoc->where('plant_id', $p->id)->pluck('code')->map(fn ($c) => (string) $c)->all(),
+            ]));
+
+            return ['name' => $p->name, 'sku' => $p->sku, 'stock' => $p->stock, 'reorder_point' => $p->reorder_point, 'requests' => $codes];
+        })->values()->all();
     }
 
     /**
@@ -161,16 +177,23 @@ class PurchaseService
             ->whereIn('i.plant_id', $plants->keys()->all())
             ->selectRaw('i.plant_id, SUM(GREATEST(0, CAST(COALESCE(i.quantity_approved, i.quantity_requested) AS SIGNED) - CAST(i.quantity_received AS SIGNED))) AS pending, GROUP_CONCAT(DISTINCT r.code) AS codes')
             ->groupBy('i.plant_id')->get()->keyBy('plant_id');
+        $adhoc = DB::table('goods_receipt_items as gi')->join('goods_receipts as g', 'g.id', '=', 'gi.goods_receipt_id')
+            ->whereNull('g.purchase_request_id')->where('g.status', GoodsReceiptStatus::Draft->value)
+            ->whereIn('gi.plant_id', $plants->keys()->all())->where('gi.quantity_received', '>', 0)
+            ->selectRaw('gi.plant_id, SUM(gi.quantity_received) AS pending, GROUP_CONCAT(DISTINCT g.code) AS codes')
+            ->groupBy('gi.plant_id')->get()->keyBy('plant_id');
         $items = [];
         foreach ($plants as $p) {
-            $need = $p->reorder_point * $targetMultiplier - $p->stock - (int) ($open->get($p->id)->pending ?? 0);
+            $incoming = (int) ($open->get($p->id)->pending ?? 0) + (int) ($adhoc->get($p->id)->pending ?? 0);
+            $need = $p->reorder_point * $targetMultiplier - $p->stock - $incoming;
             if ($need > 0) {
                 $items[$p->id] = ['quantity' => $need, 'estimated_unit_cost' => $p->cost_price];
             }
         }
         if ($items === []) {
-            $codes = $open->pluck('codes')->flatMap(fn ($c) => explode(',', (string) $c))->unique()->implode(', ');
-            throw new BusinessException("Các cây dưới ngưỡng đều đã có yêu cầu nhập đang mở đủ số lượng ({$codes}): theo dõi các yêu cầu đó thay vì lập thêm.");
+            $codes = $open->pluck('codes')->concat($adhoc->pluck('codes'))
+                ->flatMap(fn ($c) => array_filter(explode(',', (string) $c)))->unique()->implode(', ');
+            throw new BusinessException("Các cây dưới ngưỡng đều đã có yêu cầu nhập hoặc phiếu nhập lẻ đang mở đủ số lượng ({$codes}): theo dõi các phiếu đó thay vì lập thêm.");
         }
 
         return $this->createRequest($user, $items, ['reason' => 'Tự động đề xuất từ cây dưới ngưỡng tồn kho (đã trừ hàng đang đặt dở)']);
@@ -207,9 +230,12 @@ class PurchaseService
         }, 3);
     }
 
-    /** Đặt hàng với nhà cung cấp. */
+    /** Đặt hàng với nhà cung cấp (khâu tác nghiệp của NV kho; quản trị viên chỉ duyệt / từ chối / hủy). */
     public function markOrdered(PurchaseRequest $pr, Supplier $supplier, User $by): void
     {
+        if ($by->isAdmin()) {
+            throw new BusinessException('Quản trị viên chỉ duyệt yêu cầu nhập; việc đặt hàng nhà cung cấp do NV kho thực hiện.');
+        }
         if (! $supplier->is_active) {
             throw new BusinessException('Nhà cung cấp đang ngừng hợp tác.');
         }
@@ -258,6 +284,9 @@ class PurchaseService
 
     private function assertCanTransition(PurchaseRequest $pr, PurchaseRequestStatus $to, User $by): void
     {
+        if ($by->isAdmin() && in_array($to, [PurchaseRequestStatus::Submitted, PurchaseRequestStatus::Draft, PurchaseRequestStatus::Received], true)) {
+            throw new BusinessException('Quản trị viên chỉ duyệt / từ chối hoặc hủy yêu cầu nhập; các bước lập, gửi duyệt và nhận hàng do NV kho thực hiện.');
+        }
         if (! $pr->status->canTransitionTo($to)) {
             throw new BusinessException("Không thể chuyển yêu cầu {$pr->code} từ \"{$pr->status->label()}\" sang \"{$to->label()}\".");
         }
@@ -278,8 +307,8 @@ class PurchaseService
         if (! $supplier->is_active) {
             throw new BusinessException('Nhà cung cấp đang ngừng hợp tác.');
         }
-        if ($pr === null && $by->isAdmin()) {                              // phiếu lẻ: quản trị viên khác người lập nhập kho; shop có 1 quản trị viên (01/12)
-            throw new BusinessException('Phiếu nhập lẻ do NV kho lập; quản trị viên kiểm hàng rồi bấm Nhập kho.');
+        if ($by->isAdmin()) {                                               // quản trị viên chỉ duyệt YCN hoặc bấm Nhập kho phiếu lẻ; không lập phiếu nhập
+            throw new BusinessException('Phiếu nhập kho do NV kho lập khi hàng về; quản trị viên không lập phiếu nhập.');
         }
         $lines = array_filter($lines, fn ($l) => $l['quantity_received'] + ($l['quantity_rejected'] ?? 0) > 0);
         if ($lines === []) {
@@ -395,6 +424,7 @@ class PurchaseService
                 $done = $pr->items()->get()->every(fn ($i) => $i->remaining === 0);
                 $pr->update(['status' => $done ? PurchaseRequestStatus::Received : PurchaseRequestStatus::PartiallyReceived]);
             }
+            $this->margins->alertIfUnprofitable($plants, $receipt->code);      // giá vốn mới >= giá bán / giá sale -> báo quản trị viên
             if ($by !== null && $by->id !== $receipt->received_by) {            // người khác (quản trị viên) nhập kho hộ phiếu lẻ: báo người lập
                 $this->notices->notify($receipt->received_by, 'receipt', "Phiếu nhập {$receipt->code} đã được nhập kho",
                     'Hàng đã vào kho, chậu đã được phát mã: in tem rồi dán lên chậu.', route('admin.goods-receipts.show', $receipt, false));
@@ -413,6 +443,10 @@ class PurchaseService
             throw new BusinessException("Phiếu {$receipt->code} có dòng giá nhập 0đ: hủy phiếu và lập lại với giá nhập đúng.");
         }
         if ($receipt->purchase_request_id !== null) {
+            if ($user !== null && $user->isAdmin()) {
+                throw new BusinessException('Phiếu nhập theo yêu cầu đã duyệt do NV kho kiểm hàng và bấm nhập kho.');
+            }
+
             return;
         }
         if ($user === null || ! $user->isAdmin()) {
@@ -426,7 +460,7 @@ class PurchaseService
     /** Ai được bấm "Nhập kho" cho phiếu nháp này (để trang phiếu ẩn / hiện nút). */
     public function canComplete(GoodsReceipt $receipt, User $user): bool
     {
-        return $receipt->purchase_request_id !== null || ($user->isAdmin() && $user->id !== $receipt->received_by);
+        return $receipt->purchase_request_id !== null ? ! $user->isAdmin() : ($user->isAdmin() && $user->id !== $receipt->received_by);
     }
 
     public function cancelReceipt(GoodsReceipt $receipt): void

@@ -31,7 +31,9 @@
                 (d.items || []).slice().reverse().forEach(function (it) {   // cũ trước, mới sau
                     if (it.id > max) max = it.id;
                     if (window.ggToast) {
-                        window.ggToast('warning', (it.kind === 'assignment' ? 'Việc mới được giao: ' : 'Thông báo: ') + it.title, { href: list, label: 'Xem' });
+                        var openHref = d.open_url ? d.open_url.replace('__ID__', String(it.id)) : list;
+                        window.ggToast('warning', (it.kind === 'assignment' ? 'Việc mới được giao: ' : 'Thông báo: ') + it.title,
+                            { href: openHref, post: !!d.open_url, label: d.open_url ? 'Mở' : 'Xem' });
                     }
                 });
                 if (max > since) remember(max);

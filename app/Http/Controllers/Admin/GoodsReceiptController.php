@@ -25,23 +25,27 @@ class GoodsReceiptController extends Controller
     public function index(Request $request): View
     {
         $q = Search::clean($request->query('q'));                           // mã phiếu, số HĐ NCC, tên NCC hoặc mã yêu cầu
-        $status = GoodsReceiptStatus::tryFrom((string) $request->query('status'));   // vd phiếu nháp chưa nhập kho (trang Việc cần làm)
+        $status = GoodsReceiptStatus::tryFrom((string) $request->query('status'))?->value;
+        $kind = in_array($request->query('loai'), ['le', 'yeu-cau'], true) ? (string) $request->query('loai') : null;
         $receipts = GoodsReceipt::with(['supplier', 'purchaseRequest', 'receiver'])
-            ->when($status, fn ($w) => $w->where('status', $status->value))
+            ->when($status, fn ($w) => $w->where('status', $status))
+            ->when($kind === 'le', fn ($w) => $w->whereNull('purchase_request_id'))
+            ->when($kind === 'yeu-cau', fn ($w) => $w->whereNotNull('purchase_request_id'))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('code', 'like', Search::contains($q))
                 ->orWhere('supplier_invoice_no', 'like', Search::contains($q))
                 ->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', Search::contains($q)))
                 ->orWhereHas('purchaseRequest', fn ($r) => $r->where('code', 'like', Search::contains($q)))))
             ->latest('id')->paginate(20)->withQueryString();
 
-        return view('admin.goods-receipts.index', compact('receipts'));
+        return view('admin.goods-receipts.index', compact('receipts', 'status', 'kind'));
     }
 
     public function create(Request $request): RedirectResponse|View
     {
         $pr = $request->filled('purchase_request') ? PurchaseRequest::with(['items.plant', 'supplier'])->findOrFail($request->integer('purchase_request')) : null;
-        if ($pr === null && $request->user()->isAdmin()) {                   // phiếu lẻ: quản trị viên khác người lập nhập kho (shop có 1 quản trị viên)
-            return redirect()->route('admin.goods-receipts.index')->with('error', 'Phiếu nhập lẻ do NV kho lập; quản trị viên kiểm hàng rồi bấm Nhập kho.');
+        if ($request->user()->isAdmin()) {                                   // NV kho lập mọi phiếu nhập; quản trị viên chỉ duyệt YCN hoặc nhập kho phiếu lẻ
+            return redirect()->to($pr ? route('admin.purchase-requests.show', $pr) : route('admin.goods-receipts.index'))
+                ->with('error', 'Phiếu nhập kho do NV kho lập khi hàng về; quản trị viên không lập phiếu nhập.');
         }
         if ($pr && ! $pr->status->isReceivable()) {
             return redirect()->route('admin.purchase-requests.show', $pr)->with('error', "Yêu cầu {$pr->code} chưa đặt hàng nhà cung cấp hoặc đã đóng.");

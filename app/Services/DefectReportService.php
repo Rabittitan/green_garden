@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DefectReportStatus;
+use App\Enums\GoodsReceiptStatus;
 use App\Enums\PlantUnitEventType;
 use App\Enums\PlantUnitStatus;
 use App\Enums\StockMovementType;
@@ -202,12 +203,12 @@ class DefectReportService
                 /** @var PlantUnit $unit */
                 $unit = $units[$item->plant_unit_id];
                 $returned = $this->returnedLine($unit);
-                if ($returned !== null) {                                        // chậu hàng hoàn: về kho rồi xuất hủy (tồn không đổi)
+                if ($returned !== null) {                                        // chậu hàng hoàn: về kho rồi xuất hủy (tồn & giá vốn kệ không đổi)
                     $plant = $plants[$item->plant_id];
                     $this->inventory->move($plant, StockMovementType::SaleReturn, 1, orderItem: $returned, unitCost: $returned->unit_cost,
-                        note: "Phiếu báo lỗi {$r->code}: hàng hoàn về kho để xuất hủy", by: $admin->id, units: new Collection([$unit]));
+                        note: "Phiếu báo lỗi {$r->code}: hàng hoàn về kho để xuất hủy", by: $admin->id, units: new Collection([$unit]), recalcCost: false);
                     $movement = $this->inventory->move($plant, StockMovementType::Damage, -1, orderItem: $returned, unitCost: $returned->unit_cost,
-                        note: "Phiếu báo lỗi {$r->code}: ".$item->typeLabel(), by: $admin->id, units: new Collection([$unit]), defectItem: $item);
+                        note: "Phiếu báo lỗi {$r->code}: ".$item->typeLabel(), by: $admin->id, units: new Collection([$unit]), defectItem: $item, recalcCost: false);
                     $item->forceFill(['unit_cost' => $movement->unit_cost])->save();
 
                     continue;
@@ -268,7 +269,8 @@ class DefectReportService
      * theo loại lỗi / cây / nhà cung cấp (theo phiếu nhập của từng chậu), kèm giá trị thiệt hại theo giá vốn.
      *
      * @return array{qty: int, loss: int, byType: array<string, array{label: string, qty: int, loss: int}>,
-     *     byPlant: list<array{name: string, qty: int, loss: int}>, bySupplier: list<array{name: string, qty: int, loss: int}>}
+     *     byPlant: list<array{name: string, qty: int, loss: int}>, bySupplier: list<array{name: string, qty: int, loss: int}>,
+     *     supplierQuality: list<array{name: string, rejected: int, returned: int, return_amount: int, written_off: int, total: int}>}
      */
     public function summary(Carbon $fromUtc, Carbon $toUtc): array
     {
@@ -283,7 +285,7 @@ class DefectReportService
             ->where('e.type', PlantUnitEventType::Damaged->value)->whereIn('e.stock_movement_id', $movements->modelKeys())
             ->get(['e.stock_movement_id', 's.name']);
 
-        $out = ['qty' => 0, 'loss' => 0, 'byType' => [], 'byPlant' => [], 'bySupplier' => []];
+        $out = ['qty' => 0, 'loss' => 0, 'byType' => [], 'byPlant' => [], 'bySupplier' => [], 'supplierQuality' => []];
         $add = function (array &$bucket, string $key, string $label, int $qty, int $loss) {
             $bucket[$key] ??= ['name' => $label, 'label' => $label, 'qty' => 0, 'loss' => 0];
             $bucket[$key]['qty'] += $qty;
@@ -291,6 +293,10 @@ class DefectReportService
         };
         $byPlant = [];
         $bySupplier = [];
+        $quality = [];
+        $ensureQuality = function (string $name) use (&$quality): void {
+            $quality[$name] ??= ['name' => $name, 'rejected' => 0, 'returned' => 0, 'return_amount' => 0, 'written_off' => 0, 'total' => 0];
+        };
         foreach ($movements as $m) {
             $qty = -$m->quantity;
             $loss = $qty * (int) $m->unit_cost;
@@ -306,6 +312,10 @@ class DefectReportService
             $names = $suppliers->where('stock_movement_id', $m->id)->pluck('name')->all();
             foreach ($names === [] ? array_fill(0, $qty, null) : $names as $name) {                   // mỗi chậu tính 1 lần
                 $add($bySupplier, (string) ($name ?? ''), $name ?? 'Không rõ (tồn cũ / tồn đầu kỳ)', 1, (int) $m->unit_cost);
+                if ($type === 'supplier' && $name !== null) {
+                    $ensureQuality($name);
+                    $quality[$name]['written_off']++;
+                }
             }
         }
         $byLoss = fn (array $a, array $b) => $b['loss'] <=> $a['loss'];      // thiệt hại lớn trước
@@ -315,6 +325,41 @@ class DefectReportService
             usort($rows, $byLoss);
             $out[$key] = array_map(fn ($r) => ['name' => $r['name'], 'qty' => $r['qty'], 'loss' => $r['loss']], $rows);
         }
+
+        // Tổng hợp chất lượng nguồn hàng theo NCC qua cả 3 cửa: loại ngay lúc nhập + trả NCC + xuất hủy lỗi từ NCC
+        $rejectedRows = DB::table('goods_receipt_items as gi')
+            ->join('goods_receipts as g', 'g.id', '=', 'gi.goods_receipt_id')
+            ->join('suppliers as s', 's.id', '=', 'g.supplier_id')
+            ->where('g.status', GoodsReceiptStatus::Completed->value)
+            ->where('g.received_at', '>=', $fromUtc)->where('g.received_at', '<', $toUtc)
+            ->where('gi.quantity_rejected', '>', 0)
+            ->groupBy('s.id', 's.name')->selectRaw('s.name, SUM(gi.quantity_rejected) AS qty')->get();
+        foreach ($rejectedRows as $row) {
+            $ensureQuality((string) $row->name);
+            $quality[(string) $row->name]['rejected'] += (int) $row->qty;
+        }
+
+        $returnedRows = DB::table('stock_movements as sm')
+            ->join('receipt_adjustment_items as ai', 'ai.id', '=', 'sm.receipt_adjustment_item_id')
+            ->join('receipt_adjustments as a', 'a.id', '=', 'ai.receipt_adjustment_id')
+            ->join('goods_receipts as g', 'g.id', '=', 'a.goods_receipt_id')
+            ->join('suppliers as s', 's.id', '=', 'g.supplier_id')
+            ->where('sm.type', StockMovementType::SupplierReturn->value)
+            ->where('sm.created_at', '>=', $fromUtc)->where('sm.created_at', '<', $toUtc)
+            ->groupBy('s.id', 's.name')->selectRaw('s.name, SUM(-sm.quantity) AS qty, SUM(-sm.quantity * COALESCE(sm.unit_cost, 0)) AS amount')->get();
+        foreach ($returnedRows as $row) {
+            $ensureQuality((string) $row->name);
+            $quality[(string) $row->name]['returned'] += (int) $row->qty;
+            $quality[(string) $row->name]['return_amount'] += (int) $row->amount;
+        }
+
+        foreach ($quality as &$qRow) {
+            $qRow['total'] = $qRow['rejected'] + $qRow['returned'] + $qRow['written_off'];
+        }
+        unset($qRow);
+        $qualityList = array_values($quality);
+        usort($qualityList, fn (array $a, array $b) => [$b['total'], $b['written_off']] <=> [$a['total'], $a['written_off']]);
+        $out['supplierQuality'] = $qualityList;
 
         return $out;
     }

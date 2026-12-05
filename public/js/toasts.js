@@ -31,10 +31,19 @@
                 + '<button type="button" class="gg-toast-close" data-toast-close aria-label="Đóng thông báo">&times;</button>';
             t.querySelector('.gg-toast-text').textContent = text;
             if (link && link.href) {
-                var a = document.createElement('a');
-                a.href = link.href; a.textContent = link.label || 'Xem'; a.className = 'gg-toast-link';
                 t.querySelector('.gg-toast-text').appendChild(document.createTextNode(' '));
-                t.querySelector('.gg-toast-text').appendChild(a);
+                var csrf = document.querySelector('meta[name="csrf-token"]');
+                if (link.post && csrf && csrf.content) {
+                    var f = document.createElement('form'), b = document.createElement('button'), h = document.createElement('input');
+                    f.method = 'POST'; f.action = link.href; f.className = 'd-inline';
+                    h.type = 'hidden'; h.name = '_token'; h.value = csrf.content;
+                    b.type = 'submit'; b.className = 'gg-toast-link border-0 bg-transparent p-0'; b.textContent = link.label || 'Mở';
+                    f.appendChild(h); f.appendChild(b); t.querySelector('.gg-toast-text').appendChild(f);
+                } else {
+                    var a = document.createElement('a');
+                    a.href = link.href; a.textContent = link.label || 'Xem'; a.className = 'gg-toast-link';
+                    t.querySelector('.gg-toast-text').appendChild(a);
+                }
             }
             box.appendChild(t); arm(t);
         };

@@ -7,6 +7,13 @@
     xem báo cáo thiếu / thừa theo số lượng và giá trị. Bấm <strong>Chốt phiếu</strong> thì kho mới điều chỉnh theo chênh lệch (có ghi vào sổ kho, trỏ về phiếu).
     Hàng bán / nhập trong lúc đang đếm vẫn được tính đúng.</p>
 @include('admin.partials.list-search', ['placeholder' => 'Mã phiếu kiểm kê, ghi chú…'])
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; $status = $status ?? null; @endphp
+<div class="mb-3 d-flex flex-wrap gap-1">
+    <a href="{{ route('admin.stock-counts.index', array_filter(['q' => $qKeep])) }}" class="btn btn-sm {{ $status === null ? 'btn-dark' : 'btn-outline-dark' }}">Tất cả</a>
+    @foreach(\App\Enums\StockCountStatus::cases() as $cs)
+        <a href="{{ route('admin.stock-counts.index', array_filter(['status' => $cs->value, 'q' => $qKeep])) }}" class="btn btn-sm {{ $status === $cs->value ? 'btn-success' : 'btn-outline-success' }}">{{ $cs->label() }}</a>
+    @endforeach
+</div>
 @if(auth()->user()->isAdmin())
 <p class="alert alert-info small" data-testid="count-admin-hint"><i class="fa fa-user-shield"></i> NV kho lập phiếu và quét chậu; quản trị viên mở phiếu, kiểm rồi bấm <strong>Chốt phiếu</strong>
     (người chốt luôn khác người lập).</p>

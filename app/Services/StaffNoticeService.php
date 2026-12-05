@@ -23,7 +23,11 @@ use Throwable;
  */
 class StaffNoticeService
 {
-    /** Loại việc => nhóm quyền cần có để làm (null = ai cũng làm được) + trang để bắt tay vào làm. */
+    /**
+     * Loại việc => nhóm quyền cần có để làm (1 nhóm, danh sách có 1-trong-các nhóm, hoặc null = ai cũng làm được) + trang đích.
+     *
+     * @var array<string, array{0: StaffPermission|list<StaffPermission>|null, 1: string|null}>
+     */
     public const CATEGORY_TARGETS = [
         'stock_count' => [StaffPermission::Inventory, 'admin.stock-counts.index'],
         'flash_sale' => [StaffPermission::FlashSales, 'admin.flash-sales.create'],
@@ -32,7 +36,7 @@ class StaffNoticeService
         'defect' => [StaffPermission::Inventory, 'admin.defect-reports.create'],
         'adjustment' => [StaffPermission::Purchasing, 'admin.receipt-adjustments.index'],
         'catalog' => [StaffPermission::Catalog, 'admin.plants.index'],
-        'order' => [null, 'admin.orders.index'],
+        'order' => [[StaffPermission::Orders, StaffPermission::Fulfillment], 'admin.orders.index'],
         'other' => [null, null],
     ];
 
@@ -56,9 +60,12 @@ class StaffNoticeService
             throw new BusinessException('Người nhận phải là nhân viên đang hoạt động.');
         }
         if ($permission !== null) {
-            $able = $recipients->filter(fn (User $u) => $u->hasPermission($permission));
+            $perms = is_array($permission) ? $permission : [$permission];
+            $permValues = array_map(fn (StaffPermission $p) => $p->value, $perms);
+            $able = $recipients->filter(fn (User $u) => $u->hasAnyPermission(...$permValues));
             if ($data['audience'] === 'user' && $able->isEmpty()) {
-                throw new BusinessException("{$recipients->first()?->name} không có quyền \"{$permission->label()}\" nên không làm được việc này.");
+                $labels = implode(' / ', array_map(fn (StaffPermission $p) => '"'.$p->label().'"', $perms));
+                throw new BusinessException("{$recipients->first()?->name} không có quyền {$labels} nên không làm được việc này.");
             }
             $recipients = $able;
         }
@@ -97,17 +104,40 @@ class StaffNoticeService
                 if ($user === null || ! $user->is_active || ! $user->role->isEmployee()) {
                     return;                                                   // chỉ báo nhân viên đang làm việc
                 }
-                DB::transaction(function () use ($user, $category, $title, $body, $url) {
-                    $notice = new StaffNotice(['category' => $category, 'title' => mb_substr($title, 0, 150), 'body' => $body,
-                        'url' => $url !== null && str_starts_with($url, '/admin') ? $url : null, 'audience' => 'user']);
-                    $notice->kind = 'auto';
-                    $notice->save();
-                    $notice->recipients()->create(['user_id' => $user->id]);
-                }, 3);
+                $this->writeAutoNotice($user, $category, $title, $body, $url);
             } catch (Throwable $e) {
                 report($e);
             }
         });
+    }
+
+    /**
+     * Báo tự động cho mọi quản trị viên đang hoạt động (vd giá vốn bình quân sau nhập kho tăng vượt giá bán / giá flash sale).
+     * Ghi sau khi giao dịch nghiệp vụ commit; lỗi chỉ ghi log.
+     */
+    public function notifyAdmins(string $category, string $title, ?string $body = null, ?string $url = null): void
+    {
+        DB::afterCommit(function () use ($category, $title, $body, $url) {
+            try {
+                $admins = User::where('role', UserRole::Admin->value)->where('is_active', true)->orderBy('id')->get();
+                foreach ($admins as $admin) {
+                    $this->writeAutoNotice($admin, $category, $title, $body, $url);
+                }
+            } catch (Throwable $e) {
+                report($e);
+            }
+        });
+    }
+
+    private function writeAutoNotice(User $user, string $category, string $title, ?string $body, ?string $url): void
+    {
+        DB::transaction(function () use ($user, $category, $title, $body, $url) {
+            $notice = new StaffNotice(['category' => $category, 'title' => mb_substr($title, 0, 150), 'body' => $body,
+                'url' => $url !== null && str_starts_with($url, '/admin') ? $url : null, 'audience' => 'user']);
+            $notice->kind = 'auto';
+            $notice->save();
+            $notice->recipients()->create(['user_id' => $user->id]);
+        }, 3);
     }
 
     /** Đánh dấu đã xem (chỉ dòng của chính mình). */

@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Coupon;
 use App\Models\MembershipTier;
 use App\Models\Plant;
+use App\Services\Coupons\GiftTerms;
 use App\Services\CouponService;
 use App\Support\Search;
 use Illuminate\Contracts\View\View;
@@ -146,7 +147,7 @@ class CouponController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],
             'type' => ['required', Rule::enum(CouponType::class)],
-            'value' => ['required', 'integer', 'min:0'],
+            'value' => ['nullable', 'integer', 'min:0'],
             'max_discount_amount' => ['nullable', 'integer', 'min:1'],
             'min_order_amount' => ['required', 'integer', 'min:0'],
             'scope' => ['required', Rule::enum(CouponScope::class)],
@@ -165,12 +166,10 @@ class CouponController extends Controller
         $v = validator($data, []);
         $locked = $coupon?->isLocked() ?? false;
         $v->after(function (Validator $v) use ($data, $locked) {
-            match ($data['type']) {
-                'percent' => ($data['value'] < 1 || $data['value'] > 100) && $v->errors()->add('value', 'Giảm theo % phải từ 1 đến 100.'),
-                'fixed' => $data['value'] < 1 && $v->errors()->add('value', 'Số tiền giảm phải lớn hơn 0.'),
-                'free_shipping' => $data['scope'] !== 'order' && $v->errors()->add('scope', 'Mã miễn phí ship chỉ áp cho cả đơn.'),
-                default => null,
-            };
+            GiftTerms::validateDiscount($v, $data['type'], $data['value'] ?? 0);
+            if ($data['type'] === CouponType::FreeShipping->value && $data['scope'] !== CouponScope::Order->value) {
+                $v->errors()->add('scope', 'Mã miễn phí ship chỉ áp cho cả đơn.');
+            }
             if ($locked) {
                 return;                                                     // phạm vi đã khóa, giữ nguyên danh sách cũ
             }
@@ -184,7 +183,7 @@ class CouponController extends Controller
         $v->validate();
 
         $attrs = Arr::except($data, ['plant_ids', 'category_ids']);
-        $attrs['value'] = $data['type'] === 'free_shipping' ? 0 : (int) $data['value'];
+        $attrs['value'] = $data['type'] === CouponType::FreeShipping->value ? 0 : (int) ($data['value'] ?? 0);
         $attrs['combinable_with_tier'] = $request->boolean('combinable_with_tier');
         $attrs['first_order_only'] = $request->boolean('first_order_only');
         $attrs['is_active'] = $request->boolean('is_active');

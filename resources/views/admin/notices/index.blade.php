@@ -13,9 +13,10 @@
 </div>
 
 @include('admin.partials.list-search', ['placeholder' => 'Tìm trong tiêu đề, nội dung…'])
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; @endphp
 <div class="d-flex flex-wrap gap-2 mb-3">
     @foreach(\App\Http\Controllers\Admin\NoticeController::FILTERS as $key => $label)
-        <a href="{{ route('admin.notices.index', ['loc' => $key]) }}" class="btn btn-sm {{ $filter === $key ? 'btn-success' : 'btn-outline-secondary' }}">{{ $label }}</a>
+        <a href="{{ route('admin.notices.index', array_filter(['loc' => $key, 'q' => $qKeep])) }}" class="btn btn-sm {{ $filter === $key ? 'btn-success' : 'btn-outline-secondary' }}">{{ $label }}</a>
     @endforeach
 </div>
 

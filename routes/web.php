@@ -43,10 +43,12 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PlantController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\SitemapController;
 use Illuminate\Support\Facades\Route;
 
 // ===== KHÁCH VÃNG LAI =====
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/cay-canh', [PlantController::class, 'index'])->name('plants.index');
 Route::get('/cay-canh/goi-y', [PlantController::class, 'suggest'])->name('plants.suggest')->middleware('throttle:90,1');   // gợi ý khi đang gõ
 Route::get('/cay-canh/{id}', [PlantController::class, 'show'])->name('plants.show');
@@ -61,7 +63,7 @@ Route::post('/gio-hang/xoa/{id}', [CartController::class, 'remove'])->whereNumbe
 
 // ===== CỔNG THANH TOÁN =====
 // IPN: VNPay gọi server -> server. Không đăng nhập, không CSRF (GET). Nơi DUY NHẤT ghi nhận tiền.
-Route::get('/thanh-toan/vnpay/ipn', [PaymentController::class, 'vnpayIpn'])->name('payment.vnpay.ipn');
+Route::get('/thanh-toan/vnpay/ipn', [PaymentController::class, 'vnpayIpn'])->name('payment.vnpay.ipn')->middleware('throttle:180,1');
 // Cổng giả lập cho dev (PAYMENT_GATEWAY=fake), tự trả 404 khi dùng VNPay thật
 Route::get('/thanh-toan/gia-lap', [PaymentController::class, 'fakeShow'])->name('payment.fake.show');
 Route::post('/thanh-toan/gia-lap', [PaymentController::class, 'fakeSubmit'])->name('payment.fake.submit');
@@ -156,10 +158,13 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/tim-kiem', [AdminSearchController::class, 'index'])->name('search');
     Route::get('/tim-kiem/goi-y', [AdminSearchController::class, 'suggest'])->name('search.suggest')->middleware('throttle:120,1');
 
-    // Từng chậu: kiểm tra mã khi quét (giao hàng, báo lỗi, kiểm kê) + in tem (phiếu nhập, kho). Chỉ đọc.
-    Route::get('/units/check', [AdminPlantUnitController::class, 'check'])->name('units.check');
-    Route::get('/units/labels', [AdminPlantUnitController::class, 'labels'])->name('units.labels');
-    Route::post('/units/labels/printed', [AdminPlantUnitController::class, 'markPrinted'])->name('units.labels-printed');
+    // Từng chậu: kiểm tra mã khi quét (giao hàng, báo lỗi, kiểm kê, điều chỉnh nhập) + in tem (phiếu nhập, kho).
+    Route::get('/units/check', [AdminPlantUnitController::class, 'check'])
+        ->middleware(['admin:fulfillment,inventory,purchasing', 'throttle:120,1'])->name('units.check');
+    Route::middleware('admin:inventory,purchasing')->group(function () {
+        Route::get('/units/labels', [AdminPlantUnitController::class, 'labels'])->name('units.labels');
+        Route::post('/units/labels/printed', [AdminPlantUnitController::class, 'markPrinted'])->name('units.labels-printed');
+    });
 
     // Cây cảnh (01/12): nhân viên nhóm Cây cảnh xem + sửa thông tin mô tả; thêm / xóa cây (và giá, phí ship, bật tắt bán) chỉ quản trị viên
     Route::middleware('admin:catalog')->group(function () {
@@ -194,7 +199,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
 
     Route::middleware('admin:inventory')->group(function () {
         Route::get('/inventory', [AdminInventoryController::class, 'index'])->name('inventory.index');
-        Route::get('/inventory/goi-y', [AdminInventoryController::class, 'suggest'])->name('inventory.suggest');   // gợi ý khi gõ ô tìm
+        Route::get('/inventory/goi-y', [AdminInventoryController::class, 'suggest'])->name('inventory.suggest')->middleware('throttle:120,1');   // gợi ý khi gõ ô tìm
         Route::get('/inventory/{plant}', [AdminInventoryController::class, 'show'])->name('inventory.show');
         Route::get('/units', [AdminPlantUnitController::class, 'index'])->name('units.index');
         // Phiếu báo hàng lỗi: nhân viên lập (quét chậu lỗi), quản trị viên duyệt ở nhóm admin:admin bên dưới
@@ -205,12 +210,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         Route::post('/stock-counts/{stockCount}/scan', [AdminStockCountController::class, 'scan'])->name('stock-counts.scan');
     });
 
-    // Đánh giá + hỏi đáp
+    // Đánh giá + hỏi đáp (gỡ đánh giá thống nhất qua "Từ chối" kèm lý do; không xóa mềm để tránh khách tự đăng đè không qua duyệt)
     Route::middleware('admin:reviews')->group(function () {
         Route::get('/reviews', [AdminReviewController::class, 'index'])->name('reviews.index');
         Route::post('/reviews/{review}/moderate', [AdminReviewController::class, 'moderate'])->name('reviews.moderate');
         Route::post('/reviews/{review}/reply', [AdminReviewController::class, 'reply'])->name('reviews.reply');
-        Route::delete('/reviews/{review}', [AdminReviewController::class, 'destroy'])->name('reviews.destroy');
         Route::get('/comments', [AdminCommentController::class, 'index'])->name('comments.index');
         Route::post('/comments/{comment}/reply', [AdminCommentController::class, 'reply'])->name('comments.reply');
         Route::post('/comments/{comment}/toggle', [AdminCommentController::class, 'toggle'])->name('comments.toggle');

@@ -7,10 +7,11 @@
     bớt chậu ghi nhập thừa, sửa giá nhập hoặc nhà cung cấp ghi nhầm. Quản trị viên (khác người lập) duyệt thì kho, giá vốn và phiếu nhập mới đổi.</p>
 
 @include('admin.partials.list-search', ['placeholder' => 'Mã phiếu điều chỉnh hoặc mã phiếu nhập…'])
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; @endphp
 <div class="d-flex flex-wrap gap-2 mb-3">
-    <a href="{{ route('admin.receipt-adjustments.index') }}" class="btn btn-sm {{ $status === null ? 'btn-success' : 'btn-outline-secondary' }}">Tất cả</a>
+    <a href="{{ route('admin.receipt-adjustments.index', array_filter(['q' => $qKeep])) }}" class="btn btn-sm {{ $status === null ? 'btn-success' : 'btn-outline-secondary' }}">Tất cả</a>
     @foreach(\App\Enums\ReceiptAdjustmentStatus::cases() as $s)
-        <a href="{{ route('admin.receipt-adjustments.index', ['status' => $s->value]) }}" class="btn btn-sm {{ $status === $s->value ? 'btn-success' : 'btn-outline-secondary' }}">{{ $s->label() }} ({{ $counts[$s->value] ?? 0 }})</a>
+        <a href="{{ route('admin.receipt-adjustments.index', array_filter(['status' => $s->value, 'q' => $qKeep])) }}" class="btn btn-sm {{ $status === $s->value ? 'btn-success' : 'btn-outline-secondary' }}">{{ $s->label() }} ({{ $counts[$s->value] ?? 0 }})</a>
     @endforeach
 </div>
 

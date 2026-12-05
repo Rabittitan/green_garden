@@ -4,10 +4,11 @@
 @section('content')
 @php
     $me = auth()->user();
-    $pots = $adj->items->whereIn('kind', ['return', 'excess']);
-    $prices = $adj->items->where('kind', 'price');
+    $pots = $adj->items->whereIn('kind', \App\Enums\ReceiptAdjustmentKind::perPot());
+    $prices = $adj->items->where('kind', \App\Enums\ReceiptAdjustmentKind::Price);
     $approved = $adj->status === \App\Enums\ReceiptAdjustmentStatus::Approved;
     $value = $pots->sum('old_unit_cost');
+    $canSeeUnits = $me->hasPermission('inventory');
 @endphp
 <a href="{{ route('admin.receipt-adjustments.index') }}" class="text-green text-decoration-none"><i class="fa fa-arrow-left"></i> Điều chỉnh nhập / trả NCC</a>
 <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mb-1">
@@ -27,7 +28,7 @@
                     <tbody>
                         @foreach($pots as $item)
                             <tr>
-                                <td data-label="Chậu"><a href="{{ route('admin.units.index', ['ma' => $item->unit?->code]) }}"><code>{{ $item->unit?->displayCode() }}</code></a></td>
+                                <td data-label="Chậu">@if($canSeeUnits)<a href="{{ route('admin.units.index', ['ma' => $item->unit?->code]) }}"><code>{{ $item->unit?->displayCode() }}</code></a>@else<code>{{ $item->unit?->displayCode() }}</code>@endif</td>
                                 <td data-label="Cây">{{ $item->plant->name }}</td>
                                 <td data-label="Loại">{{ $item->kindLabel() }}</td>
                                 <td data-label="Ghi chú">{{ $item->note ?? '—' }}</td>
@@ -74,9 +75,13 @@
             @if($me->isAdmin() && $me->id !== $adj->created_by)
                 <form method="POST" action="{{ route('admin.receipt-adjustments.approve', $adj) }}" class="gg-panel gg-panel-body mb-3"
                       onsubmit="return confirm('Duyệt phiếu {{ $adj->code }}? Kho, giá vốn và phiếu nhập sẽ được điều chỉnh, không hoàn tác được.')">@csrf
+                    @php
+                        $returnCount = $pots->where('kind', \App\Enums\ReceiptAdjustmentKind::Return)->count();
+                        $excessCount = $pots->where('kind', \App\Enums\ReceiptAdjustmentKind::Excess)->count();
+                    @endphp
                     <ul class="small mb-2 ps-3">
-                        @if($pots->where('kind', 'return')->isNotEmpty())<li>Trừ kho {{ $pots->where('kind', 'return')->count() }} chậu trả NCC (theo giá nhập của lô).</li>@endif
-                        @if($pots->where('kind', 'excess')->isNotEmpty())<li>Hủy mã {{ $pots->where('kind', 'excess')->count() }} chậu ghi thừa, bớt số đã nhận của phiếu nhập{{ $adj->receipt->purchaseRequest ? ' và yêu cầu nhập' : '' }}.</li>@endif
+                        @if($returnCount > 0)<li>Trừ kho {{ $returnCount }} chậu trả NCC (theo giá nhập của lô).</li>@endif
+                        @if($excessCount > 0)<li>Hủy mã {{ $excessCount }} chậu ghi thừa, bớt số đã nhận của phiếu nhập{{ $adj->receipt->purchaseRequest ? ' và yêu cầu nhập' : '' }}.</li>@endif
                         @if($prices->isNotEmpty())<li>Sửa giá nhập {{ $prices->count() }} dòng, tính lại giá vốn cho chậu còn trong kho.</li>@endif
                         @if($adj->new_supplier_id)<li>Đổi nhà cung cấp của phiếu nhập.</li>@endif
                     </ul>

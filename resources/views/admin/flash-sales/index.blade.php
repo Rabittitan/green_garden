@@ -11,6 +11,14 @@
 <p class="small text-muted">Nhân viên tạo đợt sale (khung giờ, cây, giá sale, số suất) rồi gửi duyệt; quản trị viên duyệt hoặc từ chối.
     Trong khung giờ, khách mua theo giá sale và <strong>vẫn được</strong> ưu đãi hạng + mã giảm giá. Hết suất thì về giá thường.</p>
 @include('admin.partials.list-search', ['placeholder' => 'Tên đợt sale hoặc tên cây…'])
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; $status = $status ?? null; @endphp
+<div class="mb-3 d-flex flex-wrap gap-1">
+    <a href="{{ route('admin.flash-sales.index', array_filter(['q' => $qKeep])) }}" class="btn btn-sm {{ $status === null ? 'btn-dark' : 'btn-outline-dark' }}">Tất cả</a>
+    <a href="{{ route('admin.flash-sales.index', array_filter(['status' => 'can-sua', 'q' => $qKeep])) }}" class="btn btn-sm {{ $status === 'can-sua' ? 'btn-success' : 'btn-outline-success' }}">Nháp / bị từ chối</a>
+    @foreach(\App\Enums\FlashSaleStatus::cases() as $fs)
+        <a href="{{ route('admin.flash-sales.index', array_filter(['status' => $fs->value, 'q' => $qKeep])) }}" class="btn btn-sm {{ $status === $fs->value ? 'btn-success' : 'btn-outline-success' }}">{{ $fs->label() }}</a>
+    @endforeach
+</div>
 <div class="table-responsive">
 <table class="table bg-white shadow-sm align-middle gg-table-stack">
     <thead class="table-success"><tr><th>Đợt sale</th><th>Khung giờ</th><th>Số cây</th><th>Trạng thái</th><th>Người tạo</th><th></th></tr></thead>

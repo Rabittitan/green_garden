@@ -4,9 +4,10 @@
 @section('content')
 <h4 class="text-green fw-bold mb-3"><i class="fa fa-comments"></i> Hỏi đáp & bình luận</h4>
 @include('admin.partials.list-search', ['placeholder' => 'Nội dung câu hỏi, tên khách…'])
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; @endphp
 <div class="mb-3 d-flex gap-1">
     @foreach(['unanswered' => 'Chưa trả lời', 'hidden' => 'Đã ẩn', 'all' => 'Tất cả'] as $v => $l)
-        <a href="{{ route('admin.comments.index', ['filter' => $v]) }}" class="btn btn-sm {{ $filter === $v ? 'btn-success' : 'btn-outline-success' }}">{{ $l }}</a>
+        <a href="{{ route('admin.comments.index', array_filter(['filter' => $v, 'q' => $qKeep])) }}" class="btn btn-sm {{ $filter === $v ? 'btn-success' : 'btn-outline-success' }}">{{ $l }}</a>
     @endforeach
 </div>
 @forelse($comments as $c)

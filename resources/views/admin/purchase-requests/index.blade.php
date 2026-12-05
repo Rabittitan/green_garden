@@ -15,10 +15,12 @@
     @endif
 </div>
 @include('admin.partials.list-search', ['placeholder' => 'Mã yêu cầu, tên cây hoặc SKU…'])
+@php $qKeep = \App\Support\Search::clean(request('q')) ?: null; $status = $status ?? request('status'); @endphp
 <div class="mb-3 d-flex flex-wrap gap-1">
-    <a href="{{ route('admin.purchase-requests.index') }}" class="btn btn-sm {{ request('status') ? 'btn-outline-dark' : 'btn-dark' }}">Tất cả</a>
+    <a href="{{ route('admin.purchase-requests.index', array_filter(['q' => $qKeep])) }}" class="btn btn-sm {{ $status ? 'btn-outline-dark' : 'btn-dark' }}">Tất cả</a>
+    <a href="{{ route('admin.purchase-requests.index', array_filter(['status' => 'cho-hang', 'q' => $qKeep])) }}" class="btn btn-sm {{ $status === 'cho-hang' ? 'btn-success' : 'btn-outline-success' }}">Chờ hàng về</a>
     @foreach(\App\Enums\PurchaseRequestStatus::cases() as $st)
-        <a href="{{ route('admin.purchase-requests.index', ['status' => $st->value]) }}" class="btn btn-sm {{ request('status') === $st->value ? 'btn-success' : 'btn-outline-success' }}">{{ $st->label() }}</a>
+        <a href="{{ route('admin.purchase-requests.index', array_filter(['status' => $st->value, 'q' => $qKeep])) }}" class="btn btn-sm {{ $status === $st->value ? 'btn-success' : 'btn-outline-success' }}">{{ $st->label() }}</a>
     @endforeach
 </div>
 <table class="table bg-white shadow-sm align-middle">

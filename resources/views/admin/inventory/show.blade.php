@@ -41,6 +41,11 @@
     </div>
 </div>
 
+@php
+    $me = auth()->user();
+    $canSeeOrders = $me->hasAnyPermission('orders', 'fulfillment');
+    $canSeePurchasing = $me->hasPermission('purchasing');
+@endphp
 <table class="table bg-white shadow-sm align-middle small">
     <thead class="table-success"><tr><th>Thời gian</th><th>Loại</th><th class="text-end">SL</th><th class="text-end">Tồn sau</th><th class="text-end">Giá vốn</th><th>Chứng từ</th><th>Người thực hiện / ghi chú</th></tr></thead>
     <tbody>
@@ -52,10 +57,10 @@
                 <td class="text-end">{{ $m->stock_after }}</td>
                 <td class="text-end">@money($m->unit_cost)</td>
                 <td>
-                    @if($m->orderItem) <a href="{{ route('admin.orders.show', $m->orderItem->order) }}">{{ $m->orderItem->order->code }}</a>
-                    @elseif($m->goodsReceiptItem) <a href="{{ route('admin.goods-receipts.show', $m->goodsReceiptItem->receipt) }}">{{ $m->goodsReceiptItem->receipt->code }}</a>
+                    @if($m->orderItem) @if($canSeeOrders)<a href="{{ route('admin.orders.show', $m->orderItem->order) }}">{{ $m->orderItem->order->code }}</a>@else{{ $m->orderItem->order->code }}@endif
+                    @elseif($m->goodsReceiptItem) @if($canSeePurchasing)<a href="{{ route('admin.goods-receipts.show', $m->goodsReceiptItem->receipt) }}">{{ $m->goodsReceiptItem->receipt->code }}</a>@else{{ $m->goodsReceiptItem->receipt->code }}@endif
                     @elseif($m->defectItem) <a href="{{ route('admin.defect-reports.show', $m->defectItem->defect_report_id) }}">Phiếu báo lỗi</a>
-                    @elseif($m->adjustmentItem) <a href="{{ route('admin.receipt-adjustments.show', $m->adjustmentItem->receipt_adjustment_id) }}">Phiếu điều chỉnh nhập</a> @endif
+                    @elseif($m->adjustmentItem) @if($canSeePurchasing)<a href="{{ route('admin.receipt-adjustments.show', $m->adjustmentItem->receipt_adjustment_id) }}">Phiếu điều chỉnh nhập</a>@else Phiếu điều chỉnh nhập @endif @endif
                 </td>
                 <td>{{ $m->creator?->name }} {{ $m->note ? '· '.$m->note : '' }}</td>
             </tr>

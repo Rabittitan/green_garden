@@ -1,6 +1,6 @@
 {{-- Biến: $member (User). Tạo mới: có email + mật khẩu bắt buộc; sửa: mật khẩu để trống = giữ nguyên --}}
 @php
-    $granted = old('permissions', $member->permissions ?? \App\Enums\StaffPermission::values());
+    $granted = session()->hasOldInput() ? (array) old('permissions', []) : ($member->permissions ?? \App\Enums\StaffPermission::values());
     $role = old('role', ($member->role ?? \App\Enums\UserRole::Staff)->value);
 @endphp
 <div class="row g-4">

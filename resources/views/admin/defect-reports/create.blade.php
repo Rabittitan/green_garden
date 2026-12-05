@@ -4,7 +4,12 @@
 @section('content')
 <a href="{{ route('admin.defect-reports.index') }}" class="text-green text-decoration-none"><i class="fa fa-arrow-left"></i> Phiếu báo lỗi</a>
 <h4 class="fw-bold mt-2 mb-1">Lập phiếu báo lỗi</h4>
-<p class="small text-muted">Quét tem QR của <strong>từng chậu lỗi</strong> đang trong kho rồi chọn loại lỗi. Gửi phiếu xong, quản trị viên duyệt thì chậu mới bị xuất hủy.</p>
+<p class="small text-muted mb-2">Quét tem QR của <strong>từng chậu lỗi</strong> đang trong kho rồi chọn loại lỗi. Gửi phiếu xong, quản trị viên duyệt thì chậu mới bị xuất hủy.</p>
+<div class="alert alert-light border small py-2 mb-3" data-testid="defect-vs-return-hint">
+    <i class="fa fa-circle-info text-green"></i> <strong>Phân biệt với trả hàng nhà cung cấp:</strong>
+    Phiếu báo lỗi dùng cho chậu <strong>xuất hủy tại shop</strong> (kể cả mục <em>Lỗi từ nhà cung cấp</em> khi không trả lại được, shop chịu thiệt hại giá vốn).
+    Nếu chậu mới nhập mà <strong>nhà cung cấp đồng ý nhận lại / trừ tiền hóa đơn</strong>, hãy mở <em>Phiếu nhập kho</em> của lô đó và bấm <strong>Lập phiếu điều chỉnh → Trả nhà cung cấp</strong>.
+</div>
 
 <form method="POST" action="{{ route('admin.defect-reports.store') }}" enctype="multipart/form-data" class="row g-3" data-defect-form>
     @csrf
@@ -22,9 +27,17 @@
             <div class="table-responsive mt-3">
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Chậu</th><th>Loại lỗi</th><th>Ghi chú</th><th></th></tr></thead>
+                    @php
+                        $oldDefectCodes = array_values(array_filter(array_map([\App\Support\UnitCode::class, 'normalize'], array_keys((array) old('lines', [])))));
+                        $oldDefectUnits = $oldDefectCodes === [] ? collect() : \App\Models\PlantUnit::with('plant')->whereIn('code', $oldDefectCodes)->get()->keyBy('code');
+                    @endphp
                     <tbody data-defect-rows>
                         @foreach(old('lines', []) as $code => $line)
-                            <tr data-code="{{ $code }}"><td class="text-nowrap"><code>{{ $code }}</code></td>
+                            @php
+                                $norm = \App\Support\UnitCode::normalize((string) $code);
+                                $u = $norm ? $oldDefectUnits->get($norm) : null;
+                            @endphp
+                            <tr data-code="{{ $norm ?? $code }}"><td class="text-nowrap"><code>{{ $u?->displayCode() ?? \App\Support\UnitCode::format((string) ($norm ?? $code)) }}</code>@if($u)<div class="small text-muted">{{ $u->plant->name }}</div>@endif</td>
                                 <td><select name="lines[{{ $code }}][type]" class="form-select form-select-sm">
                                     @foreach(\App\Models\DefectReportItem::TYPES as $k => $label)<option value="{{ $k }}" @selected(($line['type'] ?? '') === $k)>{{ $label }}</option>@endforeach
                                 </select></td>

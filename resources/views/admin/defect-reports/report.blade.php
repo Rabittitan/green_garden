@@ -11,7 +11,7 @@
     </div>
 </div>
 @if($pending > 0)
-    <div class="alert alert-warning small">Có {{ $pending }} phiếu báo lỗi đang chờ duyệt (chưa tính vào báo cáo). <a href="{{ route('admin.defect-reports.index', ['status' => \App\Enums\DefectReportStatus::Submitted->value]) }}">Xem phiếu</a></div>
+    <div class="alert alert-warning small">Có {{ $pending }} phiếu báo lỗi đang chờ duyệt (chưa tính vào báo cáo). @if(auth()->user()->hasPermission('inventory'))<a href="{{ route('admin.defect-reports.index', ['status' => \App\Enums\DefectReportStatus::Submitted->value]) }}">Xem phiếu</a>@endif</div>
 @endif
 
 <div class="row g-3 mb-3" data-testid="defect-kpis">
@@ -39,5 +39,40 @@
             </div>
         </div>
     @endforeach
+</div>
+
+<div class="gg-panel mt-3" data-testid="supplier-quality">
+    <div class="gg-panel-body pb-1">
+        <div class="fw-semibold"><i class="fa fa-clipboard-check text-green"></i> Chất lượng giao hàng theo nhà cung cấp · {{ $periodLabel }}</div>
+        <div class="small text-muted">Tổng hợp cả 3 luồng phát sinh từ nguồn hàng: chậu <strong>loại ngay lúc nhập</strong> (không vào kho, không tính tiền), chậu <strong>đã trả lại NCC</strong> qua phiếu điều chỉnh nhập (đối trừ công nợ) và chậu <strong>xuất hủy tại shop do lỗi từ NCC</strong> (đã tính vào thiệt hại ở trên).</div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 gg-table-stack">
+            <thead>
+                <tr>
+                    <th>Nhà cung cấp</th>
+                    <th class="text-end">Loại lúc nhập</th>
+                    <th class="text-end">Đã trả lại NCC</th>
+                    <th class="text-end">Giá trị trả NCC</th>
+                    <th class="text-end">Xuất hủy (lỗi từ NCC)</th>
+                    <th class="text-end">Tổng chậu lỗi nguồn NCC</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($summary['supplierQuality'] ?? [] as $sq)
+                    <tr>
+                        <td data-label="Nhà cung cấp" class="fw-semibold">{{ $sq['name'] }}</td>
+                        <td data-label="Loại lúc nhập" class="text-end">{{ $sq['rejected'] }}</td>
+                        <td data-label="Đã trả lại NCC" class="text-end">{{ $sq['returned'] }}</td>
+                        <td data-label="Giá trị trả NCC" class="text-end">@money($sq['return_amount'])</td>
+                        <td data-label="Xuất hủy (lỗi từ NCC)" class="text-end">{{ $sq['written_off'] }}</td>
+                        <td data-label="Tổng chậu lỗi nguồn NCC" class="text-end fw-bold text-danger">{{ $sq['total'] }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6" data-label="" class="text-muted text-center py-3">Không có chậu loại, trả NCC hoặc lỗi từ nhà cung cấp trong kỳ.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 </div>
 @endsection

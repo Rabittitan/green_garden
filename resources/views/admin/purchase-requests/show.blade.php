@@ -46,8 +46,10 @@
         <div class="card shadow-sm">
             <div class="card-header bg-white fw-bold d-flex justify-content-between">
                 <span>Phiếu nhập của yêu cầu này</span>
-                @if($pr->status->isReceivable())
+                @if($pr->status->isReceivable() && ! $isAdmin)
                     <a href="{{ route('admin.goods-receipts.create', ['purchase_request' => $pr->id]) }}" class="btn btn-sm btn-green"><i class="fa fa-plus"></i> Lập phiếu nhập</a>
+                @elseif($pr->status->isReceivable())
+                    <span class="small text-muted fw-normal">NV kho lập phiếu nhập khi hàng về.</span>
                 @elseif($pr->status === \App\Enums\PurchaseRequestStatus::Approved)
                     <span class="small text-muted fw-normal" data-testid="pr-order-first">Chọn nhà cung cấp, bấm "Đã đặt hàng với NCC" rồi mới lập phiếu nhập.</span>
                 @endif
@@ -69,9 +71,13 @@
         <div class="card card-body shadow-sm">
             <h6 class="fw-bold">Xử lý</h6>
             @if($pr->status === PR::Draft)
-                <a href="{{ route('admin.purchase-requests.edit', $pr) }}" class="btn btn-outline-secondary w-100 mb-2"><i class="fa fa-pen"></i> Sửa</a>
-                <form action="{{ route('admin.purchase-requests.transition', $pr) }}" method="POST" class="mb-2">@csrf
-                    <input type="hidden" name="to" value="submitted"><button class="btn btn-primary w-100">Gửi duyệt</button></form>
+                @if(! $isAdmin)
+                    <a href="{{ route('admin.purchase-requests.edit', $pr) }}" class="btn btn-outline-secondary w-100 mb-2"><i class="fa fa-pen"></i> Sửa</a>
+                    <form action="{{ route('admin.purchase-requests.transition', $pr) }}" method="POST" class="mb-2">@csrf
+                        <input type="hidden" name="to" value="submitted"><button class="btn btn-primary w-100">Gửi duyệt</button></form>
+                @else
+                    <div class="small text-muted mb-2">Bản nháp của nhân viên, chưa gửi duyệt.</div>
+                @endif
             @endif
             @if($canDecide)
                 <button form="approve-form" class="btn btn-success w-100 mb-2"><i class="fa fa-check"></i> Duyệt (theo số ở cột "Duyệt")</button>
@@ -81,18 +87,22 @@
             @elseif($pr->status === PR::Submitted)
                 <div class="alert alert-info small">Chờ quản trị viên khác người lập duyệt (nguyên tắc 4 mắt).</div>
             @endif
-            @if($pr->status === PR::Submitted)
+            @if($pr->status === PR::Submitted && ! $isAdmin)
                 <form action="{{ route('admin.purchase-requests.transition', $pr) }}" method="POST" class="mb-2">@csrf
                     <input type="hidden" name="to" value="draft"><button class="btn btn-outline-secondary w-100">Trả về nháp để sửa</button></form>
             @endif
             @if($pr->status === PR::Approved)
-                <form action="{{ route('admin.purchase-requests.order', $pr) }}" method="POST" class="mb-2">@csrf
-                    <select name="supplier_id" class="form-select mb-1" required>
-                        @foreach($suppliers as $s)<option value="{{ $s->id }}" @selected($s->id === $pr->supplier_id)>{{ $s->name }}</option>@endforeach
-                    </select>
-                    <button class="btn btn-info w-100">Đã đặt hàng với NCC</button></form>
+                @if(! $isAdmin)
+                    <form action="{{ route('admin.purchase-requests.order', $pr) }}" method="POST" class="mb-2">@csrf
+                        <select name="supplier_id" class="form-select mb-1" required>
+                            @foreach($suppliers as $s)<option value="{{ $s->id }}" @selected($s->id === $pr->supplier_id)>{{ $s->name }}</option>@endforeach
+                        </select>
+                        <button class="btn btn-info w-100">Đã đặt hàng với NCC</button></form>
+                @else
+                    <div class="small text-muted mb-2">Đã duyệt — chờ NV kho đặt hàng với nhà cung cấp.</div>
+                @endif
             @endif
-            @if($pr->status === PR::PartiallyReceived)
+            @if($pr->status === PR::PartiallyReceived && ! $isAdmin)
                 <form action="{{ route('admin.purchase-requests.transition', $pr) }}" method="POST" class="mb-2">@csrf
                     <input type="hidden" name="to" value="received">
                     <input name="reason" class="form-control mb-1" placeholder="Lý do đóng (NCC không giao thêm)" required>

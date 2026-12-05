@@ -100,37 +100,7 @@
     @if($plant)
         <div class="col-md-5 mb-3">
             <label class="form-label">Tồn kho</label>
-            <div class="form-control-plaintext"><strong>{{ $plant->stock }}</strong> cây · <a href="{{ route('admin.inventory.show', $plant) }}">Sổ kho</a></div>
-        </div>
-        {{-- Giá bán / giá vốn / lãi gộp: giá vốn KHÔNG sửa tay ở đây, nó tự tính từ các phiếu nhập kho --}}
-        @php
-            $margin = $plant->price - $plant->cost_price;
-            $marginPct = $plant->price > 0 ? round($margin * 100 / $plant->price, 1) : 0;
-        @endphp
-        <div class="col-12 mb-3">
-            <div class="gg-panel gg-panel-body">
-                <div class="fw-semibold mb-2">Giá bán, giá vốn và lãi gộp</div>
-                <div class="d-flex flex-wrap gap-3">
-                    <div class="gg-mini-stat"><small>Giá bán (đang nhập ở trên)</small><strong>@money($plant->price)</strong></div>
-                    <div class="gg-mini-stat"><small>Giá vốn bình quân</small><strong>@money($plant->cost_price)</strong></div>
-                    <div class="gg-mini-stat"><small>Lãi gộp mỗi cây</small><strong class="{{ $margin < 0 ? 'text-danger' : 'text-success' }}">@money($margin) ({{ number_format($marginPct, 1, ',', '.') }}%)</strong></div>
-                </div>
-                <p class="small text-muted mt-2 mb-2">
-                    <strong>Giá vốn bình quân</strong> tự tính khi nhập kho: (tồn cũ × giá vốn cũ + số nhập × giá nhập) ÷ tồn mới.
-                    Mỗi đơn bán lưu lại giá vốn tại thời điểm bán để tính lợi nhuận. Lãi gộp chưa trừ phí vận chuyển và các giảm giá của đơn.
-                </p>
-                @if(! empty($recentReceipts) && $recentReceipts->isNotEmpty())
-                    <div class="small fw-semibold">Giá nhập 5 lần gần nhất</div>
-                    <ul class="small mb-0">
-                        @foreach($recentReceipts as $r)
-                            <li>@vndt($r->receipt->received_at) · {{ $r->receipt->supplier->name ?? '' }} · {{ $r->quantity_received }} cây × <strong>@money($r->unit_cost)</strong>
-                                (phiếu <a href="{{ route('admin.goods-receipts.show', $r->goods_receipt_id) }}">{{ $r->receipt->code }}</a>)</li>
-                        @endforeach
-                    </ul>
-                @else
-                    <div class="small text-muted">Chưa có phiếu nhập kho nào cho cây này (giá vốn đang là giá lúc khai báo tồn đầu kỳ).</div>
-                @endif
-            </div>
+            <div class="form-control-plaintext"><strong>{{ $plant->stock }}</strong> cây @if(auth()->user()->hasPermission('inventory'))· <a href="{{ route('admin.inventory.show', $plant) }}">Sổ kho</a>@endif</div>
         </div>
     @else
         <div class="col-md-3 mb-3">
@@ -155,6 +125,46 @@
             <span class="badge {{ ($plant->is_active ?? false) ? 'bg-success' : 'bg-secondary' }}">{{ ($plant->is_active ?? false) ? 'Đang bán' : 'Ngừng bán' }}</span>
         @endif
     </div>
+    @if($canMoney)
+        {{-- Giá bán / giá vốn / biên lợi nhuận: chỉ quản trị viên thấy; tự tính lại ngay khi gõ giá bán mới --}}
+        @php
+            $initPrice = (int) old('price', $plant->price ?? 0);
+            $initCost = (int) ($plant ? $plant->cost_price : old('cost_price', 0));
+            $margin = $initPrice - $initCost;
+            $marginPct = \App\Services\Pricing\MarginGuardService::percent($initPrice, $initCost) ?? 0.0;
+        @endphp
+        <div class="col-12 mb-3" data-testid="live-margin-panel" data-fixed-cost="{{ $plant ? $plant->cost_price : '' }}">
+            <div class="gg-panel gg-panel-body">
+                <div class="fw-semibold mb-2">Giá bán, giá vốn và biên lợi nhuận</div>
+                <div class="d-flex flex-wrap gap-3">
+                    <div class="gg-mini-stat"><small>Giá bán (đang nhập ở trên)</small><strong data-margin-price>@money($initPrice)</strong></div>
+                    <div class="gg-mini-stat"><small>{{ $plant ? 'Giá vốn bình quân' : 'Giá nhập tồn đầu kỳ' }}</small><strong data-margin-cost>@money($initCost)</strong></div>
+                    <div class="gg-mini-stat"><small>Lãi gộp mỗi cây (&amp; biên lợi nhuận)</small>
+                        <strong data-margin-value class="{{ $margin <= 0 && $initCost > 0 ? 'text-danger' : 'text-success' }}">@money($margin) ({{ number_format($marginPct, 1, ',', '.') }}%)</strong></div>
+                </div>
+                <div class="alert alert-danger py-2 px-3 small mt-2 mb-0 {{ $initPrice > 0 && $initCost > 0 && $initPrice <= $initCost ? '' : 'd-none' }}" data-margin-warn>
+                    <i class="fa fa-triangle-exclamation"></i> Cảnh báo: giá bán đang thấp hơn hoặc bằng giá vốn (biên lợi nhuận ≤ 0%, bán lỗ).
+                </div>
+                <p class="small text-muted mt-2 mb-2">
+                    <strong>Giá vốn bình quân</strong> tự tính khi nhập kho, trả hàng hoặc hủy đơn: (tồn cũ × giá vốn cũ + số lượng × giá gốc) ÷ tồn mới.
+                    Mỗi đơn bán chốt cứng giá vốn tại thời điểm đặt để lợi nhuận các đơn cũ không nhảy ngược khi giá nhập đổi. Lãi gộp chưa trừ giảm giá đơn và phí ship.
+                </p>
+                @if($plant)
+                    @if(! empty($recentReceipts) && $recentReceipts->isNotEmpty())
+                        <div class="small fw-semibold">Giá nhập 5 lần gần nhất</div>
+                        <ul class="small mb-0">
+                            @foreach($recentReceipts as $r)
+                                <li>@vndt($r->receipt->received_at) · {{ $r->receipt->supplier->name ?? '' }} · {{ $r->quantity_received }} cây × <strong>@money($r->unit_cost)</strong>
+                                    (phiếu <a href="{{ route('admin.goods-receipts.show', $r->goods_receipt_id) }}">{{ $r->receipt->code }}</a>)</li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <div class="small text-muted">Chưa có phiếu nhập kho nào cho cây này (giá vốn đang là giá lúc khai báo tồn đầu kỳ).</div>
+                    @endif
+                @endif
+            </div>
+        </div>
+    @endif
 </div>
 
 <div class="mb-3">
@@ -212,3 +222,38 @@
 
 <button class="btn btn-green"><i class="fa fa-floppy-disk"></i> Lưu</button>
 <a href="{{ route('admin.plants.index') }}" class="btn btn-outline-secondary">Hủy</a>
+
+@if($canMoney)
+@push('scripts')
+<script>
+    (function () {
+        var panel = document.querySelector('[data-testid="live-margin-panel"]');
+        if (!panel) return;
+        var form = panel.closest('form');
+        var priceInput = form && form.querySelector('input[name="price"]');
+        var costInput = form && form.querySelector('input[name="cost_price"]');
+        var priceOut = panel.querySelector('[data-margin-price]');
+        var costOut = panel.querySelector('[data-margin-cost]');
+        var valOut = panel.querySelector('[data-margin-value]');
+        var warn = panel.querySelector('[data-margin-warn]');
+        var fixedCost = panel.dataset.fixedCost !== '' ? parseInt(panel.dataset.fixedCost, 10) || 0 : null;
+        var fmt = function (n) { return new Intl.NumberFormat('vi-VN').format(n) + 'đ'; };
+        var recalc = function () {
+            var p = priceInput ? Math.max(0, parseInt(priceInput.value, 10) || 0) : 0;
+            var c = fixedCost !== null ? fixedCost : (costInput ? Math.max(0, parseInt(costInput.value, 10) || 0) : 0);
+            var m = p - c;
+            var pct = p > 0 ? ((m * 100) / p).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '0,0';
+            if (priceOut) priceOut.textContent = fmt(p);
+            if (costOut) costOut.textContent = fmt(c);
+            if (valOut) {
+                valOut.textContent = fmt(m) + ' (' + pct + '%)';
+                valOut.className = (m <= 0 && c > 0) ? 'text-danger' : 'text-success';
+            }
+            if (warn) warn.classList.toggle('d-none', !(p > 0 && c > 0 && p <= c));
+        };
+        if (priceInput) priceInput.addEventListener('input', recalc);
+        if (costInput) costInput.addEventListener('input', recalc);
+    })();
+</script>
+@endpush
+@endif
