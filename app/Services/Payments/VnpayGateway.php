@@ -55,7 +55,7 @@ class VnpayGateway implements PaymentGateway
             'vnp_Amount' => (string) ($payment->amount * 100),
             'vnp_CurrCode' => 'VND',
             'vnp_TxnRef' => $payment->txn_ref,
-            'vnp_OrderInfo' => 'Thanh toan don hang '.$payment->order->code,
+            'vnp_OrderInfo' => $payment->order->code,
             'vnp_OrderType' => 'other',
             'vnp_Locale' => 'vn',
             'vnp_ReturnUrl' => $returnUrl,

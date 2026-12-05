@@ -45,28 +45,71 @@
     <div class="alert alert-success"><i class="fa fa-star"></i> Đơn đã giao thành công. Hãy <strong>đánh giá cây bạn đã nhận</strong> để giúp người mua sau. Đánh giá được đăng ngay.</div>
 @endif
 @if($order->status === \App\Enums\OrderStatus::PendingPayment)
-    <div class="alert alert-warning">
-        <i class="fa fa-hourglass-half"></i> Đơn đang được giữ hàng tới <strong>@vndt($order->payment_expires_at)</strong>.
-        Quá hạn chưa thanh toán, đơn sẽ tự hủy.
-        @can('pay', $order)
-            {{-- POST + CSRF: mở giao dịch thanh toán là thao tác ghi, không để link GET (prefetch / site khác nhúng) kích hoạt --}}
-            <form method="POST" action="{{ route('orders.pay', $order) }}" class="d-inline">
-                @csrf
-                <button class="btn btn-sm btn-warning ms-2"><i class="fa fa-credit-card"></i> Thanh toán @money($order->total)</button>
-            </form>
-        @endcan
-    </div>
-    @if($order->payment_method === \App\Enums\PaymentMethod::BankTransfer)
-        <div class="card card-body shadow-sm mb-3 border-warning">
-            <h6 class="fw-bold"><i class="fa fa-building-columns"></i> Thông tin chuyển khoản</h6>
-            <div>Ngân hàng: <strong>{{ $bank['bank_name'] }}</strong></div>
-            <div>Số tài khoản: <strong>{{ $bank['account_no'] ?: '(shop chưa cấu hình)' }}</strong></div>
-            <div>Chủ tài khoản: <strong>{{ $bank['account_name'] }}</strong></div>
-            <div>Số tiền: <strong class="text-danger">@money($order->total)</strong> (chuyển đúng số tiền)</div>
-            <div>Nội dung: <strong>{{ $order->code }}</strong></div>
-            <small class="text-muted">Shop xác nhận khi nhận được tiền, sau đó đơn chuyển sang chờ xác nhận.</small>
+    @php
+        $isVnpay = $order->payment_method === \App\Enums\PaymentMethod::Vnpay;
+        $qrPayload = \App\Support\VietQr::payload($order->total, $order->code, $bank['bank_name'] ?? null, $bank['account_no'] ?? null);
+    @endphp
+    <div class="gg-pay-qr-card mb-4" data-testid="order-payment-qr">
+        <div class="gg-pay-qr-head">
+            <span class="gg-pay-qr-badge"><i class="fa fa-qrcode"></i> {{ $isVnpay ? 'VNPAY' : 'VIET' }}<em>QR</em> · Quét mã thanh toán đơn hàng</span>
+            @if($order->payment_expires_at)
+                <span class="gg-pay-qr-timer"><i class="fa fa-hourglass-half"></i> Giữ hàng tới @vndt($order->payment_expires_at)
+                    (<span data-pay-countdown="{{ $order->payment_expires_at->toIso8601String() }}">--:--</span>)</span>
+            @endif
         </div>
-    @endif
+        <div class="p-3 p-md-4">
+            <div class="row g-4 align-items-center">
+                <div class="col-md-4 text-center">
+                    <div class="gg-pay-qr-box">
+                        <div class="gg-pay-qr-svg" data-payment-qr="{{ $qrPayload }}" aria-label="Mã QR thanh toán đơn {{ $order->code }}"></div>
+                        <div class="small fw-semibold text-primary mt-2">{{ $isVnpay ? 'VNPAY-QR · Napas 247' : 'VietQR · Napas 247' }}</div>
+                        <div class="small text-muted">Mở App Ngân hàng / Ví điện tử để quét</div>
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    <h6 class="fw-bold mb-2"><i class="fa {{ $isVnpay ? 'fa-shield-halved text-primary' : 'fa-building-columns text-green' }}"></i>
+                        {{ $isVnpay ? 'Thông tin thanh toán VNPAY-QR' : 'Thông tin chuyển khoản' }}</h6>
+                    <div class="gg-pay-meta-row">
+                        <span class="text-muted">Đơn vị thụ hưởng</span>
+                        <strong>{{ $bank['account_name'] ?: 'GREENGARDEN SHOP' }}</strong>
+                    </div>
+                    <div class="gg-pay-meta-row">
+                        <span class="text-muted">Ngân hàng{{ ! empty($bank['account_no']) ? ' / Số tài khoản' : '' }}</span>
+                        <span><strong>{{ $bank['bank_name'] ?: 'Vietcombank' }}</strong>
+                            @if(! empty($bank['account_no']))
+                                · <code>{{ $bank['account_no'] }}</code>
+                                <button type="button" class="btn btn-sm btn-link p-0 ms-1 text-decoration-none" data-copy-value="{{ $bank['account_no'] }}"><i class="fa fa-copy"></i> Chép</button>
+                            @endif
+                        </span>
+                    </div>
+                    <div class="gg-pay-meta-row">
+                        <span class="text-muted">Số tiền cần thanh toán</span>
+                        <span>
+                            <strong class="text-danger fs-5">@money($order->total)</strong>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1" data-copy-value="{{ $order->total }}"><i class="fa fa-copy"></i> Chép số tiền</button>
+                        </span>
+                    </div>
+                    <div class="gg-pay-meta-row">
+                        <span class="text-muted">Nội dung chuyển khoản (NDCK)</span>
+                        <span class="d-inline-flex flex-wrap align-items-center gap-2">
+                            <span class="gg-pay-ndck" data-testid="payment-ndck">{{ $order->code }}</span>
+                            <button type="button" class="btn btn-sm btn-outline-green py-0 px-2" data-copy-value="{{ $order->code }}"><i class="fa fa-copy"></i> Sao chép mã đơn</button>
+                        </span>
+                    </div>
+                    <div class="small text-muted mt-2">
+                        Mã QR đã điền sẵn đúng số tiền và nội dung chuyển khoản <strong>{{ $order->code }}</strong>. Quá hạn chưa thanh toán, đơn sẽ tự hủy để trả cây về kệ.
+                    </div>
+                    @can('pay', $order)
+                        {{-- POST + CSRF: mở cổng VNPay xác nhận giao dịch là thao tác ghi, không để link GET kích hoạt --}}
+                        <form method="POST" action="{{ route('orders.pay', $order) }}" class="mt-3">
+                            @csrf
+                            <button class="btn btn-green"><i class="fa fa-arrow-up-right-from-square me-1"></i> Mở cổng VNPay / Xác nhận đã thanh toán @money($order->total)</button>
+                        </form>
+                    @endcan
+                </div>
+            </div>
+        </div>
+    </div>
 @endif
 @if($order->status === \App\Enums\OrderStatus::Returning && $order->completed_at)
     <div class="alert alert-secondary">
@@ -197,5 +240,9 @@
 @endsection
 
 @push('scripts')
+@if($order->status === \App\Enums\OrderStatus::PendingPayment)
+<script src="{{ asset('js/vendor/qrcode-generator-2.0.4.js') }}"></script>
+<script src="{{ asset('js/payment-qr.js') }}?v={{ @filemtime(public_path('js/payment-qr.js')) }}"></script>
+@endif
 <script src="{{ asset('js/live-status.js') }}?v={{ @filemtime(public_path('js/live-status.js')) }}"></script>
 @endpush
