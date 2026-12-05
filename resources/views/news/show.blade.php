@@ -1,5 +1,9 @@
 @extends('layouts.app')
-@section('title', $article->title)
+@section('title', $article->title.' - GreenGarden Shop')
+@section('meta_description', \Illuminate\Support\Str::limit(trim((string) ($article->summary ?: $article->title)), 155))
+@section('canonical', route('news.show', $article->id))
+@section('og_type', 'article')
+@if($article->image)@section('og_image', $article->image)@endif
 
 @section('content')
 <div class="row justify-content-center">

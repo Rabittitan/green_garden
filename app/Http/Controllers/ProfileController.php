@@ -9,7 +9,9 @@ use App\Support\Notifier;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -40,6 +42,7 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
@@ -49,7 +52,7 @@ class ProfileController extends Controller
         ]);
 
         $oldEmail = $user->email;
-        $emailChanged = $data['email'] !== $oldEmail;
+        $emailChanged = $data['email'] !== mb_strtolower(trim($oldEmail));
 
         $user->fill($data);
         if ($emailChanged) {
@@ -59,7 +62,11 @@ class ProfileController extends Controller
 
         if ($emailChanged) {
             Notifier::sendToAddress($oldEmail, new EmailChanged($user->name, $user->email, now()));   // báo chủ cũ: chống chiếm tài khoản
-            $user->sendEmailVerificationNotification();   // gửi link xác thực tới email mới
+            try {
+                $user->sendEmailVerificationNotification();                                            // gửi link xác thực tới email mới
+            } catch (\Throwable $e) {
+                report($e);                                                                            // lỗi SMTP không được gây HTTP 500; khách bấm "Gửi lại" sau
+            }
 
             return redirect()->route('verification.notice')
                 ->with('success', 'Đã cập nhật email. Vui lòng kiểm tra hộp thư để xác thực email mới.');
@@ -79,9 +86,19 @@ class ProfileController extends Controller
             'password.different' => 'Mật khẩu mới phải khác mật khẩu hiện tại.',
         ]);
 
-        $request->user()->update(['password' => Hash::make($request->password)]);
-        Notifier::send($request->user(), new PasswordChanged(now()));
-        $request->session()->regenerate();                         // đổi session id sau khi đổi mật khẩu
+        $user = $request->user();
+        $user->forceFill([
+            'password' => Hash::make($request->password),
+            'remember_token' => Str::random(60),                   // thu hồi cookie "ghi nhớ đăng nhập" trên thiết bị khác
+        ])->save();
+        Notifier::send($user, new PasswordChanged(now()));
+        $request->session()->regenerate();                         // đổi session id hiện tại
+        if (config('session.driver') === 'database') {             // đăng xuất mọi phiên đang mở trên trình duyệt / thiết bị khác
+            DB::table((string) config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->where('id', '<>', $request->session()->getId())
+                ->delete();
+        }
 
         return back()->with('success', 'Đổi mật khẩu thành công.');
     }

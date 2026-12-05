@@ -71,6 +71,7 @@ class InventoryService
         ?Collection $units = null,
         ?DefectReportItem $defectItem = null,
         ?ReceiptAdjustmentItem $adjustmentItem = null,
+        bool $recalcCost = true,
     ): StockMovement {
         if (DB::transactionLevel() === 0) {
             throw new LogicException('InventoryService::move phải chạy trong transaction có khóa dòng.');
@@ -84,7 +85,9 @@ class InventoryService
         if ($newStock < 0) {
             throw new BusinessException("Cây \"{$plant->name}\" không đủ hàng (còn {$plant->stock}).");
         }
-        $this->applyCost($plant, $type, $quantity, $unitCost, $newStock);
+        if ($recalcCost) {
+            $this->applyCost($plant, $type, $quantity, $unitCost, $newStock, $units);
+        }
         $this->assertUnits($type, $quantity, $units);
 
         $plant->stock = $newStock;
@@ -131,12 +134,18 @@ class InventoryService
     }
 
     /**
-     * Giá vốn bình quân gia quyền: nhập hàng / tồn đầu kỳ cộng lô mới vào; trả NCC / bớt nhập thừa rút ra theo giá nhập của lô
-     * (đảo phần đã cộng khi nhập; hết hàng thì giữ giá cũ). Các bút toán khác không đổi giá vốn.
+     * Giá vốn bình quân gia quyền:
+     *  - Nhập hàng / tồn đầu kỳ / hủy đơn / trả hàng tốt cộng lô vào theo giá gốc (hủy/trả hàng không làm trôi giá vốn khi đã có lô mới).
+     *  - Trả NCC / bớt nhập thừa rút ra theo giá nhập của lô; nếu các lô bán xen kẽ làm tử số <= 0 khi kho vẫn còn hàng thì
+     *    lấy bình quân giá nhập thực tế của các chậu còn trên kệ (không bao giờ kéo giá vốn về 0đ).
+     *
+     * @param  Collection<int, PlantUnit>|null  $units
      */
-    private function applyCost(Plant $plant, StockMovementType $type, int $quantity, ?int $unitCost, int $newStock): void
+    private function applyCost(Plant $plant, StockMovementType $type, int $quantity, ?int $unitCost, int $newStock, ?Collection $units = null): void
     {
-        if (in_array($type, [StockMovementType::PurchaseReceipt, StockMovementType::Opening], true) && $unitCost !== null) {
+        $inboundPurchase = in_array($type, [StockMovementType::PurchaseReceipt, StockMovementType::Opening], true) && $unitCost !== null;
+        $inboundReturn = in_array($type, [StockMovementType::SaleCancel, StockMovementType::SaleReturn], true) && $unitCost !== null && $unitCost > 0;
+        if ($inboundPurchase || $inboundReturn) {
             $plant->cost_price = $newStock > 0
                 ? intdiv($plant->stock * $plant->cost_price + $quantity * $unitCost, $newStock)
                 : $unitCost;
@@ -146,9 +155,31 @@ class InventoryService
                 throw new LogicException("Bút toán {$type->value} phải kèm giá nhập của lô.");
             }
             if ($newStock > 0) {
-                $plant->cost_price = intdiv(max(0, $plant->stock * $plant->cost_price + $quantity * $unitCost), $newStock);
+                $book = $plant->stock * $plant->cost_price + $quantity * $unitCost;
+                $plant->cost_price = $book > 0
+                    ? intdiv($book, $newStock)
+                    : ($plant->cost_price > 0 ? $this->fallbackShelfCost($plant, $units) : 0);
             }
         }
+    }
+
+    /**
+     * Giá vốn bình quân thực tế của các chậu đang trên kệ (trừ các chậu sắp rút ra ở bút toán hiện tại), dùng khi công thức
+     * rút vốn bình quân liên hoàn cạn tử số do đã bán xen kẽ nhiều lô giá chênh nhau. Luôn >= 1đ.
+     *
+     * @param  Collection<int, PlantUnit>|null  $excluding
+     */
+    private function fallbackShelfCost(Plant $plant, ?Collection $excluding = null): int
+    {
+        $avg = PlantUnit::query()
+            ->join('goods_receipt_items', 'goods_receipt_items.id', '=', 'plant_units.goods_receipt_item_id')
+            ->where('plant_units.plant_id', $plant->id)
+            ->where('plant_units.status', PlantUnitStatus::InStock->value)
+            ->when($excluding !== null && $excluding->isNotEmpty(), fn ($q) => $q->whereNotIn('plant_units.id', $excluding->modelKeys()))
+            ->where('goods_receipt_items.unit_cost', '>', 0)
+            ->avg('goods_receipt_items.unit_cost');
+
+        return max(1, (int) round((float) ($avg ?? $plant->cost_price)));
     }
 
     /**
@@ -218,7 +249,10 @@ class InventoryService
         $before = $plant->cost_price;
         $quantity = min($quantity, $plant->stock);                          // chậu đã có đơn giữ: giá vốn đã chốt trên dòng đơn
         if ($quantity > 0 && $unitDelta !== 0) {
-            $plant->cost_price = intdiv(max(0, $plant->stock * $plant->cost_price + $quantity * $unitDelta), $plant->stock);
+            $book = $plant->stock * $plant->cost_price + $quantity * $unitDelta;
+            $plant->cost_price = $book > 0
+                ? intdiv($book, $plant->stock)
+                : ($plant->cost_price > 0 ? $this->fallbackShelfCost($plant) : 0);
             Plant::writingLedger(fn () => $plant->save());
         }
 

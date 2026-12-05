@@ -53,7 +53,14 @@
                 <td class="text-end fw-bold">{{ $p->stock }}</td>
                 <td class="text-end">@if($editThresholds)<input type="number" min="0" max="100000" name="thresholds[{{ $p->id }}]" value="{{ $p->reorder_point }}"
                         class="form-control form-control-sm text-end ms-auto" style="max-width:6rem" aria-label="Ngưỡng nhập thêm {{ $p->name }}">@else{{ $p->reorder_point }}@endif</td>
-                <td class="text-end">@money($p->cost_price)</td>
+                <td class="text-end">@money($p->cost_price)
+                    @if($editThresholds && $p->cost_price > 0)
+                        @php $pct = \App\Services\Pricing\MarginGuardService::percent($p->price, $p->cost_price); @endphp
+                        @if($pct !== null)
+                            <div class="small {{ $pct <= 0 ? 'text-danger fw-bold' : 'text-muted' }}">Biên LN {{ number_format($pct, 1, ',', '.') }}%</div>
+                        @endif
+                    @endif
+                </td>
                 <td class="text-end">@money($p->stock * $p->cost_price)</td>
                 <td><a href="{{ route('admin.inventory.show', $p) }}" class="btn btn-sm btn-outline-success" title="Sổ kho, từng chậu, in tem, báo lỗi">Sổ kho &amp; chậu</a></td>
             </tr>

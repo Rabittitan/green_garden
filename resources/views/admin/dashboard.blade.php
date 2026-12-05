@@ -9,12 +9,12 @@
     // % so với kỳ trước: null khi kỳ trước = 0 (không chia cho 0, không bịa % tăng)
     $delta = fn (int $now, int $before) => $before > 0 ? round(($now - $before) * 100 / $before, 1) : null;
     $cards = [
-        ['Doanh thu hàng hóa', $cur['revenue'], $prev['revenue'], true, 'fa-sack-dollar', '#e8f5e9', '#2e7d32', 'sau giảm giá và hoàn tiền, không gồm ship'],
-        ['Giá vốn hàng bán', $cur['cogs'], $prev['cogs'], true, 'fa-boxes-stacked', '#fff4d6', '#8a5a00', 'theo giá vốn lúc bán'],
-        ['Lợi nhuận gộp', $cur['profit'], $prev['profit'], true, 'fa-chart-line', '#e3f2fd', '#1565c0', 'doanh thu − giá vốn'],
-        ['Đơn hoàn thành', $cur['orders'], $prev['orders'], false, 'fa-receipt', '#f3e5f5', '#6a1b9a', 'giao thành công trong kỳ'],
-        ['Giá trị TB / đơn', $cur['aov'], $prev['aov'], true, 'fa-scale-balanced', '#e0f2f1', '#00695c', 'doanh thu ÷ số đơn'],
-        ['Phí ship thu của khách', $cur['shipping'], $prev['shipping'], true, 'fa-truck', '#eceff1', '#455a64', 'không tính vào doanh thu hàng'],
+        ['Doanh thu hàng hóa', $cur['revenue'], $prev['revenue'], true, 'fa-sack-dollar', '#e8f5e9', '#2e7d32', 'sau giảm giá và hoàn tiền, không gồm ship', false],
+        ['Giá vốn hàng bán', $cur['cogs'], $prev['cogs'], true, 'fa-boxes-stacked', '#fff4d6', '#8a5a00', 'theo giá vốn lúc bán', false],
+        ['Lợi nhuận gộp', $cur['profit'], $prev['profit'], true, 'fa-chart-line', '#e3f2fd', '#1565c0', 'doanh thu − giá vốn', true],
+        ['Đơn hoàn thành', $cur['orders'], $prev['orders'], false, 'fa-receipt', '#f3e5f5', '#6a1b9a', 'giao thành công trong kỳ', false],
+        ['Giá trị TB / đơn', $cur['aov'], $prev['aov'], true, 'fa-scale-balanced', '#e0f2f1', '#00695c', 'doanh thu ÷ số đơn', false],
+        ['Phí ship thu của khách', $cur['shipping'], $prev['shipping'], true, 'fa-truck', '#eceff1', '#455a64', 'không tính vào doanh thu hàng', false],
     ];
 @endphp
 @if($approvals !== [])
@@ -64,7 +64,7 @@
 
 {{-- ===== THẺ SỐ LIỆU KỲ NÀY ===== --}}
 <div class="row g-3 mb-3" data-testid="kpis">
-    @foreach($cards as [$label, $now, $before, $isMoney, $icon, $bg, $fg, $hint])
+    @foreach($cards as [$label, $now, $before, $isMoney, $icon, $bg, $fg, $hint, $isProfit])
         @php $d = $delta($now, $before); @endphp
         <div class="col-sm-6 col-xl-4"><div class="gg-stat">
             <div class="d-flex justify-content-between align-items-start">
@@ -74,8 +74,18 @@
                 @endif
             </div>
             <div class="gg-stat-label">{{ $label }} · {{ $periodLabel }}</div>
-            <div class="gg-stat-value">{{ $isMoney ? \App\Support\Format::money($now) : number_format($now, 0, ',', '.') }}</div>
-            <small>{{ $hint }} · kỳ trước {{ $isMoney ? \App\Support\Format::money($before) : number_format($before, 0, ',', '.') }}</small>
+            <div class="gg-stat-value d-flex flex-wrap align-items-baseline gap-2">
+                <span>{{ $isMoney ? \App\Support\Format::money($now) : number_format($now, 0, ',', '.') }}</span>
+                @if($isProfit && $margins['cur_pct'] !== null)
+                    <span class="badge {{ $margins['cur_pct'] <= 0 ? 'bg-danger' : ($margins['cur_pct'] < 15 ? 'bg-warning text-dark' : 'bg-success-subtle text-success border border-success-subtle') }} fs-6 fw-semibold" data-testid="gross-margin">
+                        Biên LN {{ number_format($margins['cur_pct'], 1, ',', '.') }}%@if($margins['point_diff'] !== null) ({{ $margins['point_diff'] >= 0 ? '+' : '−' }}{{ number_format(abs($margins['point_diff']), 1, ',', '.') }} đ%)@endif
+                    </span>
+                @endif
+            </div>
+            <small>{{ $hint }} · kỳ trước {{ $isMoney ? \App\Support\Format::money($before) : number_format($before, 0, ',', '.') }}@if($isProfit && $margins['prev_pct'] !== null) ({{ number_format($margins['prev_pct'], 1, ',', '.') }}%)@endif</small>
+            @if($isProfit && $margins['damage_loss'] > 0)
+                <div class="small text-muted mt-1" data-testid="net-after-damage">Hao hụt xuất hủy hàng lỗi: <strong class="text-danger">−@money($margins['damage_loss'])</strong> · Còn lại: <strong>@money($margins['net_after_damage'])</strong></div>
+            @endif
         </div></div>
     @endforeach
 </div>
@@ -98,10 +108,12 @@
                 <summary class="text-green">Xem bảng số liệu theo {{ $trend['unit'] }}</summary>
                 <div class="table-responsive mt-2" style="max-height:260px">
                     <table class="table table-sm mb-0">
-                        <thead><tr><th>{{ $trend['unit'] === 'tháng' ? 'Tháng' : 'Ngày' }}</th><th class="text-end">Đơn hoàn thành</th><th class="text-end">Doanh thu</th></tr></thead>
+                        <thead><tr><th>{{ $trend['unit'] === 'tháng' ? 'Tháng' : 'Ngày' }}</th><th class="text-end">Đơn hoàn thành</th><th class="text-end">Doanh thu</th><th class="text-end">Lãi gộp</th><th class="text-end">Biên LN</th></tr></thead>
                         <tbody>
                             @foreach(array_reverse($trend['days']) as $d)
-                                <tr><td>{{ $d['label'] }}</td><td class="text-end">{{ $d['orders'] }}</td><td class="text-end">@money($d['revenue'])</td></tr>
+                                <tr><td>{{ $d['label'] }}</td><td class="text-end">{{ $d['orders'] }}</td><td class="text-end">@money($d['revenue'])</td>
+                                    <td class="text-end {{ $d['profit'] < 0 ? 'text-danger' : '' }}">@money($d['profit'])</td>
+                                    <td class="text-end text-muted">{{ $d['margin_pct'] !== null ? number_format($d['margin_pct'], 1, ',', '.').'%' : '—' }}</td></tr>
                             @endforeach
                         </tbody>
                     </table>
@@ -132,7 +144,7 @@
     <div class="col-lg-6">
         <div class="gg-panel gg-panel-body h-100">
             <div class="gg-stat-label mb-1"><i class="fa fa-layer-group"></i> Doanh thu theo danh mục</div>
-            <p class="small text-muted mb-2">Giá trị dòng hàng sau giảm giá của đơn hoàn thành (chưa trừ tiền hoàn lẻ của đơn).</p>
+            <p class="small text-muted mb-2">Doanh thu dòng hàng thuần của đơn hoàn thành (đã trừ giảm giá và phần hoàn tiền phân bổ).</p>
             @include('admin.partials.donut', ['id' => 'by-category', 'money' => true, 'centerLabel' => 'doanh thu', 'empty' => 'Chưa có đơn hoàn thành trong kỳ.',
                 'items' => array_map(fn ($c) => ['label' => $c['name'], 'value' => $c['revenue'], 'color' => $c['color']], $byCategory)])
         </div>
@@ -161,7 +173,7 @@
                             <tr><td>{{ $i + 1 }}</td><td>{{ $p['name'] }}</td><td class="text-end">{{ $p['qty'] }}</td>
                                 <td class="text-end fw-bold">@money($p['revenue'])</td>
                                 <td class="text-end {{ $p['profit'] < 0 ? 'text-danger' : 'text-success' }}">@money($p['profit'])
-                                    <div class="small text-muted">{{ $p['revenue'] > 0 ? number_format($p['profit'] * 100 / $p['revenue'], 1, ',', '.') : 0 }}%</div></td></tr>
+                                    <div class="small text-muted">{{ number_format($p['margin_pct'] ?? 0, 1, ',', '.') }}%</div></td></tr>
                         @empty
                             <tr><td colspan="5" class="text-center text-muted py-3">Chưa có đơn hoàn thành trong kỳ.</td></tr>
                         @endforelse
@@ -197,7 +209,7 @@
 {{-- Số liệu biểu đồ: JSON trong thẻ riêng (không chèn biến vào JS) --}}
 @php $chartData = ['labels' => array_column($trend['days'], 'label'), 'revenue' => array_column($trend['days'], 'revenue'), 'orders' => array_column($trend['days'], 'orders')]; @endphp
 <script type="application/json" id="revenue-data">@json($chartData)</script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"@if(config('shop.cdn_sri', true)) integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"@endif></script>
 <script>
     (function () {
         var wrap = document.getElementById('revenue-chart-wrap');

@@ -41,7 +41,13 @@ class EmailVerificationController extends Controller
             return redirect()->route('home');
         }
 
-        $request->user()->sendEmailVerificationNotification();
+        try {
+            $request->user()->sendEmailVerificationNotification();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Hệ thống gửi thư đang bận, vui lòng thử lại sau ít phút.');
+        }
 
         return back()->with('success', 'Đã gửi lại email xác thực tới '.$request->user()->email.'.');
     }

@@ -54,7 +54,8 @@ class AuthController extends Controller
     // Xử lý đăng ký
     public function register(Request $request): RedirectResponse
     {
-        // Kiểm tra dữ liệu: email không được trùng, mật khẩu >= 6 ký tự và phải nhập lại khớp (password_confirmation)
+        // Kiểm tra dữ liệu: email chuẩn hóa chữ thường và không được trùng, mật khẩu >= 8 ký tự có chữ + số
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => 'required|max:100',
             'email' => 'required|email|unique:users,email',

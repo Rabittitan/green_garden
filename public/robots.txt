@@ -1,2 +1,8 @@
 User-agent: *
-Disallow:
+Disallow: /admin
+Disallow: /gio-hang
+Disallow: /dat-hang
+Disallow: /tai-khoan
+Disallow: /don-hang
+Disallow: /thanh-toan
+Disallow: /email

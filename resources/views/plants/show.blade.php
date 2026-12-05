@@ -1,5 +1,9 @@
 @extends('layouts.app')
-@section('title', $plant->name)
+@section('title', $plant->name.' - GreenGarden Shop')
+@section('meta_description', \Illuminate\Support\Str::limit(trim((string) ($plant->description ?: $plant->name.' - '.$plant->category->name.' tại GreenGarden Shop')), 155))
+@section('canonical', route('plants.show', $plant->id))
+@section('og_type', 'product')
+@if($plant->image)@section('og_image', $plant->image)@endif
 
 @section('content')
 <nav aria-label="breadcrumb" class="mb-3">

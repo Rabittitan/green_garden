@@ -19,6 +19,7 @@ use App\Models\ReceiptAdjustment;
 use App\Models\ReceiptAdjustmentItem;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Pricing\MarginGuardService;
 use App\Support\UnitCode;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,7 @@ class ReceiptAdjustmentService
         private InventoryService $inventory,
         private DocumentCodeService $codes,
         private StaffNoticeService $notices,
+        private MarginGuardService $margins,
     ) {}
 
     /**
@@ -262,6 +264,7 @@ class ReceiptAdjustmentService
             $this->saveReceipt($gr, $lines, $adj);
             $this->reopenRequestIfShort($pr);
             $adj->forceFill(['status' => ReceiptAdjustmentStatus::Approved, 'decided_by' => $admin->id, 'decided_at' => now()])->save();
+            $this->margins->alertIfUnprofitable($plants, $adj->code);           // sửa giá nhập làm giá vốn >= giá bán / sale -> báo quản trị viên
             $this->notices->notify($adj->created_by, 'adjustment', "Phiếu điều chỉnh {$adj->code} đã được duyệt",   // báo người lập
                 'Kho, giá vốn và phiếu nhập đã được điều chỉnh.', route('admin.receipt-adjustments.show', $adj, false));
 
@@ -280,11 +283,12 @@ class ReceiptAdjustmentService
     {
         foreach ($items->where('kind', ReceiptAdjustmentKind::Price)->sortBy('plant_id') as $item) {
             $line = $lines[$item->goods_receipt_item_id];
+            $line->unit_cost = (int) $item->new_unit_cost;
+            $line->save();
             $onShelf = PlantUnit::where('goods_receipt_item_id', $line->id)->where('status', PlantUnitStatus::InStock->value)->count();
             $plant = $plants[$item->plant_id];
             [$before, $after] = $this->inventory->revalue($plant, $onShelf, (int) $item->new_unit_cost - $item->old_unit_cost);
             $item->forceFill(['applied_qty' => min($onShelf, $plant->stock), 'avg_cost_before' => $before, 'avg_cost_after' => $after])->save();
-            $line->unit_cost = (int) $item->new_unit_cost;
         }
     }
 

@@ -14,6 +14,9 @@ return [
     // VD: "10.0.0.0/8,172.16.0.0/12" hoặc "*" (chỉ khi app KHÔNG nhận kết nối trực tiếp từ internet). Trống = không tin proxy nào.
     'trusted_proxies' => env('TRUSTED_PROXIES'),
 
+    // Kiểm tra mã băm toàn vẹn (SRI) cho tài nguyên CDN (Bootstrap, Font Awesome, Chart.js). Tự tắt khi chạy E2E giả lập CDN rỗng.
+    'cdn_sri' => ! (bool) env('E2E_STUB_CDN', false),
+
     'shipping' => [
         // Phí ship mặc định điền sẵn cho cây mới (sửa ở form từng cây): phí gốc + cộng thêm mỗi cây còn lại trong đơn
         'default_base_fee' => 30000,

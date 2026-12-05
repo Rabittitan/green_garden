@@ -53,6 +53,7 @@ class DashboardController extends Controller
         $prevFrom = $from->copy()->subDays($days);                          // kỳ trước dài bằng kỳ này, liền trước
         $report = new DashboardReport($from->copy()->utc(), $prevFrom->copy()->utc(), $to->copy()->addDay()->utc());
         $stats = $report->stats();
+        $margins = $report->margins($stats);
         $trend = $report->trend($from, $to, $days > self::DAILY_MAX_DAYS);
         $trend['previous'] = $stats['prev']['revenue'];                     // kỳ trước: cùng công thức với thẻ doanh thu
         $trend['previousOrders'] = $stats['prev']['orders'];
@@ -63,6 +64,7 @@ class DashboardController extends Controller
             'period' => $key, 'periodLabel' => $label, 'days' => $days,
             'from' => $from, 'to' => $to, 'prevLabel' => $prevFrom->format('d/m/Y').' – '.$from->copy()->subDay()->format('d/m/Y'),
             'stats' => $stats,
+            'margins' => $margins,
             'trend' => $trend,
             'rates' => $report->rates(),
             'byCategory' => $report->byCategory(),

@@ -4,20 +4,45 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#2e7d32">
-    <title>@yield('title', 'GreenGarden Shop - Cây cảnh phong thủy & nội thất')</title>
-    {{-- Bootstrap 5 và FontAwesome qua CDN, không cần cài npm --}}
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    @php
+        $pageTitle = trim((string) $__env->yieldContent('title')) ?: 'GreenGarden Shop - Cây cảnh phong thủy & nội thất';
+        $metaDesc = trim((string) $__env->yieldContent('meta_description')) ?: 'GreenGarden Shop - Cây cảnh phong thủy, cây để bàn văn phòng & nội thất. Giao hàng tận nơi, đổi trả dễ dàng.';
+        $canonicalUrl = trim((string) $__env->yieldContent('canonical')) ?: url()->current();
+        $ogImage = trim((string) $__env->yieldContent('og_image'));
+        if ($ogImage !== '' && str_starts_with($ogImage, '/')) {
+            $ogImage = url($ogImage);
+        }
+    @endphp
+    <title>{{ $pageTitle }}</title>
+    <meta name="description" content="{{ $metaDesc }}">
+    <link rel="canonical" href="{{ $canonicalUrl }}">
+    <meta property="og:site_name" content="GreenGarden Shop">
+    <meta property="og:type" content="@yield('og_type', 'website')">
+    <meta property="og:title" content="{{ $pageTitle }}">
+    <meta property="og:description" content="{{ $metaDesc }}">
+    <meta property="og:url" content="{{ $canonicalUrl }}">
+    @if($ogImage !== '')
+        <meta property="og:image" content="{{ $ogImage }}">
+    @endif
+    {{-- Bootstrap 5 và FontAwesome qua CDN (có SRI chống sửa đổi file trên CDN; tự bỏ SRI khi chạy E2E giả lập CDN) --}}
+    @php $sri = (bool) config('shop.cdn_sri', true); @endphp
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"@if($sri) integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous"@endif>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet"@if($sri) integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer"@endif>
     {{-- Giao diện chung (màu, chữ, khoảng cách): public/css/app.css; ?v= đổi khi file đổi để trình duyệt không dùng bản cũ --}}
     <link href="{{ asset('css/app.css') }}?v={{ @filemtime(public_path('css/app.css')) }}" rel="stylesheet">
 </head>
 <body>
 
 {{-- ===== THANH THÔNG BÁO TRÊN CÙNG ===== --}}
+@php
+    $shopPhone = trim((string) config('shop.seller.phone')) ?: '0900 000 001';
+    $shopPhoneHref = preg_replace('/[^0-9+]/', '', $shopPhone) ?: '0900000001';
+    $shopEmail = trim((string) config('shop.seller.email'));
+@endphp
 <div class="gg-topbar py-1 d-none d-md-block">
     <div class="container d-flex justify-content-between">
         <span><i class="fa fa-truck-fast me-1"></i> Miễn phí giao hàng cho đơn từ <strong>@money(config('shop.shipping.free_min_order'))</strong></span>
-        <span><i class="fa fa-phone me-1"></i> Hotline: <a href="tel:0900000001">0900 000 001</a></span>
+        <span><i class="fa fa-phone me-1"></i> Hotline: <a href="tel:{{ $shopPhoneHref }}">{{ $shopPhone }}</a></span>
     </div>
 </div>
 
@@ -69,6 +94,7 @@
                             @endif
                             <li><a class="dropdown-item" href="{{ route('profile.edit') }}"><i class="fa fa-id-card me-1"></i> Hồ sơ của tôi</a></li>
                             <li><a class="dropdown-item" href="{{ route('orders.index') }}"><i class="fa fa-receipt me-1"></i> Đơn hàng của tôi</a></li>
+                            <li><a class="dropdown-item" href="{{ route('account.coupons') }}"><i class="fa fa-ticket me-1"></i> Mã của tôi</a></li>
                             <li><a class="dropdown-item" href="{{ route('account.membership') }}"><i class="fa fa-crown me-1"></i> Hạng thành viên</a></li>
                             <li><a class="dropdown-item" href="{{ route('addresses.index') }}"><i class="fa fa-location-dot me-1"></i> Sổ địa chỉ</a></li>
                             <li><hr class="dropdown-divider"></li>
@@ -138,8 +164,13 @@
             <div class="col-lg-3">
                 <h6>Liên hệ</h6>
                 <ul class="list-unstyled small mb-0">
-                    <li><i class="fa fa-phone me-2"></i>Hotline: 0900 000 001</li>
-                    <li><i class="fa fa-envelope me-2"></i>Email: lienhe@GreenGarden.test</li>
+                    <li><i class="fa fa-phone me-2"></i>Hotline: {{ $shopPhone }}</li>
+                    @if($shopEmail !== '')
+                        <li><i class="fa fa-envelope me-2"></i>Email: <a href="mailto:{{ $shopEmail }}" class="text-reset text-decoration-none">{{ $shopEmail }}</a></li>
+                    @endif
+                    @if(trim((string) config('shop.seller.address')) !== '')
+                        <li><i class="fa fa-location-dot me-2"></i>{{ config('shop.seller.address') }}</li>
+                    @endif
                     <li><i class="fa fa-truck-fast me-2"></i>Miễn phí giao hàng từ @money(config('shop.shipping.free_min_order'))</li>
                 </ul>
             </div>
@@ -150,7 +181,7 @@
 
 @include('partials.social-bubble')
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"@if($sri) integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"@endif></script>
 <script src="{{ asset('js/toasts.js') }}?v={{ @filemtime(public_path('js/toasts.js')) }}"></script>
 @stack('scripts')
 <script src="{{ asset('js/search-suggest.js') }}?v={{ @filemtime(public_path('js/search-suggest.js')) }}"></script>

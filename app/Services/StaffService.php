@@ -44,11 +44,16 @@ class StaffService
             $role ??= $staff->role;
             $this->assertEmployee($role);
             $attrs = ['name' => $name, 'role' => $role, 'permissions' => $this->clean($permissions, $role), 'is_active' => $active];
+            $revokeSessions = ! $active;
             if ($newPassword !== null && $newPassword !== '') {
                 $attrs['password'] = Hash::make($newPassword);
                 $attrs['remember_token'] = null;                             // đăng xuất "ghi nhớ đăng nhập" cũ
+                $revokeSessions = true;
             }
             $staff->forceFill($attrs)->save();
+            if ($revokeSessions && config('session.driver') === 'database') {
+                DB::table((string) config('session.table', 'sessions'))->where('user_id', $staff->id)->delete();
+            }
 
             return $staff;
         }, 3);

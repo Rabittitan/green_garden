@@ -58,12 +58,15 @@ class PlantController extends Controller
 
     public function index(Request $request): View
     {
+        $unprofitable = $request->user()?->isAdmin() && $request->query('bien-ln') === 'lo';
+        $q = Search::clean($request->query('q'));
         $plants = Plant::withTrashed()->with('category')
-            ->when(Search::clean($request->query('q')) !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', Search::contains(Search::clean($request->query('q'))))
-                ->orWhere('sku', 'like', Search::contains(Search::clean($request->query('q'))))))
+            ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('name', 'like', Search::contains($q))
+                ->orWhere('sku', 'like', Search::contains($q))))
+            ->when($unprofitable, fn ($b) => $b->whereNull('deleted_at')->where('is_active', true)->where('cost_price', '>', 0)->whereColumn('price', '<=', 'cost_price'))
             ->orderByRaw('deleted_at IS NOT NULL')->latest('id')->paginate(15)->withQueryString();
 
-        return view('admin.plants.index', compact('plants'));
+        return view('admin.plants.index', ['plants' => $plants, 'unprofitable' => $unprofitable]);
     }
 
     public function create(): View

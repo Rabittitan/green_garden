@@ -4,9 +4,12 @@ namespace App\Services\Reports;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\StockMovementType;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\StockMovement;
+use App\Services\Pricing\MarginGuardService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
@@ -24,8 +27,16 @@ final class DashboardReport
     public const NET_GOODS = 'GREATEST(0, CAST(subtotal AS SIGNED) - CAST(member_discount AS SIGNED)'
         .' - CAST(coupon_discount AS SIGNED) - CAST(refunded_amount AS SIGNED))';
 
-    /** Giá trị dòng hàng sau giảm giá phân bổ (dùng cho doanh thu theo danh mục / theo cây). */
-    private const LINE_NET = '(CAST(order_items.line_subtotal AS SIGNED) - CAST(order_items.member_discount AS SIGNED) - CAST(order_items.coupon_discount AS SIGNED))';
+    /** Giá trị dòng hàng sau giảm giá phân bổ (trước hoàn tiền đơn). */
+    private const LINE_GROSS = '(CAST(order_items.line_subtotal AS SIGNED) - CAST(order_items.member_discount AS SIGNED) - CAST(order_items.coupon_discount AS SIGNED))';
+
+    /** Tổng tiền hàng sau giảm giá của cả đơn (mẫu số để phân bổ phần hoàn tiền lẻ của đơn hoàn thành). */
+    private const ORDER_GROSS = '(CAST(orders.subtotal AS SIGNED) - CAST(orders.member_discount AS SIGNED) - CAST(orders.coupon_discount AS SIGNED))';
+
+    /** Doanh thu dòng hàng thuần sau cả giảm giá VÀ phần hoàn tiền lẻ của đơn (khớp nhất quán với thẻ NET_GOODS). */
+    private const LINE_NET = '(CASE WHEN orders.refunded_amount = 0 THEN '.self::LINE_GROSS
+        .' WHEN '.self::ORDER_GROSS.' > 0 THEN ROUND('.self::LINE_GROSS.' * GREATEST(0, '.self::ORDER_GROSS.' - CAST(orders.refunded_amount AS SIGNED)) / '.self::ORDER_GROSS.')'
+        .' ELSE 0 END)';
 
     /**
      * Màu biểu đồ tròn, gán theo THỨ TỰ cố định (phần lớn nhất màu 1...). Bộ 6 màu đã kiểm tra: các cặp màu kề nhau
@@ -76,6 +87,31 @@ final class DashboardReport
     }
 
     /**
+     * Biên lợi nhuận gộp (%) của kỳ này và kỳ trước, độ lệch điểm phần trăm, và giá trị hàng lỗi xuất hủy trong kỳ
+     * (1 câu SQL cho hao hụt kho; giữ nguyên cấu trúc mảng stats() cho các test hiện có).
+     *
+     * @param  array{cur: array<string, int>, prev: array<string, int>}  $stats
+     * @return array{cur_pct: float|null, prev_pct: float|null, point_diff: float|null, damage_loss: int, net_after_damage: int}
+     */
+    public function margins(array $stats): array
+    {
+        $curPct = MarginGuardService::percent($stats['cur']['revenue'], $stats['cur']['cogs']);
+        $prevPct = MarginGuardService::percent($stats['prev']['revenue'], $stats['prev']['cogs']);
+        $damageLoss = (int) StockMovement::where('type', StockMovementType::Damage->value)
+            ->where('created_at', '>=', $this->from)->where('created_at', '<', $this->to)
+            ->selectRaw('COALESCE(SUM(-quantity * COALESCE(unit_cost, 0)), 0) AS loss')
+            ->value('loss');
+
+        return [
+            'cur_pct' => $curPct,
+            'prev_pct' => $prevPct,
+            'point_diff' => $curPct !== null && $prevPct !== null ? round($curPct - $prevPct, 1) : null,
+            'damage_loss' => $damageLoss,
+            'net_after_damage' => $stats['cur']['profit'] - $damageLoss,
+        ];
+    }
+
+    /**
      * Doanh thu + số đơn hoàn thành của kỳ, theo NGÀY giờ hiển thị (kỳ dài: theo THÁNG); ngày / tháng không có đơn vẫn có mặt,
      * giá trị 0. Một câu SQL. Kỳ trước (để so sánh) lấy từ stats() nên cùng một công thức.
      *
@@ -89,19 +125,27 @@ final class DashboardReport
         $bucket = $byMonth ? "DATE_FORMAT(CONVERT_TZ(completed_at, '+00:00', ?), '%Y-%m')" : "DATE(CONVERT_TZ(completed_at, '+00:00', ?))";
         $rows = Order::status(OrderStatus::Completed)
             ->where('completed_at', '>=', $this->from)->where('completed_at', '<', $this->to)
-            ->selectRaw("{$bucket} as d, SUM(".self::NET_GOODS.') as revenue, COUNT(*) as n', [$offset])
+            ->selectRaw("{$bucket} as d, SUM(".self::NET_GOODS.') as revenue, '
+                .'SUM((SELECT COALESCE(SUM(oi.unit_cost * oi.quantity), 0) FROM order_items oi WHERE oi.order_id = orders.id)) as cogs, '
+                .'COUNT(*) as n', [$offset])
             ->groupBy('d')->toBase()->get()->keyBy('d');
 
         $days = [];
         if ($byMonth) {
             for ($m = $firstDay->copy()->startOfMonth(); $m->lte($lastDay); $m->addMonth()) {
                 $row = $rows->get($m->format('Y-m'));
-                $days[] = ['date' => $m->format('Y-m'), 'label' => $m->format('m/Y'), 'revenue' => (int) ($row->revenue ?? 0), 'orders' => (int) ($row->n ?? 0)];
+                $rev = (int) ($row->revenue ?? 0);
+                $cost = (int) ($row->cogs ?? 0);
+                $days[] = ['date' => $m->format('Y-m'), 'label' => $m->format('m/Y'), 'revenue' => $rev, 'cogs' => $cost,
+                    'profit' => $rev - $cost, 'margin_pct' => MarginGuardService::percent($rev, $cost), 'orders' => (int) ($row->n ?? 0)];
             }
         } else {
             for ($day = $firstDay->copy(); $day->lte($lastDay); $day->addDay()) {
                 $row = $rows->get($day->toDateString());
-                $days[] = ['date' => $day->toDateString(), 'label' => $day->format('d/m'), 'revenue' => (int) ($row->revenue ?? 0), 'orders' => (int) ($row->n ?? 0)];
+                $rev = (int) ($row->revenue ?? 0);
+                $cost = (int) ($row->cogs ?? 0);
+                $days[] = ['date' => $day->toDateString(), 'label' => $day->format('d/m'), 'revenue' => $rev, 'cogs' => $cost,
+                    'profit' => $rev - $cost, 'margin_pct' => MarginGuardService::percent($rev, $cost), 'orders' => (int) ($row->n ?? 0)];
             }
         }
 
@@ -182,18 +226,25 @@ final class DashboardReport
     }
 
     /**
-     * Top 5 cây theo doanh thu, kèm lợi nhuận gộp (doanh thu dòng − giá vốn lúc bán).
+     * Top 5 cây theo doanh thu, kèm lợi nhuận gộp (doanh thu dòng thuần − giá vốn lúc bán) và biên lợi nhuận (%).
      *
-     * @return list<array{name: string, revenue: int, profit: int, qty: int}>
+     * @return list<array{name: string, revenue: int, cogs: int, profit: int, margin_pct: float|null, qty: int}>
      */
     public function topPlants(): array
     {
         return $this->completedLines()
             ->groupBy('order_items.plant_id', 'order_items.plant_name')
             ->selectRaw('order_items.plant_name AS name, SUM('.self::LINE_NET.') AS revenue, '
+                .'SUM(order_items.unit_cost * order_items.quantity) AS cogs, '
                 .'SUM('.self::LINE_NET.' - CAST(order_items.unit_cost * order_items.quantity AS SIGNED)) AS profit, SUM(order_items.quantity) AS qty')
             ->orderByDesc('revenue')->limit(5)->toBase()->get()
-            ->map(fn ($x) => ['name' => (string) $x->name, 'revenue' => (int) $x->revenue, 'profit' => (int) $x->profit, 'qty' => (int) $x->qty])->values()->all();
+            ->map(function ($x) {
+                $rev = (int) $x->revenue;
+                $cogs = (int) $x->cogs;
+
+                return ['name' => (string) $x->name, 'revenue' => $rev, 'cogs' => $cogs, 'profit' => (int) $x->profit,
+                    'margin_pct' => MarginGuardService::percent($rev, $cogs), 'qty' => (int) $x->qty];
+            })->values()->all();
     }
 
     /**
